@@ -1,0 +1,80 @@
+# gitleaks configuration for Huddle Cafe.
+#
+# Run a scan with:  gitleaks dir . -c .gitleaks.toml --no-banner
+#
+# The allowlists below exempt specific VALUES, never source paths. Listing a
+# path would exempt everything in it, including a real credential added later:
+# gitleaks treats `paths` and `regexes` in one allowlist as a match on EITHER,
+# not both, so a path entry is a blanket exemption and `condition = "AND"` did
+# not change that. Verified against gitleaks 8.30.1 by planting a live-looking
+# Stripe key in an allowlisted file and watching it go unreported. Allowlist
+# the literal instead.
+
+title = "Huddle Cafe"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = """
+Web push development VAPID pair, in src/lib/push/config.ts and the push tests.
+Checked in on purpose, the same way the LiveKit development credentials are:
+config.ts only uses these when NODE_ENV is development, and production
+generates its own pair into vapid.json on the data volume. Matches
+.env.example. These exact strings are public wherever they appear.
+"""
+regexes = [
+  '''BEAfLUF4HE5mt-yvFbF2Xylx3z2azf8pgbAFi-WwSbzvNEctV8W10CZUnMavxa87W6iw95dGKdnseVxBjvpfU3k''',
+  '''jRFcikCOhmaYzfGfzts69DQhE9eFnWcvtZ4ESY5H1ik''',
+]
+
+[[allowlists]]
+description = """
+Fixture subscription keys in the web push tests. Browser-shaped public values
+for a subscription that never existed; they authenticate nothing.
+"""
+regexes = [
+  '''BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM''',
+  '''tBHItJI5svbpez7KI4CCXg''',
+]
+
+[[allowlists]]
+description = """
+Made-up production credentials in the environment-check and production-image
+tests (tests/production-env.test.mjs, tests/production-image.test.mjs,
+tests/migrate-production.test.mjs). They stand in for real values so the checks
+have something that is not a placeholder to pass; no server has ever used them.
+"""
+regexes = [
+  '''APIq83Jd0aZ1''',
+  '''0f7c2e9d4b1a8c3e6f5d2b9a7c4e1f8d0b3a6c9e2f5d8b1a''',
+  '''re_9f8e7d6c5b4a''',
+]
+
+[[allowlists]]
+description = """
+Build output and dependencies. Next.js regenerates preview and reference ids
+on every build and none of it is committed, so scanning it is pure noise. A
+path exemption is correct here precisely because nothing in these directories
+is source.
+"""
+paths = [
+  '''(^|/)\.next/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.git/''',
+  '''(^|/)\.gstack/''',
+  '''(^|/)\.context/''',
+  # The SQLite files only, not data/ as a whole: a tracked fixture or config
+  # file placed there later must still be scanned.
+  '''(^|/)data/[^/]+\.db(-wal|-shm|-journal)?$''',
+]
+
+[[allowlists]]
+description = """
+Made-up signing secrets in the workspace settings handoff tests. They sign
+nothing outside the test process.
+"""
+regexes = [
+  '''fictional-handoff-secret-32-characters''',
+  '''0123456789abcdef0123456789abcdef''',
+]

@@ -1,0 +1,25 @@
+/* Rosé Pine — dark. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="rose-pine"] {
+  color-scheme: dark;
+  --canvas: #191724;
+  --surface: #1f1d2e;
+  --raised: #26233a;
+  --raised-hover: #1f1d30;
+  --line: #363048;
+  --ink: #e0def4;
+  --ink-2: #c9c4e0;
+  --ink-3: #908caa;
+  --accent: #31748f;
+  --accent-hover: #2d6b84;
+  --accent-ink: #ffffff;
+  --accent-text: #9ccfd8;
+  --open: #9ccfd8;
+  --ask: #f6c177;
+  --shut: #eb6f92;
+  --alert: #eb6f92;
+}

@@ -1,0 +1,25 @@
+/* Rosé Pine Dawn — light. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="rose-pine-dawn"] {
+  color-scheme: light;
+  --canvas: #faf4ed;
+  --surface: #fffaf3;
+  --raised: #f2e9e1;
+  --raised-hover: #f8f2ee;
+  --line: #dfd8d2;
+  --ink: #575279;
+  --ink-2: #6a6386;
+  --ink-3: #6a6683;
+  --accent: #286983;
+  --accent-hover: #25617a;
+  --accent-ink: #ffffff;
+  --accent-text: #286983;
+  --open: #42717a;
+  --ask: #965d10;
+  --shut: #a44f67;
+  --alert: #a44f67;
+}

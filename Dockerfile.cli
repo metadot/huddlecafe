@@ -1,0 +1,18 @@
+# The huddlecafe CLI image (ghcr.io/metadot/huddlecafe-cli): Node, the Docker CLI
+# with the Compose plugin, and openssh-client (for backup --copy-to). The host
+# shim (scripts/huddlecafe) runs it as root with the Docker socket, the install
+# directory and /etc/huddlecafe mounted. Its code has no npm dependencies: the
+# CLI and the environment check it reuses use only Node's standard library.
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+
+RUN apk add --no-cache docker-cli docker-cli-compose openssh-client openssh-keygen
+
+WORKDIR /opt/huddlecafe-cli
+COPY scripts/cli ./scripts/cli
+COPY scripts/check-production-env.mjs ./scripts/check-production-env.mjs
+COPY src/lib/instance.mjs src/lib/auth-metadata.mjs src/lib/workspace-settings-link.mjs ./src/lib/
+COPY src/lib/email/smtp-settings.mjs ./src/lib/email/smtp-settings.mjs
+
+ARG CLI_VERSION=dev
+ENV HC_CLI_VERSION=$CLI_VERSION
+ENTRYPOINT ["node", "/opt/huddlecafe-cli/scripts/cli/main.mjs"]

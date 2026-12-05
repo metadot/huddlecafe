@@ -1,0 +1,25 @@
+/* Tokyo Day — light. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="tokyo-day"] {
+  color-scheme: light;
+  --canvas: #e1e2e7;
+  --surface: #f0f0f5;
+  --raised: #dcdee3;
+  --raised-hover: #e5e7ea;
+  --line: #c4c8da;
+  --ink: #3156aa;
+  --ink-2: #4e5a86;
+  --ink-3: #596084;
+  --accent: #1d73e7;
+  --accent-hover: #176ada;
+  --accent-ink: #ffffff;
+  --accent-text: #155ec3;
+  --open: #506a34;
+  --ask: #785d35;
+  --shut: #b13636;
+  --alert: #b13636;
+}

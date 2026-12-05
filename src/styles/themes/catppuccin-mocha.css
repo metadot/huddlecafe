@@ -1,0 +1,25 @@
+/* Catppuccin Mocha — dark. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="catppuccin-mocha"] {
+  color-scheme: dark;
+  --canvas: #181825;
+  --surface: #1e1e2e;
+  --raised: #313244;
+  --raised-hover: #2b2c3c;
+  --line: #3d3f56;
+  --ink: #cdd6f4;
+  --ink-2: #bac2de;
+  --ink-3: #959ab3;
+  --accent: #4d61ab;
+  --accent-hover: #5669b3;
+  --accent-ink: #ffffff;
+  --accent-text: #89b4fa;
+  --open: #a6e3a1;
+  --ask: #f9e2af;
+  --shut: #f38ba8;
+  --alert: #f38ba8;
+}

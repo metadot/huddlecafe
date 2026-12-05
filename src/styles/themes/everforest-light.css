@@ -1,0 +1,25 @@
+/* Everforest Light — light. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="everforest-light"] {
+  color-scheme: light;
+  --canvas: #f2efdf;
+  --surface: #fdf6e3;
+  --raised: #efebd4;
+  --raised-hover: #f6f4e7;
+  --line: #ddd8c0;
+  --ink: #56636a;
+  --ink-2: #5c6a72;
+  --ink-3: #606d5f;
+  --accent: #3a7a65;
+  --accent-hover: #35705d;
+  --accent-ink: #ffffff;
+  --accent-text: #377460;
+  --open: #627001;
+  --ask: #896300;
+  --shut: #d50c09;
+  --alert: #d50c09;
+}

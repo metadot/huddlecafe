@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import { loader } from './support/source-loader.mjs';
+const settle = () => new Promise(setImmediate);
+const state = (id,status) => ({id,readerId:'a',name:id,slug:id,role:'user',theme:'default',status,notice:null,reason:null,contact:null,settingsLinkLabel:null});
+test('closing one workspace removes its optimistic self, stops only its feed, and reopening resumes it', async t => {
+  const slots=[],effects=[],intervals=[]; let cursor=0;
+  const react={...React,useState(initial){const i=cursor++;slots[i]??=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},useEffect(fn){effects.push(fn);}};
+  const document={visibilityState:'visible',addEventListener(){},removeEventListener(){}};
+  const window={addEventListener(){},removeEventListener(){},setTimeout};
+  const oldDocument=globalThis.document,oldWindow=globalThis.window; globalThis.document=document;globalThis.window=window;
+  let cleanup; t.after(()=>{cleanup?.();if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;});
+  t.mock.method(globalThis,'setInterval',fn=>{intervals.push(fn);return 1;});
+  t.mock.method(globalThis,'clearInterval',()=>{});
+  const requests=[]; let closed=true;
+  t.mock.method(globalThis,'fetch',async url=>{requests.push(url);const rooms=url.split('=')[1].split(',');return Response.json({participants:Object.fromEntries(rooms.filter(room=>room==='office-two').map(room=>[room,[{identity:'peer',name:'Peer'}]])),workspace_states:Object.fromEntries(rooms.map(room=>[room,state(room==='office-one'?'one':'two',room==='office-one'&&closed?'closed':'open')]))});});
+  const load=loader({react}); const store=load('src/components/workspace/workspace-state-store.ts');store.setWorkspaceStateReader('a');
+  const hook=load('src/components/office/use-room-participants.ts').useRoomOccupancy;
+  const offices=[{id:'one',workspaceId:'one'},{id:'two',workspaceId:'two'}],self={officeId:'one',identity:'a',name:'You'};
+  const render=()=>{cursor=0;return hook(offices,self);};
+  render(); cleanup=effects[0]();await settle();
+  let result=render();assert.equal(result.people['office-one'],undefined);assert.equal(result.people['office-two'][0].identity,'peer');
+  intervals[0]();await settle();assert.ok(!requests.at(-1).includes('office-one'),'unrelated workspace continues alone');
+  closed=false;store.publishWorkspaceState(state('one','open'),store.beginWorkspaceStateRead(['one']));await settle();
+  assert.ok(requests.at(-1).includes('office-one'));result=render();assert.equal(result.people['office-one'][0].identity,'a');
+});

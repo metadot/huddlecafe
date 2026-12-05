@@ -1,0 +1,29 @@
+"$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
+
+# Gitignored files every new workspace needs. Listing anything here REPLACES
+# Conductor's built-in `.env*` default rather than adding to it, so `.env*`
+# stays listed: dropping it would leave each workspace without its dev env.
+#
+# `Makefile.local` carries PROD_HOST and PROD_KEY, which `make deploy` and
+# every `make prod-*` target refuse to run without. It is gitignored, so a
+# fresh workspace had no copy and could not deploy until somebody noticed and
+# copied it by hand.
+#
+# Deliberately not copied: `data/vapid.json*` is a push key pair, and
+# `data/*.db` is seeded per workspace by `make setup`.
+file_include_globs = """
+.env*
+Makefile.local
+"""
+
+[scripts]
+setup = "make setup"
+archive = "make down"
+# LiveKit and Mailpit bind fixed host ports through Docker Compose.
+run_mode = "nonconcurrent"
+
+[scripts.run.dev]
+available_in = [ "local" ]
+command = 'NEXT_TELEMETRY_DISABLED=1 APP_URL="http://localhost:$CONDUCTOR_PORT" pnpm dev --port "$CONDUCTOR_PORT"'
+default = true
+icon = "globe"

@@ -1,0 +1,1 @@
+CREATE INDEX `offices_owner` ON `offices` (`owner_id`);

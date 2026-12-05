@@ -1,0 +1,25 @@
+/* Nord — dark. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="nord"] {
+  color-scheme: dark;
+  --canvas: #272c36;
+  --surface: #2e3440;
+  --raised: #3b4252;
+  --raised-hover: #363c4b;
+  --line: #4c566a;
+  --ink: #eceff4;
+  --ink-2: #d8dee9;
+  --ink-3: #a7b1c2;
+  --accent: #81a1c1;
+  --accent-hover: #8fabc8;
+  --accent-ink: #2e3440;
+  --accent-text: #88c0d0;
+  --open: #a3be8c;
+  --ask: #ebcb8b;
+  --shut: #d89fa5;
+  --alert: #d89fa5;
+}

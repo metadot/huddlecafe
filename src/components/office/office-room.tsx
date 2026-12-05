@@ -1,0 +1,1032 @@
+"use client";
+
+import { RoomExtras } from "./extensions/room-extras";
+import { InviteRoomPreview } from "./invite-room-preview";
+import { MicrophoneRecovery } from "./microphone-recovery";
+
+import { createContext, useContext, useState, useEffect, useMemo } from "react";
+import {
+  MediaDeviceMenu,
+  DisconnectButton,
+  useTracks,
+  useParticipants,
+  useLocalParticipant,
+  TrackRefContext,
+  VideoTrack,
+  useTrackRefContext,
+  isTrackReference,
+  useIsSpeaking,
+} from "@livekit/components-react";
+import type { TrackReferenceOrPlaceholder } from "@livekit/components-react";
+import "@livekit/components-styles";
+import { Track } from "livekit-client";
+import Link from "next/link";
+import { useVoicePanel } from "./voice-panel-context";
+import { useCall, useCallHands, type CallRefusal } from "./call-provider";
+import { useKeyboardShortcuts } from "./keyboard-shortcuts";
+import { useChatPanel } from "@/components/chat/chat-panel";
+import { CONTROL_BAR_TONE } from "./media-tones";
+import {
+  Loader2,
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  Monitor,
+  MonitorUp,
+  MonitorX,
+  MonitorOff,
+  LogOut,
+  Hand,
+  HeadphoneOff,
+} from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { avatarTint } from "@/lib/avatar";
+import { KnockAtDoor } from "./knock-at-door";
+import { MicMenu } from "./mic-menu";
+import { useOfficeDoors } from "./use-office-doors";
+import { useOfficeUnread } from "./use-office-unread";
+import { useWorkspaceState } from "@/components/workspace/workspace-state-store";
+import { WorkspaceStateNotice } from "@/components/workspace/workspace-state-notice";
+import { RoomHeader } from "./room-header";
+import { handsMessage } from "@/lib/livekit/hands";
+import { useDeafenedIdentities } from "./use-deafened";
+import { shouldMirrorVideo } from "@/lib/livekit/video-mirror";
+import { resolveStageLayout } from "@/lib/stage-layout";
+import type { RoomSetup } from "./room-setup-menu";
+import type { DoorState } from "@/lib/doors";
+
+interface OfficeRoomProps {
+  invitePreview?: boolean;
+  roomSetup?: RoomSetup;
+  officeId: string;
+  officeName: string;
+  officeDescription: string | null;
+  workspaceId: string;
+  workspaceSlug: string;
+  /** For the mini call, which names the room's own workspace, not the one on screen. */
+  workspaceName: string;
+  /** Your own office's door, so you can change it mid-call; absent elsewhere. */
+  ownDoorState?: DoorState;
+  /** A person's office's door, shown beside its name; absent for shared rooms. */
+  doorState?: DoorState;
+  /** The tenant of a person's office, for the knock page; null for shared rooms. */
+  ownerId?: string | null;
+  ownerName?: string | null;
+}
+
+const NO_ACCESS_COPY = {
+  removed: {
+    title: (office: string) => `You no longer have access to ${office}`,
+    detail: "You were removed from this workspace. Ask an owner or admin for a new invite to come back.",
+  },
+  denied: {
+    title: (office: string) => `You don't have access to ${office}`,
+    detail:
+      "You're not a member of this workspace, or this office no longer exists. Ask an owner or admin for an invite.",
+  },
+  deleted: {
+    title: (office: string) => `${office} was deleted`,
+    detail: "The call ended because this office was deleted.",
+  },
+  closed: {
+    title: (office: string) => `The door of ${office} is closed`,
+    detail: "They are not taking visitors right now. Try again later, or send them a message.",
+  },
+  roomsClosed: {
+    title: () => "This workspace’s rooms are closed",
+    detail: "You can still read its chat history. Ask the owner to reopen its rooms.",
+  },
+  suspended: {
+    title: () => "This workspace is suspended",
+    detail: "Contact the workspace operator. Your other workspaces are still available.",
+  },
+} as const;
+
+/**
+ * The office page's view of the call.
+ *
+ * It does not own the connection any more: it asks the shell to put this tab
+ * in this room (`join`, which does nothing for the room you are already in),
+ * and then either explains why that did not happen or draws the floor. The
+ * call itself is in `call-provider.tsx`, above every page, so walking off this
+ * one no longer ends it.
+ */
+export function OfficeRoom({
+  invitePreview = false,
+  roomSetup,
+  officeId,
+  officeName,
+  officeDescription,
+  workspaceId,
+  workspaceSlug,
+  workspaceName,
+  ownDoorState,
+  doorState,
+  ownerId = null,
+  ownerName = null,
+}: OfficeRoomProps) {
+  const call = useCall();
+  const { join } = call;
+  const workspaceState = useWorkspaceState(workspaceId);
+  const [entered, setEntered] = useState(!invitePreview);
+  // Asked once, on arrival. Nothing takes this page's pointer away while it
+  // is here — leaving a room the page is not about leaves it alone — so there
+  // is nothing to put back, and an effect that watched for that would re-join
+  // the room you had just deliberately left, in the moment between the leave
+  // and the navigation away from it.
+  useEffect(() => {
+    if (entered) join({ id: officeId, name: officeName, workspaceId, workspaceSlug, workspaceName });
+  }, [entered, join, officeId, officeName, workspaceId, workspaceSlug, workspaceName]);
+
+  // A refusal belongs to the office it was about: one next door says nothing
+  // here, and neither does one left over from the room we walked out of. Nor
+  // does one about a room we turn out to be in: being in it is the answer.
+  const inThisRoom = call.joined?.id === officeId;
+  const refusal = !inThisRoom && call.refusal?.officeId === officeId
+    ? workspaceState?.status === "closed" ? { ...call.refusal, kind: "roomsClosed" as const } : call.refusal
+    : null;
+
+  if (invitePreview && !inThisRoom && refusal?.kind !== "knock") {
+    const reason = !refusal ? null : refusal.kind === "capacity" ? "Huddle Cafe is at capacity right now. Try again shortly. Your current call is unchanged."
+      : refusal.kind === "error" ? refusal.message ?? "Couldn’t join this room. Try again."
+      : refusal.kind === "otherTab" ? "You’re in this room in another tab. Trying again will use this tab."
+      : refusal.kind === "superseded" ? "You joined another room in a different tab. Choose this room to return."
+      : NO_ACCESS_COPY[refusal.kind as keyof typeof NO_ACCESS_COPY]?.detail ?? "Couldn’t join this room. Try again.";
+    return <div className="flex h-full min-h-0 flex-col"><WorkspaceStateNotice workspaceId={workspaceId} />
+      <InviteRoomPreview officeId={officeId} officeName={officeName} officeDescription={officeDescription} workspaceId={workspaceId} workspaceSlug={workspaceSlug} workspaceName={workspaceName}
+        currentRoom={call.joined?.name ?? null} joining={entered && !refusal} reason={reason} retryAt={refusal?.retryAt}
+        onJoin={() => { if (entered || refusal) call.retry(); setEntered(true); }} />
+    </div>;
+  }
+
+  if (refusal?.kind === "knock") {
+    return <KnockAtDoor officeId={officeId} officeName={officeName} ownerId={ownerId} ownerName={ownerName} onAdmitted={call.retry} />;
+  }
+
+  if (refusal) {
+    return <div className="flex h-full min-h-0 flex-col"><WorkspaceStateNotice workspaceId={workspaceId} /><Refused officeName={officeName} refusal={refusal} onRetry={call.retry} /></div>;
+  }
+
+  if (!inThisRoom) {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-accent-text mx-auto mb-4" />
+          <p className="text-ink-2">Connecting to {officeName}...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <RoomContent
+      focusHeading={invitePreview}
+      roomSetup={roomSetup}
+      officeName={officeName}
+      officeDescription={officeDescription}
+      officeId={officeId}
+      workspaceId={workspaceId}
+      workspaceSlug={workspaceSlug}
+      ownDoorState={ownDoorState}
+      doorState={doorState}
+    />
+  );
+}
+
+/** What stands in for the floor when this tab is not in the room. */
+function Refused({ officeName, refusal, onRetry }: {
+  officeName: string; refusal: CallRefusal; onRetry: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (refusal.kind !== "capacity") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [refusal.kind, refusal.retryAt]);
+  if (refusal.kind === "capacity") {
+    const seconds = Math.max(0, Math.ceil(((refusal.retryAt ?? 0) - now) / 1000));
+    return <div className="flex h-full items-center justify-center bg-canvas p-5"><div className="max-w-sm text-center">
+      <p className="font-medium text-ink">Huddle Cafe is at capacity right now</p>
+      <p className="mb-4 mt-2 text-sm text-ink-2">Try again shortly. Your current call is unchanged.</p>
+      <RefusalButton onClick={onRetry} disabled={seconds > 0}>Retry</RefusalButton>
+      <p role="status" className="mt-2 text-sm text-ink-3">{seconds ? `Retry in ${seconds} seconds` : "You can try again now."}</p>
+    </div></div>;
+  }
+  if (refusal.kind === "superseded") {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas">
+        <div className="text-center max-w-sm">
+          <p className="text-ink font-medium mb-1">You left {officeName}</p>
+          <p className="text-ink-2 text-sm mb-4">
+            You joined another office in a different tab, so this session ended. You
+            can only be in one office at a time.
+          </p>
+          <RefusalButton onClick={onRetry}>Rejoin {officeName}</RefusalButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (refusal.kind === "otherTab") {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas">
+        <div className="text-center max-w-sm">
+          <p className="text-ink font-medium mb-1">
+            You&apos;re in {officeName} in another tab
+          </p>
+          <p className="text-ink-2 text-sm mb-4">
+            You can only be in a room once. Switching here moves you out of the other tab.
+          </p>
+          <RefusalButton onClick={onRetry}>Use this tab</RefusalButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (refusal.kind === "error") {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas">
+        <div className="text-center">
+          <p className="text-shut mb-4">{refusal.message}</p>
+          <RefusalButton onClick={onRetry}>Retry</RefusalButton>
+        </div>
+      </div>
+    );
+  }
+
+  const copy = NO_ACCESS_COPY[refusal.kind as keyof typeof NO_ACCESS_COPY];
+  return (
+    <div className="flex h-full items-center justify-center bg-canvas">
+      <div className="text-center max-w-sm">
+        <p className="text-ink font-medium mb-1">{copy.title(officeName)}</p>
+        <p className="text-ink-2 text-sm mb-4">{copy.detail}</p>
+        {refusal.kind === "roomsClosed" || refusal.kind === "suspended" ? <RefusalButton onClick={onRetry}>Check again</RefusalButton> : null}
+        {/* A closed door can open again. */}
+        {refusal.kind === "closed" ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mr-2 inline-block rounded-row bg-accent px-4 py-2 font-medium text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            Try again
+          </button>
+        ) : null}
+        <Link
+          href="/"
+          className={
+            refusal.kind === "closed"
+              ? "inline-block rounded-row px-4 py-2 text-ink-2 transition-colors hover:text-ink"
+              : "inline-flex items-center rounded-row bg-accent px-4 py-2 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          }
+        >
+          Go to your workspaces
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function RefusalButton({ onClick, children, disabled = false }: { onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex min-h-11 items-center rounded-row bg-accent px-4 py-2 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text disabled:cursor-wait disabled:opacity-60"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Generates a unique key for a track reference
+ */
+function getTrackKey(trackRef: TrackReferenceOrPlaceholder): string {
+  return `${trackRef.participant.identity}-${trackRef.source}`;
+}
+
+/** One sharing session of a track, so a re-share is told from the share it replaces. */
+function shareSessionKey(trackRef: TrackReferenceOrPlaceholder): string {
+  return isTrackReference(trackRef) ? trackRef.publication.trackSid : getTrackKey(trackRef);
+}
+
+/**
+ * Custom screen share tile that only shows the stop button for the local participant
+ */
+interface ScreenShareTileProps {
+  isThumbnail?: boolean;
+  isSelected?: boolean;
+  onClick?: () => void;
+}
+
+function ScreenShareTile({ isThumbnail = false, isSelected = false, onClick }: ScreenShareTileProps) {
+  const trackRef = useTrackRefContext();
+  const { localParticipant } = useLocalParticipant();
+
+  const isLocalScreenShare = trackRef.participant.identity === localParticipant.identity;
+
+  const handleStopScreenShare = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isLocalScreenShare) {
+      await localParticipant.setScreenShareEnabled(false);
+    }
+  };
+
+  // Only render video if we have an actual track reference (not a placeholder)
+  const hasTrack = isTrackReference(trackRef);
+
+  return (
+    <div
+      className={cn(
+        "relative h-full w-full rounded-lg overflow-hidden bg-surface",
+        isThumbnail && "cursor-pointer hover:ring-2 hover:ring-accent-text/50 transition-all",
+        isSelected && "ring-2 ring-accent-text"
+      )}
+      onClick={onClick}
+    >
+      {hasTrack && (
+        <VideoTrack trackRef={trackRef} className="h-full w-full object-contain" />
+      )}
+
+      {/* Screen share badge */}
+      <div className="absolute top-2 left-2">
+        {/*
+          An opaque chip, not a fill. --open is a light green on the dark themes and a
+          dark one on the light themes, so no single ink reads on top of it; the canvas
+          carries the text instead, and --open is checked against the canvas.
+        */}
+        <div className="flex items-center gap-1.5 rounded-sm border border-open/40 bg-canvas/90 px-2 py-1 text-open">
+          <Monitor className="h-3 w-3" />
+          {!isThumbnail && <span className="text-xs font-medium">Screen</span>}
+        </div>
+      </div>
+
+      {/* Participant name overlay */}
+      <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-canvas/85 to-transparent">
+        <div className="flex items-center justify-between">
+          <span className={cn(
+            "font-medium text-ink truncate",
+            isThumbnail ? "text-xs" : "text-sm"
+          )}>
+            {trackRef.participant.name || trackRef.participant.identity}&apos;s screen
+          </span>
+        </div>
+      </div>
+
+      {/* Stop Sharing button - only for local participant and not in thumbnail mode */}
+      {isLocalScreenShare && !isThumbnail && (
+        <div className="absolute top-2 right-2">
+          <button
+            onClick={handleStopScreenShare}
+            title="Stop sharing screen"
+            className="flex items-center gap-2 rounded-sm border border-shut/40 bg-canvas/90 px-3 py-1.5 text-sm font-medium text-shut transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            <MonitorOff className="h-4 w-4" />
+            Stop Sharing
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Get initials from a name
+ */
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+/**
+ * Whose hand is up, for the tiles. A hand is a participant attribute, which
+ * produces no track event, so the tiles read it from here rather than from a
+ * re-render they might be memoized out of.
+ */
+const RaisedHandsContext = createContext<ReadonlySet<string>>(new Set());
+
+function useHandRaisedBy(identity: string): boolean {
+  return useContext(RaisedHandsContext).has(identity);
+}
+
+/** Who is deafened, for the tiles (same pattern as the raised hands above). */
+const DeafenedContext = createContext<ReadonlySet<string>>(new Set());
+
+function useDeafenedBy(identity: string): boolean {
+  return useContext(DeafenedContext).has(identity);
+}
+
+/**
+ * The audio state on a person's tile: their microphone, and a deafen badge
+ * while they cannot hear the room. Bottom right, where the name overlay
+ * (bottom left) is not; the name still truncates under it on a small tile.
+ */
+function TileAudioBadges({ name, micOn, deafened, large = false }: {
+  name: string;
+  micOn: boolean;
+  deafened: boolean;
+  large?: boolean;
+}) {
+  const chip = cn(
+    "flex items-center justify-center rounded-sm bg-canvas/80",
+    large ? "p-2" : "p-1.5"
+  );
+  const icon = large ? "h-4 w-4" : "h-3.5 w-3.5";
+  return (
+    <div className="pointer-events-none absolute bottom-2 right-2 z-20 flex gap-1">
+      <span role="img" aria-label={micOn ? `${name}'s microphone is on` : `${name}'s microphone is off`} className={cn(chip, micOn ? "text-ink" : "text-shut")}>
+        {micOn ? <Mic aria-hidden className={icon} /> : <MicOff aria-hidden className={icon} />}
+      </span>
+      {deafened ? (
+        <span role="img" aria-label={`${name} is deafened`} className={cn(chip, "text-shut")}>
+          <HeadphoneOff aria-hidden className={icon} />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The ✋ on a tile belonging to someone with their hand up. */
+function RaisedHandBadge({ name, large = false }: { name: string; large?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "absolute left-2 top-2 z-20 flex items-center gap-1 rounded-sm bg-ask font-semibold text-canvas",
+        large ? "px-2.5 py-1 text-sm" : "px-1.5 py-0.5 text-xs"
+      )}
+    >
+      <Hand aria-hidden className={large ? "h-4 w-4" : "h-3 w-3"} />
+      <span className="sr-only">{name} has a hand up</span>
+    </div>
+  );
+}
+
+/**
+ * Custom participant tile for thumbnails with selection state and avatar fallback
+ */
+interface ParticipantThumbnailProps {
+  isSelected?: boolean;
+  onClick?: () => void;
+}
+
+function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbnailProps) {
+  const trackRef = useTrackRefContext();
+  const participant = trackRef.participant;
+  const hasTrack = isTrackReference(trackRef);
+  const hasVideo = hasTrack && trackRef.publication?.track && !trackRef.publication.isMuted;
+  const name = participant.name || participant.identity;
+  const isSpeaking = useIsSpeaking(participant);
+  const handRaised = useHandRaisedBy(participant.identity);
+  const deafened = useDeafenedBy(participant.identity);
+
+  return (
+    <div className="relative h-full w-full">
+      {/* Speaking indicator ring - subtle pulsing animation */}
+      {isSpeaking && (
+        <div className="absolute inset-0 rounded-lg animate-speaking-ring pointer-events-none z-10" />
+      )}
+      {handRaised && <RaisedHandBadge name={name} />}
+      <TileAudioBadges name={name} micOn={participant.isMicrophoneEnabled} deafened={deafened} />
+      <div
+        className={cn(
+          "relative h-full w-full cursor-pointer rounded-lg overflow-hidden transition-all",
+          "hover:ring-2 hover:ring-accent-text/50 hover:scale-[1.02]",
+          isSelected && "ring-2 ring-accent-text",
+          isSpeaking && "ring-2 ring-open/80"
+        )}
+        onClick={onClick}
+      >
+        {hasVideo ? (
+          <VideoTrack
+            trackRef={trackRef}
+            className={cn(
+              "h-full w-full object-cover",
+              shouldMirrorVideo({ isLocal: participant.isLocal, isScreenShare: trackRef.source === Track.Source.ScreenShare }) && "-scale-x-100"
+            )}
+          />
+        ) : (
+          <div className="h-full w-full flex items-center justify-center bg-surface">
+            {/* Avatar scales with container */}
+            <div
+              style={avatarTint(participant.identity)}
+              className="avatar-tint aspect-square flex h-[40%] max-h-20 min-h-10 items-center justify-center rounded-sm text-xl font-semibold text-ink"
+            >
+              {getInitials(name)}
+            </div>
+          </div>
+        )}
+        {/* Name overlay */}
+        <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-canvas/85 to-transparent">
+          <span className="text-xs font-medium text-ink truncate block">
+            {name}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Featured view for the main content area
+ */
+interface FeaturedViewProps {
+  trackRef: TrackReferenceOrPlaceholder;
+  onClick?: () => void;
+}
+
+function FeaturedView({ trackRef, onClick }: FeaturedViewProps) {
+  const isScreenShare = trackRef.source === Track.Source.ScreenShare;
+  const participant = trackRef.participant;
+  const hasTrack = isTrackReference(trackRef);
+  const hasVideo = hasTrack && trackRef.publication?.track && !trackRef.publication.isMuted;
+  const name = participant.name || participant.identity;
+  const isSpeaking = useIsSpeaking(participant);
+  const handRaised = useHandRaisedBy(participant.identity);
+  const deafened = useDeafenedBy(participant.identity);
+
+  if (isScreenShare) {
+    return (
+      <TrackRefContext.Provider value={trackRef}>
+        <div onClick={onClick} className={cn("h-full w-full", onClick && "cursor-pointer")}>
+          <ScreenShareTile isThumbnail={false} />
+        </div>
+      </TrackRefContext.Provider>
+    );
+  }
+
+  return (
+    <TrackRefContext.Provider value={trackRef}>
+      <div className="relative h-full w-full">
+        {/* Speaking indicator ring - subtle pulsing animation */}
+        {isSpeaking && (
+          <div className="absolute inset-0 rounded-lg animate-speaking-ring pointer-events-none z-10" />
+        )}
+        {handRaised && <RaisedHandBadge name={name} large />}
+        <TileAudioBadges name={name} micOn={participant.isMicrophoneEnabled} deafened={deafened} large />
+        <div
+          className={cn(
+            "relative h-full w-full rounded-lg overflow-hidden bg-surface cursor-pointer",
+            isSpeaking && "ring-2 ring-open/80"
+          )}
+          onClick={onClick}
+        >
+          {hasVideo ? (
+            <VideoTrack
+              trackRef={trackRef}
+              className={cn(
+                "h-full w-full object-contain",
+                shouldMirrorVideo({ isLocal: participant.isLocal, isScreenShare: false }) && "-scale-x-100"
+              )}
+            />
+          ) : (
+            <div className="h-full w-full flex items-center justify-center">
+              <div data-featured-person className="text-center">
+                <div
+                  style={avatarTint(participant.identity)}
+                  className="avatar-tint mx-auto mb-4 flex h-32 w-32 items-center justify-center rounded-sm text-5xl font-semibold text-ink"
+                >
+                  {getInitials(name)}
+                </div>
+                <span className="text-lg font-medium text-ink">{name}</span>
+                <p className="text-sm text-ink-2 mt-1">Camera is off</p>
+              </div>
+            </div>
+          )}
+          {/* Name overlay - only shown when video is on */}
+          {hasVideo && (
+            <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-canvas/85 to-transparent">
+              <span className="text-sm font-medium text-ink">{name}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </TrackRefContext.Provider>
+  );
+}
+
+/**
+ * Calculate optimal grid dimensions for a given number of items
+ * Returns the number of columns needed for a roughly square grid
+ */
+function getGridColumns(itemCount: number): number {
+  if (itemCount <= 1) return 1;
+  if (itemCount <= 4) return 2;
+  if (itemCount <= 9) return 3;
+  if (itemCount <= 16) return 4;
+  if (itemCount <= 25) return 5;
+  return 6; // Cap at 6 columns for very large groups
+}
+
+/**
+ * Grid layout for participants that fills available space
+ */
+interface ParticipantGridProps {
+  tracks: TrackReferenceOrPlaceholder[];
+  onThumbnailClick: (trackRef: TrackReferenceOrPlaceholder) => void;
+}
+
+function ParticipantGrid({ tracks, onThumbnailClick }: ParticipantGridProps) {
+  const gridCols = getGridColumns(tracks.length);
+
+  return (
+    <div className="h-full w-full flex items-start justify-center overflow-auto">
+      <div
+        data-call-grid
+        className="grid gap-3 w-full max-w-[90%] p-2"
+        style={{
+          gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
+        }}
+      >
+        {tracks.map((trackRef) => {
+          const trackKey = getTrackKey(trackRef);
+          const isScreenShare = trackRef.source === Track.Source.ScreenShare;
+
+          return (
+            <div
+              key={trackKey}
+              data-call-tile
+              className="relative w-full aspect-video min-h-[120px]"
+            >
+              <div className="absolute inset-0">
+                {isScreenShare ? (
+                  <TrackRefContext.Provider value={trackRef}>
+                    <ScreenShareTile
+                      isThumbnail={true}
+                      isSelected={false}
+                      onClick={() => onThumbnailClick(trackRef)}
+                    />
+                  </TrackRefContext.Provider>
+                ) : (
+                  <TrackRefContext.Provider value={trackRef}>
+                    <ParticipantThumbnail
+                      isSelected={false}
+                      onClick={() => onThumbnailClick(trackRef)}
+                    />
+                  </TrackRefContext.Provider>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+interface RoomContentProps {
+  focusHeading?: boolean;
+  roomSetup?: RoomSetup;
+  officeName: string;
+  officeDescription: string | null;
+  officeId: string;
+  workspaceId: string;
+  workspaceSlug: string;
+  ownDoorState?: DoorState;
+  doorState?: DoorState;
+}
+
+function RoomContent({
+  focusHeading,
+  roomSetup,
+  officeName,
+  officeDescription,
+  officeId,
+  workspaceId,
+  workspaceSlug,
+  ownDoorState,
+  doorState,
+}: RoomContentProps) {
+  const chat = useChatPanel();
+  // The door as it is now, not as the page was rendered: changed from another
+  // tab or the floor, it should read right here too.
+  const liveDoors = useOfficeDoors(workspaceId);
+  const liveDoor = doorState ? liveDoors[officeId] ?? doorState : undefined;
+  const liveOwnDoor = ownDoorState ? liveDoors[officeId] ?? ownDoorState : undefined;
+  // Unread for *this* room, polled the way the sidebar polls every room. The
+  // badge used to read `chat.officeUnread`, which the panel zeroes unless its
+  // own office is the one open — so the only room whose unread you could not
+  // see was the one you were standing in.
+  const officeUnread = useOfficeUnread(workspaceId)[officeId] ?? 0;
+  const participants = useParticipants();
+  const voice = useVoicePanel();
+  useEffect(() => {
+    if (focusHeading && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-office-header] h2")?.focus();
+  }, [focusHeading, officeId]);
+  // Only on the floor: the shortcuts belong to the room you are looking at,
+  // not to every page the call now survives.
+  useKeyboardShortcuts({ onToggleMic: voice.toggleMicrophone, onToggleVideo: voice.toggleCamera,
+    onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
+  const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
+  const [expandedShare, setExpandedShare] = useState(false);
+  // The share sessions the person clicked back to the grid from; a new share
+  // session takes the stage again on its own.
+  const [dismissedShareSessionKeys, setDismissedShareSessionKeys] = useState<ReadonlySet<string>>(new Set());
+  // One reading of the hands for the whole app, from the call's runtime.
+  const { raised: handRaised, toggle: toggleHand, hands, error: handError } = useCallHands();
+
+  // Get all tracks including camera and screen share
+  // Using a single useTracks call to ensure consistent track references
+  const allTracks = useTracks(
+    [
+      { source: Track.Source.Camera, withPlaceholder: true },
+      { source: Track.Source.ScreenShare, withPlaceholder: false },
+    ],
+    { onlySubscribed: false }
+  );
+
+  // Separate camera tracks and screen share tracks
+  const cameraTracks = allTracks.filter(
+    (track) => track.source === Track.Source.Camera
+  );
+
+  const screenShareVideoTracks = allTracks.filter(
+    (track) => track.source === Track.Source.ScreenShare
+  );
+
+  // Combine all displayable tracks (camera + screen shares) for the thumbnail strip
+  const allDisplayTracks = useMemo(() => {
+    return [...cameraTracks, ...screenShareVideoTracks];
+  }, [cameraTracks, screenShareVideoTracks]);
+
+  // A share takes the stage (people along the bottom) until it is clicked
+  // back to the equal grid; clicking any tile features that tile instead.
+  // A selected track that no longer exists simply stops being featured.
+  const stageLayout = resolveStageLayout(
+    allDisplayTracks.map((track) => ({
+      key: getTrackKey(track),
+      isScreenShare: track.source === Track.Source.ScreenShare,
+      shareSessionKey: shareSessionKey(track),
+    })),
+    { selectedKey: selectedTrackKey, dismissedShareSessionKeys, focusScreenShare: expandedShare }
+  );
+  const featuredTrack =
+    stageLayout.mode === "grid"
+      ? null
+      : (allDisplayTracks.find((track) => getTrackKey(track) === stageLayout.featuredKey) ?? null);
+  const stripTracks =
+    stageLayout.mode === "grid"
+      ? []
+      : stageLayout.stripKeys
+          .map((key) => allDisplayTracks.find((track) => getTrackKey(track) === key))
+          .filter((track): track is TrackReferenceOrPlaceholder => !!track);
+
+  const handleThumbnailClick = (trackRef: TrackReferenceOrPlaceholder) => {
+    if (trackRef.source === Track.Source.ScreenShare) {
+      const session = shareSessionKey(trackRef);
+      setDismissedShareSessionKeys((prev) => {
+        if (!prev.has(session)) return prev;
+        const next = new Set(prev);
+        next.delete(session);
+        return next;
+      });
+    }
+    setSelectedTrackKey(getTrackKey(trackRef));
+  };
+
+  // Clicking the featured view returns to the equal grid. For a screen that
+  // also dismisses this share session, so it stays in the grid (the same
+  // size as everyone else) until a new share — or a click on its tile.
+  const handleFeaturedViewClick = () => {
+    if (featuredTrack?.source === Track.Source.ScreenShare) {
+      const session = shareSessionKey(featuredTrack);
+      setDismissedShareSessionKeys((prev) => (prev.has(session) ? prev : new Set(prev).add(session)));
+    }
+    setSelectedTrackKey(null);
+  };
+
+  const renderStripTile = (trackRef: TrackReferenceOrPlaceholder) => {
+    const trackKey = getTrackKey(trackRef);
+    const isSelected = featuredTrack ? trackKey === getTrackKey(featuredTrack) : false;
+    return trackRef.source === Track.Source.ScreenShare ? (
+      <TrackRefContext.Provider value={trackRef}>
+        <ScreenShareTile isThumbnail={true} isSelected={isSelected} onClick={() => handleThumbnailClick(trackRef)} />
+      </TrackRefContext.Provider>
+    ) : (
+      <TrackRefContext.Provider value={trackRef}>
+        <ParticipantThumbnail isSelected={isSelected} onClick={() => handleThumbnailClick(trackRef)} />
+      </TrackRefContext.Provider>
+    );
+  };
+
+  const raisedIdentities = useMemo(
+    () => new Set(hands.map((hand) => hand.identity)),
+    [hands]
+  );
+  const deafenedIdentities = useDeafenedIdentities();
+  // "You" reads better than your own name in a line about your own room.
+  const handsLine = handsMessage(hands.map((hand) => (hand.isOwn ? "You" : hand.name)));
+
+  return (
+    <RaisedHandsContext.Provider value={raisedIdentities}>
+    <DeafenedContext.Provider value={deafenedIdentities}>
+    <div data-office-view data-lk-theme="default" className="flex flex-col h-full bg-canvas">
+
+      {/* Header */}
+      <RoomHeader
+        roomSetup={roomSetup}
+        officeName={officeName}
+        officeDescription={officeDescription}
+        officeId={officeId}
+        workspaceId={workspaceId}
+        workspaceSlug={workspaceSlug}
+        liveDoor={liveDoor}
+        liveOwnDoor={liveOwnDoor}
+        participantCount={participants.length}
+        screenShareCount={screenShareVideoTracks.length}
+        officeUnread={officeUnread}
+        handError={handError}
+        handsLine={handsLine}
+        chatOpenHere={chat.open && chat.office?.id === officeId}
+        onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
+      />
+
+      <WorkspaceStateNotice workspaceId={workspaceId} />
+
+      {/* Video Layout */}
+      <div data-office-stage className="flex-1 p-4 overflow-auto min-h-[400px]">
+        {allDisplayTracks.length === 0 ? (
+          // No participants with camera tracks
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center">
+              {/*
+                This shows when no camera is on, which is not the same as an
+                empty room: people talk in here with their cameras off all day.
+                Saying "waiting for participants" claimed the room was empty
+                and used a word the product's vocabulary does not have.
+              */}
+              <p className="text-ink-2 mb-2">No cameras on</p>
+              <p className="text-sm text-ink-3">
+                Faces appear here when someone turns their camera on
+              </p>
+            </div>
+          </div>
+        ) : !featuredTrack ? (
+          // Nobody featured: every tile the same size, a screen included.
+          <ParticipantGrid
+            tracks={allDisplayTracks}
+            onThumbnailClick={handleThumbnailClick}
+          />
+        ) : stageLayout.mode === "spotlight" ? (
+          // A screen has the stage: it fills what is left of the view and the
+          // people sit in a strip along the bottom. Clicking the screen
+          // returns to the equal grid above.
+          <div data-stage-layout="spotlight" className="flex h-full flex-col gap-3">
+            <div
+              data-stage-featured
+              title={expandedShare ? undefined : "Click to show everyone the same size"}
+              className="min-h-0 flex-1"
+            >
+              <FeaturedView trackRef={featuredTrack} onClick={expandedShare ? undefined : handleFeaturedViewClick} />
+            </div>
+            {stripTracks.length > 0 ? (
+              <div
+                data-stage-strip="bottom"
+                className="flex h-28 shrink-0 gap-2 overflow-x-auto pb-1 sm:h-36"
+              >
+                {stripTracks.map((trackRef) => (
+                  <div key={getTrackKey(trackRef)} className="relative aspect-video h-full shrink-0">
+                    {renderStripTile(trackRef)}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          // A person is featured, with the thumbnail strip on the right.
+          <div data-stage-layout="featured" className="h-full flex gap-4">
+            <div className="flex-1 min-w-0">
+              <FeaturedView trackRef={featuredTrack} onClick={handleFeaturedViewClick} />
+            </div>
+            <div data-featured-strip className="w-48 flex-shrink-0 overflow-y-auto">
+              <div className="flex flex-col gap-2">
+                {stripTracks.map((trackRef) => (
+                  <div key={getTrackKey(trackRef)} className="aspect-video flex-shrink-0">
+                    {renderStripTile(trackRef)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <RoomExtras key={officeId} officeId={officeId} screenShareCount={screenShareVideoTracks.length} onExpandedChange={setExpandedShare} />
+
+      {/* Control Bar */}
+      <div id="room-media-feedback" role="status" className="px-4 py-3 text-base text-shut empty:hidden">{voice.mediaError && <><p>{voice.mediaError}</p><MicrophoneRecovery message={voice.mediaError} /></>}</div>
+      <div data-office-controls className="lk-control-bar">
+        <div data-call-control="microphone" className="lk-button-group">
+          <ControlBarToggle
+            descriptionId={voice.mediaError ? "room-media-feedback" : undefined}
+            on={voice.state.micEnabled}
+            onLabel="Mute microphone"
+            offLabel="Unmute microphone"
+            onIcon={<Mic className="h-4 w-4" />}
+            offIcon={<MicOff className="h-4 w-4" />}
+            offTone={CONTROL_BAR_TONE.off}
+            onClick={voice.toggleMicrophone}
+          />
+          <div className="lk-button-group-menu">
+            <MicMenu />
+          </div>
+        </div>
+        <div data-call-control="camera" className="lk-button-group">
+          <ControlBarToggle
+            on={voice.state.cameraEnabled}
+            onLabel="Turn off camera"
+            offLabel="Turn on camera"
+            onIcon={<Video className="h-4 w-4" />}
+            offIcon={<VideoOff className="h-4 w-4" />}
+            onTone={CONTROL_BAR_TONE.on}
+            onClick={voice.toggleCamera}
+          />
+          <div className="lk-button-group-menu">
+            <MediaDeviceMenu kind="videoinput" aria-label="Camera settings" />
+          </div>
+        </div>
+        <ControlBarToggle
+          controlId="screen-share"
+          on={voice.state.screenShareEnabled}
+          onLabel="Stop sharing screen"
+          offLabel="Share screen"
+          onIcon={<MonitorX className="h-4 w-4" />}
+          offIcon={<MonitorUp className="h-4 w-4" />}
+          onTone={CONTROL_BAR_TONE.on}
+          onClick={voice.toggleScreenShare}
+        />
+        <ControlBarToggle
+          controlId="raise-hand"
+          on={handRaised}
+          onLabel="Lower your hand"
+          offLabel="Raise your hand"
+          onIcon={<Hand className="h-4 w-4" />}
+          offIcon={<Hand className="h-4 w-4" />}
+          onTone={CONTROL_BAR_TONE.raised}
+          onClick={toggleHand}
+        />
+        <DisconnectButton data-call-control="leave" aria-label="Leave office">
+          <LogOut className="h-4 w-4" />
+        </DisconnectButton>
+      </div>
+    </div>
+    </DeafenedContext.Provider>
+    </RaisedHandsContext.Provider>
+  );
+}
+
+interface ControlBarToggleProps {
+  descriptionId?: string;
+  controlId?: string;
+  on: boolean;
+  onLabel: string;
+  offLabel: string;
+  onIcon: React.ReactNode;
+  offIcon: React.ReactNode;
+  onTone?: string;
+  offTone?: string;
+  onClick: () => void;
+}
+
+/**
+ * A media toggle for the office control bar. It goes through the voice panel
+ * like the sidebar buttons, so both always show the same state and colors, and
+ * deafen sees every mic request.
+ */
+function ControlBarToggle({
+  descriptionId,
+  controlId,
+  on,
+  onLabel,
+  offLabel,
+  onIcon,
+  offIcon,
+  onTone,
+  offTone,
+  onClick,
+}: ControlBarToggleProps) {
+  const label = on ? onLabel : offLabel;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          data-call-control={controlId}
+          type="button"
+          onClick={onClick}
+          aria-label={label}
+          aria-describedby={descriptionId}
+          className={cn("lk-button", on ? onTone : offTone)}
+        >
+          {on ? onIcon : offIcon}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  );
+}

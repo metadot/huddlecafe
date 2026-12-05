@@ -1,0 +1,30 @@
+name: Question
+description: How to set up, run or use Huddle Cafe.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [README](https://github.com/metadot/huddlecafe/blob/main/README.md), [PRODUCTION.md](https://github.com/metadot/huddlecafe/blob/main/PRODUCTION.md) for running your own server, and [CONTRIBUTING.md](https://github.com/metadot/huddlecafe/blob/main/CONTRIBUTING.md) for development answer most questions. Answers here are best effort, from one maintainer.
+
+        Everything here is public. Leave out passwords, keys, hostnames and real names.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you have tried
+      description: Commands you ran, docs you read, and what happened.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, if it is about a running copy
+      description: A running server answers both at /api/health.
+    validations:
+      required: false

@@ -1,0 +1,25 @@
+/* Gruvbox Dark — dark. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="gruvbox-dark"] {
+  color-scheme: dark;
+  --canvas: #1d2021;
+  --surface: #282828;
+  --raised: #3c3836;
+  --raised-hover: #363230;
+  --line: #504945;
+  --ink: #ebdbb2;
+  --ink-2: #d5c4a1;
+  --ink-3: #aea08c;
+  --accent: #427b58;
+  --accent-hover: #3d7251;
+  --accent-ink: #ffffff;
+  --accent-text: #8ec07c;
+  --open: #b8bb26;
+  --ask: #fabd2f;
+  --shut: #fc7b6c;
+  --alert: #fc7b6c;
+}

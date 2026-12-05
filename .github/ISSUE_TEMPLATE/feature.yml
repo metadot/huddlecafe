@@ -1,0 +1,41 @@
+name: Feature request
+description: Something Huddle Cafe does not do yet.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Huddle Cafe has one maintainer, so every feature is weighed against what it costs to keep. Start here, before you write code: a feature pull request with no agreed issue is likely to be closed. [TODOS.md](https://github.com/metadot/huddlecafe/blob/main/TODOS.md) lists what is already planned.
+
+        Everything here is public. Leave out real names, hostnames and screenshots of a real workspace.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you or your team are trying to do, and where Huddle Cafe gets in the way. Describe the problem before the solution.
+      placeholder: Half our team is on another continent. When they arrive, the rest of us have gone home, and nobody can tell who is around until they knock.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How you picture it working. A rough idea is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: Workarounds, other tools, or nothing.
+    validations:
+      required: false
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you write it?
+      options:
+        - No, I am asking for it
+        - Yes, once the approach is agreed here
+    validations:
+      required: true

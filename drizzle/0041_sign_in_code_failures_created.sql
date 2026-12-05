@@ -1,0 +1,1 @@
+CREATE INDEX `sign_in_code_failures_created` ON `sign_in_code_failures` (`created_at`);

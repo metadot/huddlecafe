@@ -1,0 +1,214 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  # Run CI on an exact commit by hand (Actions → CI → Run workflow).
+  workflow_dispatch:
+
+# The jobs only read the repository.
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every action is pinned to a commit so a moved tag can't change what runs.
+jobs:
+  check:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read Node version from .nvmrc
+        id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # Keep in step with "packageManager" in package.json.
+          version: 12.14.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.nvmrc.outputs.version }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Lint, type-check, tests and a build against a throwaway database (Makefile).
+      - name: Check
+        run: make check
+
+      - name: Private operator API edge isolation
+        run: make test-admin-api-edge
+
+  # Follows the quick start from a clean checkout. Not a required check yet: it
+  # pulls Docker images and starts services, so it can fail for reasons outside
+  # the code.
+  smoke:
+    name: Quick start smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read Node version from .nvmrc
+        id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.14.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.nvmrc.outputs.version }}
+          cache: pnpm
+
+      - name: Set up
+        run: make setup
+
+      - name: Start the app
+        run: pnpm dev --port 3000 > "$RUNNER_TEMP/next-dev.log" 2>&1 &
+
+      # The first request compiles the route, so keep asking for up to two minutes.
+      - name: Wait for /api/health
+        run: >-
+          curl --fail --silent --show-error --max-time 30
+          --retry 60 --retry-delay 2 --retry-all-errors
+          http://127.0.0.1:3000/api/health
+
+      # The page draws its buttons in the browser, so this only proves it serves;
+      # the next step checks the accounts its two development buttons sign in as.
+      - name: The login page renders
+        run: curl --fail --silent --show-error --max-time 60 --output /dev/null http://127.0.0.1:3000/login
+
+      - name: The seeded accounts own and run the dev workspace
+        # Read from stdin so the imports resolve from the checkout.
+        run: |
+          node --input-type=module <<'EOF'
+          import nextEnv from "@next/env";
+          import Database from "better-sqlite3";
+          // The same environment make setup seeded with (.env.local).
+          nextEnv.loadEnvConfig(process.cwd(), true);
+          if (!process.env.DATABASE_PATH) throw new Error("DATABASE_PATH is not set after make setup.");
+          const db = new Database(process.env.DATABASE_PATH, { readonly: true, fileMustExist: true });
+          const roles = Object.fromEntries(db.prepare(`
+            SELECT users.email, workspace_members.role FROM workspace_members
+            JOIN users ON users.id = workspace_members.user_id
+            JOIN workspaces ON workspaces.id = workspace_members.workspace_id
+            WHERE workspaces.slug = 'dev-workspace'`).all().map(({ email, role }) => [email, role]));
+          const expected = { "admin@huddlecafe.local": "owner", "alex@huddlecafe.local": "admin" };
+          for (const [email, role] of Object.entries(expected)) {
+            if (roles[email] !== role) {
+              console.error(`::error::${email} should be ${role} of dev-workspace, found ${roles[email] ?? "no membership"}`);
+              process.exitCode = 1;
+            }
+          }
+          if (!process.exitCode) console.log("Admin owns dev-workspace and Alex is an admin.");
+          EOF
+
+      - name: Show the app log
+        if: failure()
+        run: cat "$RUNNER_TEMP/next-dev.log"
+
+  connection-test:
+    name: Connection test in a real browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read Node version from .nvmrc
+        id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.14.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.nvmrc.outputs.version }}
+          cache: pnpm
+
+      # The development app and its LiveKit (livekit.yaml: UDP 7882, TCP 7881 on 127.0.0.1).
+      - name: Set up
+        run: make setup
+
+      - name: Install Chromium for the browser tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The test needs LiveKit as production runs it (livekit.production.yaml): media on one UDP port,
+      # 7882, and one TCP port, 7881. The development file also opens a UDP range Docker does not
+      # publish, so UDP never works there; this runs the same server and key on the host network
+      # without that range.
+      - name: Run LiveKit with production's ports
+        run: |
+          # The UDP buffers the installer sets on a real server (docs/INSTALL.md#prepare-the-server); LiveKit warned
+          # the runner's default was too small.
+          sudo sysctl -w net.core.rmem_max=5242880 net.core.wmem_max=5242880
+          node scripts/dev.mjs compose stop livekit
+          # On the host network LiveKit advertises the runner's own address (its ICE leaves loopback out).
+          ip=$(hostname -I | awk '{print $1}')
+          # Debug logging (found preparing 0.2.0): the first connection test of a job sometimes gets no UDP through
+          # (LiveKit logs "removing participant without connection"); the ICE detail says why when it happens again.
+          grep -vE '^[[:space:]]*port_range_(start|end):' livekit.yaml | sed -E "s/^([[:space:]]*node_ip:).*/\1 $ip/; s/^([[:space:]]*level:) info$/\1 debug/" > "$RUNNER_TEMP/livekit.yaml"
+          grep -E 'node_ip|udp_port|tcp_port|level' "$RUNNER_TEMP/livekit.yaml"
+          grep -qE '^[[:space:]]*level: debug$' "$RUNNER_TEMP/livekit.yaml" || { echo "::error::livekit.yaml no longer reads 'level: info'; fix the debug rewrite above"; exit 1; }
+          # The UDP-blocked test drops UDP to this address only.
+          echo "LIVEKIT_NODE_IP=$ip" >> "$GITHUB_ENV"
+          image=$(sed -n 's/^[[:space:]]*image: \(livekit\/livekit-server:.*\)$/\1/p' docker-compose.yml)
+          docker run -d --name e2e-livekit --network host -v "$RUNNER_TEMP/livekit.yaml:/etc/livekit.yaml:ro" "$image" --config /etc/livekit.yaml
+          curl --fail --silent --show-error --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors --output /dev/null http://127.0.0.1:7880/
+
+      - name: Start the app
+        run: pnpm dev --port 3000 > "$RUNNER_TEMP/next-dev.log" 2>&1 &
+
+      - name: Wait for /api/health
+        run: >-
+          curl --fail --silent --show-error --max-time 30
+          --retry 60 --retry-delay 2 --retry-all-errors
+          http://127.0.0.1:3000/api/health
+
+      # An open network, UDP blocked with iptables (the Chromium flag does not block UDP on Linux,
+      # docs/proposals/connection-test.md), cancel, navigating away, and ten runs in a row, each checked
+      # for peer connections left open and probes left in LiveKit.
+      - name: Run the browser tests
+        env:
+          CONNECTION_TEST_IPTABLES: "1"
+        run: pnpm exec playwright test
+
+      # The first connection test of a job sometimes gets no UDP through (found preparing 0.2.0), on GitHub's
+      # runners only: the 0.2.0 release rehearsal's real install never did. The connection test file runs once
+      # more when a test fails (Playwright reports that as flaky). LiveKit's own log goes with the traces when
+      # the job fails, so a real failure can be told apart.
+      - name: Keep LiveKit's log
+        if: failure()
+        run: mkdir -p test-results && docker logs e2e-livekit > test-results/livekit.log 2>&1 || true
+
+      - name: Show the app and LiveKit logs
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/next-dev.log"
+          docker logs e2e-livekit 2>&1 | tail -100
+
+      - name: Keep the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: connection-test-traces
+          path: test-results
+          retention-days: 7

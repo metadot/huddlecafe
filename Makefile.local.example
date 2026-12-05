@@ -1,0 +1,22 @@
+# The server `make deploy` and the `make prod-*` targets reach.
+#
+#   cp Makefile.local.example Makefile.local
+#
+# then fill in the values below. Makefile.local is gitignored, so your host and
+# key never reach the repository. Any value can also be given on the command
+# line, e.g. `make deploy PROD_DIR=/srv/huddlecafe`.
+#
+# make deploy replaces the contents of PROD_DIR with the commit it ships, so use
+# it on a server you set up for it, never on one installed with a Git clone.
+# See docs/MANUAL-INSTALL.md#deploy-from-a-workstation.
+
+# The SSH destination, user@host, e.g. root@your-server
+PROD_HOST =
+
+# The SSH private key on this machine for that server, e.g. $(HOME)/.ssh/huddlecafe
+PROD_KEY =
+
+# The install directory on the server: an absolute path without .. segments. It
+# must already hold .env.production before the first deploy. Required: the deploy
+# refuses to run without it rather than guess a directory.
+PROD_DIR = /opt/huddlecafe

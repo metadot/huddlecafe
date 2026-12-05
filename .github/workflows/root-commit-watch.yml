@@ -1,0 +1,39 @@
+name: Root commit watch
+
+# The public repository has one history. This fails when its branches and tags
+# have more than one root commit, or when the private repository's root commit
+# is reachable from any of them or from a pull-request ref. PRIVATE_ROOT is a
+# repository variable: the hash is not secret, and it makes the check exact.
+# The private repository's history has many roots by design, so the job runs
+# only in the public one (on any event there, including a run by hand).
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  roots:
+    name: One root, no private history
+    if: github.repository == 'metadot/huddlecafe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Pinned to a commit (v4.4.0) so a moved tag can't change it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Fetch pull-request refs
+        run: git fetch --no-tags origin '+refs/pull/*:refs/remotes/pull/*'
+
+      - name: Check root commits
+        env:
+          PRIVATE_ROOT: ${{ vars.PRIVATE_ROOT }}
+        run: bash scripts/check-single-root.sh

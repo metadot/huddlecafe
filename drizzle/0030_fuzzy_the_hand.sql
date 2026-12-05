@@ -1,0 +1,1 @@
+ALTER TABLE `refusal_events` ADD `invite_fingerprint` text DEFAULT '' NOT NULL;

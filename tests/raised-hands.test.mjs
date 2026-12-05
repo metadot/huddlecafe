@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { test } from "node:test";
+import React from "react";
+import ts from "typescript";
+
+const root = process.cwd();
+
+function loadSource(relativePath, dependencies = {}) {
+  const filename = path.join(root, relativePath);
+  const sourceRequire = createRequire(filename);
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  });
+  const sourceModule = { exports: {} };
+  new Function("require", "module", "exports", outputText)(
+    (name) => (Object.hasOwn(dependencies, name) ? dependencies[name] : sourceRequire(name)),
+    sourceModule,
+    sourceModule.exports
+  );
+  return sourceModule.exports;
+}
+
+const hands = loadSource("src/lib/livekit/hands.ts");
+const member = { id: "member", name: "Sam" };
+
+function handAction({
+  user = member,
+  canAccessRoom = () => true,
+  config = { host: "http://localhost:7880", apiKey: "key", apiSecret: "secret" },
+  updateParticipant = async () => {},
+} = {}) {
+  const updates = [];
+  const actions = loadSource("src/actions/hands.ts", {
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/livekit/access": { canAccessRoom },
+    "@/lib/livekit/server": { getLiveKitServerConfig: () => config },
+    "@/lib/livekit": loadSource("src/lib/livekit/index.ts"),
+    "@/lib/livekit/hands": hands,
+    "@/lib/livekit/eviction": {
+      createRoomService: () => ({
+        updateParticipant: async (...args) => {
+          updates.push(args);
+          return updateParticipant(...args);
+        },
+      }),
+    },
+  });
+  return { ...actions, updates };
+}
+
+// Added with raised hands, after review.
+// Value: protects=the server stamps the hand against its own clock and writes it for the caller's
+// own identity in the caller's own room, so the two-minute limit means the same thing to everyone
+// and no token needs permission to rewrite its own name; fails_when=the identity or the timestamp
+// comes from the caller; why_new=the write moved to the server; seam=updateParticipant;
+// no_claim=LiveKit's own delivery of the change
+test("the server stamps a raised hand for the caller's own identity", async () => {
+  const action = handAction();
+  const before = Date.now();
+  const raised = await action.setRaisedHand("office", true);
+  const after = Date.now();
+
+  assert.equal(raised.success, true, raised.error);
+  assert.ok(raised.data.handRaisedAt >= before && raised.data.handRaisedAt <= after,
+    "the moment comes from this clock, not the browser's");
+  assert.deepEqual(action.updates, [[
+    "office-office",
+    member.id,
+    { attributes: { handRaisedAt: String(raised.data.handRaisedAt) } },
+  ]]);
+  // What it wrote reads back as a hand that is up.
+  assert.equal(hands.raisedAtFrom({ handRaisedAt: String(raised.data.handRaisedAt) }), raised.data.handRaisedAt);
+
+  const lowered = await action.setRaisedHand("office", false);
+  assert.equal(lowered.success, true);
+  assert.equal(lowered.data.handRaisedAt, null);
+  assert.deepEqual(action.updates[1][2], { attributes: { handRaisedAt: "" } },
+    "an empty value is how LiveKit removes the key");
+});
+
+// Value: protects=only a member of the office's workspace can raise a hand in it, and nobody can
+// while signed out; fails_when=the membership check is dropped, which would let any signed-in user
+// write an attribute into any room; why_new=the action is new; seam=canAccessRoom;
+// no_claim=the membership lookup itself (tests/workspace-roles.test.mjs)
+test("raising a hand needs a signed-in member of that office's workspace", async () => {
+  const signedOut = handAction({ user: null });
+  assert.deepEqual(await signedOut.setRaisedHand("office", true), { success: false, error: "Not authenticated" });
+  assert.deepEqual(signedOut.updates, []);
+
+  const outsider = handAction({ canAccessRoom: () => false });
+  const refused = await outsider.setRaisedHand("office", true);
+  assert.equal(refused.success, false);
+  assert.match(refused.error, /not a member/);
+  assert.deepEqual(outsider.updates, [], "nothing is written for a room you are not in");
+
+  // A malformed room is refused before anything else looks at it.
+  const bad = handAction();
+  for (const officeId of ["", "x".repeat(65)]) {
+    assert.deepEqual(await bad.setRaisedHand(officeId, true), { success: false, error: "Invalid room" });
+  }
+  assert.deepEqual(await bad.setRaisedHand("office", "yes"), { success: false, error: "Invalid room" });
+  assert.deepEqual(bad.updates, []);
+});
+
+// Value: protects=a hand that cannot be written says so instead of appearing to go up, including
+// when LiveKit refuses because the person is not in the room; fails_when=the failure is swallowed
+// and the button lies; why_new=the action is new; seam=updateParticipant; no_claim=the UI's own
+// handling of the message
+test("a hand that could not be written reports it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const absent = handAction({
+    updateParticipant: async () => { throw new Error("participant does not exist"); },
+  });
+  const failed = await absent.setRaisedHand("office", true);
+  assert.equal(failed.success, false);
+  assert.match(failed.error, /could not be changed/);
+
+  const unconfigured = handAction({ config: null });
+  const unavailable = await unconfigured.setRaisedHand("office", true);
+  assert.equal(unavailable.success, false);
+  assert.deepEqual(unconfigured.updates, []);
+});
+
+/**
+ * The hook on a clock this test owns: `Date` and `window` are handed in, so a
+ * hand can lapse, or its owner leave, without waiting for either to happen.
+ */
+function roomWithHands({ clock, participants }) {
+  const filename = path.join(root, "src/components/office/use-raised-hand.ts");
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  });
+  const slots = [];
+  const effects = [];
+  const cleanups = [];
+  let cursor = 0;
+  const react = {
+    ...React,
+    useState(initial) {
+      const index = cursor++;
+      if (!Object.hasOwn(slots, index)) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (value) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }];
+    },
+    useRef(initial) { const index = cursor++; return (slots[index] ??= { current: initial }); },
+    useCallback: (fn) => fn,
+    useEffect: (fn) => { effects.push(fn); },
+  };
+  const timers = [];
+  const window = {
+    setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; },
+    clearTimeout: () => {},
+  };
+  const room = { on() {}, off() {} };
+  const sourceModule = { exports: {} };
+  new Function("require", "module", "exports", "window", "Date", outputText)(
+    (name) => {
+      if (name === "react") return react;
+      if (name === "livekit-client") return { RoomEvent: { ParticipantAttributesChanged: "attrs" } };
+      if (name === "@livekit/components-react") {
+        return {
+          useRoomContext: () => room,
+          useLocalParticipant: () => ({ localParticipant: { identity: "me", attributes: {} } }),
+          useParticipants: () => participants.current,
+        };
+      }
+      if (name === "@/actions/hands") return { setRaisedHand: async () => ({ success: true, data: { handRaisedAt: null } }) };
+      if (name === "@/lib/livekit/hands") return hands;
+      return createRequire(filename)(name);
+    },
+    sourceModule, sourceModule.exports, window, { now: () => clock.now }
+  );
+  return {
+    timers,
+    render() {
+      cursor = 0;
+      const value = sourceModule.exports.useRaisedHand("office");
+      for (const effect of effects.splice(0)) { const undo = effect(); if (typeof undo === "function") cleanups.push(undo); }
+      return value;
+    },
+  };
+}
+
+// Added after review.
+// Value: protects=the hook schedules its next look at the hands for the moment the soonest one
+// lapses, so when the earliest hand's owner leaves the hand left behind still comes down at its
+// own time; fails_when=the wait is a remaining time measured against the clock sample the hook
+// last took, which a departure does not move — the remaining hand then waits that whole duration
+// again; why_new=the helper test alone passed with the bug still in the hook; seam=window.setTimeout
+// and Date, both supplied here; no_claim=React's own scheduling
+test("a hand whose neighbour leaves still comes down at its own time", () => {
+  const start = 1_000_000;
+  const clock = { now: start };
+  const leaving = { identity: "leaving", name: "Early", attributes: { handRaisedAt: String(start - 90_000) } };
+  const staying = { identity: "staying", name: "Late", attributes: { handRaisedAt: String(start - 30_000) } };
+  const participants = { current: [leaving, staying] };
+  const view = roomWithHands({ clock, participants });
+
+  const first = view.render();
+  assert.deepEqual(first.hands.map((hand) => hand.identity), ["leaving", "staying"], "first to raise first");
+  // The earliest hand lapses 30s from now.
+  assert.equal(view.timers.at(-1).delay, 30_000 + 50);
+
+  // Seventy seconds pass and its owner leaves. Nothing has told the hook to
+  // read the clock again: no attribute changed, and no timer has fired.
+  clock.now = start + 70_000;
+  participants.current = [staying];
+  const second = view.render();
+  assert.deepEqual(second.hands.map((hand) => hand.identity), ["staying"]);
+
+  // The hand left behind lapses at its own moment, 20s from now — not the
+  // 90s it had left when this hook last looked at a clock.
+  assert.equal(view.timers.at(-1).delay, 20_000 + 50);
+});

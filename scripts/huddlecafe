@@ -1,0 +1,962 @@
+#!/usr/bin/env bash
+# huddlecafe: run the Huddle Cafe CLI on this server (installed as
+# /usr/local/bin/huddlecafe). The CLI's logic runs in the CLI image
+# (scripts/cli/main.mjs); this shim owns what has to run on the host: root and
+# Docker checks, the operation lock and the systemd unit an operation runs in.
+#
+# Read-only commands (status, logs, --help, --version) run the CLI image
+# directly. `install` first prepares the host itself (checks, Docker, Docker's
+# settings, the LiveKit sysctl), then runs like any other operation. A command that changes the install runs in two phases: a plan phase
+# in the foreground (its questions, checks and preview), then an execute phase
+# as a transient systemd unit holding /etc/huddlecafe/.lock, so an SSH drop or a
+# killed shim never stops it half-way and never frees the lock early. A second
+# operation waits up to 10 minutes for the lock, then exits 13.
+#
+# The shim's own failures are coded HC_SHIM_* (docs/TROUBLESHOOTING.md).
+set -euo pipefail
+# Everything the shim creates (the config directory, the lock, operation files,
+# a link written with --to-file) is private to root.
+umask 077
+
+SHIM_VERSION=2
+CONFIG_DIR=${HC_CONFIG_DIR:-/etc/huddlecafe}
+SSH_DIR=${HC_SSH_DIR:-/root/.ssh}
+LOCK_WAIT_SECONDS=600
+# The CI job's lock-contention check waits seconds, not 10 minutes: only with its test harness file, never on a server.
+if [ -e "$CONFIG_DIR/test-harness" ] && [[ "${HC_LOCK_WAIT_SECONDS:-}" =~ ^[0-9]+$ ]]; then LOCK_WAIT_SECONDS=$HC_LOCK_WAIT_SECONDS; fi
+MUTATING_COMMANDS=" install update login-link backup restore "
+# Flags that take a value, as the CLI parses them: the value is not the command.
+VALUE_FLAGS=" --email --tail --app-domain --livekit-domain --admin-email --smtp-preset --smtp-host --smtp-port --smtp-secure --smtp-user --smtp-from --smtp-region --smtp-password-file --dns-wait --public-ip --dir --dest --keep --copy-to --undo --image --to "
+# Where --smtp-password-file is mounted in the plan phase (the host path stays on the host).
+PASSWORD_MOUNT=/run/huddlecafe/smtp-password
+
+json_string() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; printf '"%s"' "$s"; }
+
+# A refusal: the readable error on stderr and, with --json, the failed result
+# object on stdout (docs/CLI.md), as the CLI prints its own.
+fail() {
+	local code=$1 exit_code=$2 message=$3 fix=$4
+	failed_code=$code
+	printf 'error[%s]: %s\nFix: %s\n' "$code" "$message" "$fix" >&2
+	if [ "${json:-no}" = yes ]; then
+		printf '{"operation":%s,"stage":"preflight","result":"failed","code":"%s","fix":%s,"recovery":{"action":"none","side_effects":"none","reconcile":false},"log":null,"data":null}\n' \
+			"$(if [ -n "${command_name:-}" ]; then json_string "${command_name//[^a-z-]/}"; else printf null; fi)" "$code" "$(json_string "$fix")"
+	fi
+	exit "$exit_code"
+}
+
+# One key from a key=value file, read the way scripts/cli/state.mjs reads it
+# (never executed): spaces around '=' and a trailing CR allowed, the last match
+# wins, one pair of quotes removed.
+# True when an operation that ended with exit $1 left an install: 0, 7 (waiting for DNS or the certificate) and 12
+# (partly done) always do; 6 (did not come up healthy) only when it was kept, which VERSION in the install
+# directory shows (an install undone at exit 6 removes it).
+installed_after() {
+	[[ "$1" =~ ^(0|7|12)$ ]] && return 0
+	[ "$1" = 6 ] || return 1
+	local dir; dir=$(conf_value "$CONFIG_DIR/install.conf" INSTALL_DIR)
+	[ -f "${dir:-/opt/huddlecafe}/VERSION" ]
+}
+conf_value() {
+	local file=$1 key=$2 line
+	[ -r "$file" ] || return 0
+	line=$(tr -d '\r' <"$file" | grep -E "^[[:space:]]*${key}[[:space:]]*=" | tail -n 1 || true)
+	line=${line#*=}
+	line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
+	case "$line" in
+		\"*\") line=${line#\"}; line=${line%\"} ;;
+		\'*\') line=${line#\'}; line=${line%\'} ;;
+	esac
+	printf '%s' "$line"
+}
+
+# The arguments as given, for running again after this command updated itself.
+original_args=("$@")
+
+case "${1:-}" in
+	--shim-version) printf 'huddlecafe shim %s\n' "$SHIM_VERSION"; exit 0 ;;
+esac
+
+# The command is the first argument that is not a flag, as the CLI reads it.
+# --phase and --op belong to the shim: never taken from the caller.
+command_name=""
+json=no
+read_only=no
+to_file=no
+yes=no
+low_memory_ok=no
+dir_flag=""
+dest_flag=""
+restore_archive=""
+install_flag=no
+env_check=no
+copy_to_given=no
+schedule=no
+nightly=no
+after_unit=no
+failed_code=""
+password_file=""
+public_ip_given=no
+# This run's operation, once it has one; never one inherited from the environment (found in review).
+op_id=""
+# The install answers given as flags, for the unattended check before the host is touched.
+given_flags=" "
+smtp_preset=""
+smtp_user=""
+smtp_secure=""
+cli_args=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--phase|--op|--phase=*|--op=*) fail HC_USAGE 2 "--phase and --op are set by huddlecafe itself." "Leave them out." ;;
+		--help|--version) read_only=yes; cli_args+=("$1") ;;
+		# The execute phase writes the file itself (the plan carries the choice), so
+		# a dropped session cannot stop the link from arriving.
+		--to-file) to_file=yes; cli_args+=("$1") ;;
+		--json) json=yes; cli_args+=("$1") ;;
+		--yes) yes=yes; cli_args+=("$1") ;;
+		--allow-low-memory) low_memory_ok=yes; cli_args+=("$1") ;;
+		--install) install_flag=yes; cli_args+=("$1") ;;
+		--env-check) env_check=yes; cli_args+=("$1") ;;
+		# The shim's own: --schedule writes the nightly backup's timer from BACKUP_AT and backs nothing up;
+		# --nightly is what that timer runs, so the shim records how the run ended (backup-last.json).
+		--schedule) schedule=yes ;;
+		--nightly) nightly=yes ;;
+		# What the stop step of an install, restore or update unit runs: --schedule, only when the unit succeeded.
+		--after-unit) after_unit=yes ;;
+		-*)
+			cli_args+=("$1")
+			if [[ "$VALUE_FLAGS" == *" $1 "* ]] && [ "$#" -ge 2 ] && [[ "$2" != --* ]]; then
+				case "$1" in
+					--dir) dir_flag=$2 ;;
+					--dest) dest_flag=$2 ;;
+					--copy-to) copy_to_given=yes ;;
+					--public-ip) [ -z "$2" ] || public_ip_given=yes ;;
+					--smtp-preset) smtp_preset=$2 ;;
+					--smtp-user) smtp_user=$2 ;;
+					--smtp-secure) smtp_secure=$2 ;;
+				esac
+				# Found in review: an empty value is no answer (the CLI would ask), except --smtp-user "", which is "no user".
+				if [ -n "$2" ] || [ "$1" = --smtp-user ]; then given_flags+="$1 "; fi
+				if [ "$1" = --smtp-password-file ]; then password_file=$2; cli_args+=("$PASSWORD_MOUNT"); else cli_args+=("$2"); fi
+				shift
+			fi ;;
+		*)
+			if [ -z "$command_name" ]; then command_name=$1; cli_args+=("$1")
+			elif [ "$command_name" = restore ] && [ -z "$restore_archive" ]; then
+				# The archive, as an absolute path the container sees at the same place.
+				restore_archive=$1; [[ "$restore_archive" == /* ]] || restore_archive="$PWD/$restore_archive"
+				cli_args+=("$restore_archive")
+			else cli_args+=("$1"); fi ;;
+	esac
+	shift
+done
+
+[ "$(id -u)" = 0 ] || fail HC_SHIM_NOT_ROOT 3 "huddlecafe changes and reads the install as root." "Run it with sudo."
+{ [ "$schedule" = no ] && [ "$nightly" = no ]; } || [ "$command_name" = backup ] || fail HC_USAGE 2 "--schedule and --nightly are only for huddlecafe backup." "Leave them out."
+[ "$schedule" = no ] || [ "$nightly" = no ] || fail HC_USAGE 2 "--schedule and --nightly cannot be used together." "Use --schedule to set the nightly backup; the timer runs --nightly itself."
+[ "$after_unit" = no ] || [ "$schedule" = yes ] || fail HC_USAGE 2 "--after-unit is only for huddlecafe backup --schedule." "Leave it out."
+
+# The nightly backup (spec: backup and restore, nightly timer). The timer runs `huddlecafe backup --nightly` as a
+# systemd service; install and restore --install write it, `huddlecafe backup --schedule` rewrites it after
+# BACKUP_AT changes in install.conf (HH:MM in the server's local time, or off).
+SYSTEMD_DIR=${HC_SYSTEMD_DIR:-/etc/systemd/system}
+write_backup_timer() {
+	timer_code=""; timer_message=""
+	# Found in review: one schedule change at a time (an update's stop step and a --schedule can meet), from reading
+	# BACKUP_AT to publishing what was applied.
+	touch "$CONFIG_DIR/.schedule-lock"; chmod 600 "$CONFIG_DIR/.schedule-lock"
+	exec 7<"$CONFIG_DIR/.schedule-lock"
+	if ! flock -w 60 7; then exec 7<&-; timer_code=HC_BACKUP_TIMER; timer_message="another change to the nightly backup held its lock for a minute."; return 1; fi
+	local rc=0
+	write_backup_timer_locked || rc=$?
+	exec 7<&-
+	return "$rc"
+}
+write_backup_timer_locked() {
+	local at shim service timer changed=no existed=no record="$CONFIG_DIR/backup-schedule" since
+	at=$(conf_value "$CONFIG_DIR/install.conf" BACKUP_AT); at=${at:-03:30}
+	if [ "$at" != off ] && ! [[ "$at" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+		timer_code=HC_BACKUP_AT; timer_message="BACKUP_AT in $CONFIG_DIR/install.conf is \"$at\", not a time such as 03:30 or off."
+		return 1
+	fi
+	# Found in review: every step is checked (a caller's || turns set -e off here), and its error is kept.
+	# Found in review: a unit an admin masked (a link to /dev/null) or linked elsewhere is never written through or
+	# removed: written through, a mask would change /dev/null for the whole host.
+	local unit
+	for unit in "$SYSTEMD_DIR/huddlecafe-backup.service" "$SYSTEMD_DIR/huddlecafe-backup.timer"; do
+		# A unit masked to /dev/null is already off: BACKUP_AT=off is recorded as applied (found in review).
+		if [ "$at" = off ] && [ -L "$unit" ] && [ "$(readlink "$unit")" = /dev/null ]; then continue; fi
+		if [ -L "$unit" ] || { [ -e "$unit" ] && [ ! -f "$unit" ]; }; then
+			timer_code=HC_BACKUP_TIMER; timer_message="$unit is a link or not a plain file (masked?); huddlecafe leaves it alone. Unmask it (systemctl unmask $(basename "$unit")), then run sudo huddlecafe backup --schedule."
+			return 1
+		fi
+	done
+	if [ "$at" = off ]; then
+		# Found in review: a timer that is there and will not stop is said, never recorded as off.
+		if [ -f "$SYSTEMD_DIR/huddlecafe-backup.timer" ] && [ ! -L "$SYSTEMD_DIR/huddlecafe-backup.timer" ]; then
+			systemctl disable --now huddlecafe-backup.timer || { timer_code=HC_BACKUP_TIMER; timer_message="systemctl could not stop huddlecafe-backup.timer (its message is above)."; return 1; }
+		fi
+		for unit in "$SYSTEMD_DIR/huddlecafe-backup.timer" "$SYSTEMD_DIR/huddlecafe-backup.service"; do
+			[ -L "$unit" ] || rm -f "$unit" || { timer_code=HC_BACKUP_TIMER; timer_message="the nightly backup's units could not be removed from $SYSTEMD_DIR."; return 1; }
+		done
+		systemctl daemon-reload || { timer_code=HC_BACKUP_TIMER; timer_message="systemctl daemon-reload failed."; return 1; }
+	else
+		shim=${HC_SHIM_PATH:-/usr/local/bin/huddlecafe}
+		# The run waits up to 10 minutes for the operation lock; its operation unit, which holds the lock, is stopped
+		# after three hours (found in review: a stalled copy must not hold the lock for good), inside these four.
+		service="[Unit]
+Description=Huddle Cafe nightly backup
+Wants=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$shim backup --nightly
+TimeoutStartSec=4h
+"
+		timer="[Unit]
+Description=Huddle Cafe nightly backup at $at (server local time)
+
+[Timer]
+OnCalendar=*-*-* $at:00
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
+"
+		mkdir -p "$SYSTEMD_DIR" || { timer_code=HC_BACKUP_TIMER; timer_message="$SYSTEMD_DIR could not be created."; return 1; }
+		[ ! -e "$SYSTEMD_DIR/huddlecafe-backup.timer" ] || existed=yes
+		if [ "$(cat "$SYSTEMD_DIR/huddlecafe-backup.service" 2>/dev/null)" != "${service%$'\n'}" ]; then
+			# Written aside and renamed into place: never through whatever is at the path.
+			{ printf '%s' "$service" > "$SYSTEMD_DIR/.huddlecafe-backup.service.new" && chmod 644 "$SYSTEMD_DIR/.huddlecafe-backup.service.new" \
+				&& mv -f "$SYSTEMD_DIR/.huddlecafe-backup.service.new" "$SYSTEMD_DIR/huddlecafe-backup.service"; } || { timer_code=HC_BACKUP_TIMER; timer_message="the nightly backup's service could not be written to $SYSTEMD_DIR."; return 1; }
+			changed=yes
+		fi
+		if [ "$(cat "$SYSTEMD_DIR/huddlecafe-backup.timer" 2>/dev/null)" != "${timer%$'\n'}" ]; then
+			{ printf '%s' "$timer" > "$SYSTEMD_DIR/.huddlecafe-backup.timer.new" && chmod 644 "$SYSTEMD_DIR/.huddlecafe-backup.timer.new" \
+				&& mv -f "$SYSTEMD_DIR/.huddlecafe-backup.timer.new" "$SYSTEMD_DIR/huddlecafe-backup.timer"; } || { timer_code=HC_BACKUP_TIMER; timer_message="the nightly backup's timer could not be written to $SYSTEMD_DIR."; return 1; }
+			changed=yes
+		fi
+		systemctl daemon-reload || { timer_code=HC_BACKUP_TIMER; timer_message="systemctl daemon-reload failed."; return 1; }
+		# A new timer is started; one whose time changed is restarted, so the new time applies; an unchanged one is left.
+		systemctl enable --now huddlecafe-backup.timer || { timer_code=HC_BACKUP_TIMER; timer_message="systemctl could not enable huddlecafe-backup.timer (its message is above)."; return 1; }
+		if [ "$changed" = yes ] && [ "$existed" = yes ]; then
+			systemctl restart huddlecafe-backup.timer || { timer_code=HC_BACKUP_TIMER; timer_message="systemctl could not restart huddlecafe-backup.timer (its message is above)."; return 1; }
+		fi
+	fi
+	# What was applied, and since when, for huddlecafe status: a timer that never runs, or a BACKUP_AT edited but not
+	# applied, then shows (found in review).
+	since=$(grep -o '"since":"[^"]*"' "$record" 2>/dev/null | cut -d'"' -f4 || true)
+	grep -q "\"at\":\"$at\"" "$record" 2>/dev/null || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	if ! { printf '{"at":"%s","since":"%s"}\n' "$at" "$since" > "$record.new" && mv -f "$record.new" "$record"; }; then
+		timer_code=HC_BACKUP_TIMER; timer_message="$record could not be written."; return 1
+	fi
+	if [ "$at" = off ]; then printf 'The nightly backup is off (BACKUP_AT=off in %s/install.conf).\n' "$CONFIG_DIR" >&2
+	else printf 'Nightly backup: every day at %s, server local time (BACKUP_AT in %s/install.conf).\n' "$at" "$CONFIG_DIR" >&2; fi
+}
+
+# How a nightly run ended, for huddlecafe status: written on every way out, a refusal before the CLI starts (the
+# lock, a plan) included. The last success is kept across failures.
+nightly_result=""
+# shellcheck disable=SC2329 # run by the EXIT traps
+record_nightly() {
+	# The status comes as an argument from on_exit: under set -e, handing it on by a failing subshell would end the trap.
+	local rc=${1:-$?} record="$CONFIG_DIR/backup-last.json" now last_success code copy copy_to
+	[ "$nightly" = yes ] || return "$rc"
+	now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	last_success=$(grep -o '"last_success":"[^"]*"' "$record" 2>/dev/null | cut -d'"' -f4 || true)
+	code=$failed_code
+	[ -n "$code" ] || code=$(printf '%s' "$nightly_result" | grep -o '"code":"HC_[A-Z_]*"' | head -n 1 | cut -d'"' -f4 || true)
+	copy_to=$(conf_value "$CONFIG_DIR/install.conf" BACKUP_COPY_TO)
+	if [ -z "$copy_to" ]; then copy=none; elif [ "$rc" = 0 ]; then copy=ok; elif [ "$rc" = 12 ]; then copy=failed; else copy=none; fi
+	# Exit 12: the archive was written, only its copy failed.
+	if [ "$rc" = 0 ] || [ "$rc" = 12 ]; then last_success=$now; fi
+	printf '{"at":"%s","exit":%s,"code":%s,"copy":"%s","last_success":%s}\n' "$now" "$rc" \
+		"$(if [ -n "$code" ]; then printf '"%s"' "$code"; else printf null; fi)" "$copy" \
+		"$(if [ -n "$last_success" ]; then printf '"%s"' "$last_success"; else printf null; fi)" > "$record.new" && mv -f "$record.new" "$record"
+	return "$rc"
+}
+# Found in review: --nightly --help is help, never a recorded run.
+if [ "$nightly" = yes ] && [ "$read_only" = no ]; then json=yes; cli_args+=(--json); trap record_nightly EXIT; fi
+
+# --schedule with --help is help (the CLI prints it), never a change (found in review).
+if [ "$schedule" = yes ] && [ "$read_only" = no ]; then
+	# The stop step of an operation's unit: only after it succeeded (systemd sets SERVICE_RESULT there).
+	# Found in review: an install waiting for DNS or its certificate (exit 7) and an update whose cleanup was
+	# partial (exit 12) are installed too, and get their nightly backup; so is one kept running at exit 6, which
+	# VERSION tells from one that was undone (found in 10d).
+	if [ "$after_unit" = yes ] && [ "${SERVICE_RESULT:-}" != success ] && ! { [ "${SERVICE_RESULT:-}" = exit-code ] && installed_after "${EXIT_STATUS:-}"; }; then exit 0; fi
+	command -v systemctl >/dev/null 2>&1 || fail HC_SHIM_NO_SYSTEMD 3 "systemctl is not available." "Use a host with systemd."
+	[ -r "$CONFIG_DIR/install.conf" ] || fail HC_NOT_INSTALLED 3 "there is no install here ($CONFIG_DIR/install.conf is missing)." "Install first: sudo huddlecafe install"
+	if ! write_backup_timer; then
+		if [ "$timer_code" = HC_BACKUP_AT ]; then fail HC_BACKUP_AT 2 "$timer_message" "Set it to HH:MM (the server's local time) or off, then run sudo huddlecafe backup --schedule."; fi
+		fail HC_BACKUP_TIMER 3 "$timer_message" "Read systemctl's message, fix the cause, then run sudo huddlecafe backup --schedule."
+	fi
+	if [ "$json" = yes ]; then
+		printf '{"operation":"backup","stage":"done","result":"ok","code":null,"fix":null,"recovery":{"action":"none","side_effects":"none","reconcile":false},"log":null,"data":{"schedule":%s}}\n' "$(cat "$CONFIG_DIR/backup-schedule")"
+	fi
+	exit 0
+fi
+
+installing=no
+retrying=no
+if [ "$command_name" = install ] && [ "$read_only" = no ]; then installing=yes; fi
+# restore --install sets up a new server as install does, then restores into it.
+if [ "$install_flag" = yes ]; then
+	[ "$command_name" = restore ] || fail HC_USAGE 2 "--install is only for huddlecafe restore." "Leave it out."
+	[ "$read_only" = yes ] || installing=yes
+	# Found in review: before the host is touched (Docker, daemon.json).
+	[ "$read_only" = yes ] || [ -n "$restore_archive" ] || fail HC_USAGE 2 "restore --install needs the archive's path." "sudo huddlecafe restore --install /root/huddlecafe-<time>.tar.gz"
+fi
+# Docker would create a missing archive as an empty directory at that path.
+if [ -n "$restore_archive" ] && [ ! -f "$restore_archive" ]; then fail HC_USAGE 2 "$restore_archive is not a file." "Pass the path of a huddlecafe backup archive."; fi
+[ -z "$dir_flag" ] || [ "$installing" = yes ] || fail HC_USAGE 2 "--dir is only for huddlecafe install and restore --install." "Leave it out: install.conf records where the install is."
+if [ -n "$dest_flag" ]; then
+	[ "$command_name" = backup ] || fail HC_USAGE 2 "--dest is only for huddlecafe backup." "Leave it out."
+	[[ "$dest_flag" == /* ]] || fail HC_USAGE 2 "--dest takes an absolute path." "For example --dest /var/backups/huddlecafe."
+	dest_flag=${dest_flag%/}
+	[ -n "$dest_flag" ] || fail HC_USAGE 2 "--dest cannot be /." "Name a directory of its own, such as /var/backups/huddlecafe."
+fi
+[ "$env_check" = no ] || [ "$command_name" = status ] || fail HC_USAGE 2 "--env-check is only for huddlecafe status." "Leave it out."
+[ -z "$password_file" ] || [ "$command_name" = install ] || fail HC_USAGE 2 "--smtp-password-file is only for huddlecafe install." "Leave it out."
+
+INSTALL_DIR=$(conf_value "$CONFIG_DIR/install.conf" INSTALL_DIR)
+INSTALL_DIR=${INSTALL_DIR:-/opt/huddlecafe}
+if [ -n "$dir_flag" ]; then
+	[[ "$dir_flag" == /* ]] || fail HC_USAGE 2 "--dir takes an absolute path." "For example --dir /opt/huddlecafe."
+	INSTALL_DIR=${dir_flag%/}
+	[ -n "$INSTALL_DIR" ] || fail HC_USAGE 2 "--dir cannot be /." "Name a directory of its own, such as /opt/huddlecafe."
+fi
+# Found in review: a rerun of an install that had finished (a whole VERSION, and the open record is that install's)
+# installs nothing: the CLI only closes the record. So none of a new install's checks, answers or host settings
+# apply, and no password file is mounted; it still runs the staged release's CLI, which knows how to close it.
+whole_version() {
+	local key value file="$1/VERSION"
+	[ -s "$file" ] && [ -z "$(tail -c 1 "$file")" ] || return 1 # the last line ended
+	for key in tag commit app_image cli_image livekit_image caddy_image redis_image; do
+		value=$(conf_value "$file" "$key")
+		[ -n "$value" ] || return 1
+		# Each pinned image ends whole, in its digest or a tag (scripts/cli/state.mjs wholeVersion, found in review).
+		if [ "$key" != app_image ] && [ "$key" != tag ] && [ "$key" != commit ]; then
+			if [[ "$value" == *@* ]]; then [[ "$value" =~ @sha256:[0-9a-f]{64}$ ]] || return 1
+			else [[ "${value##*/}" =~ :[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || return 1; fi
+		fi
+	done
+}
+finishing=no
+if [ "$installing" = yes ] && whole_version "$INSTALL_DIR" && grep -qF "\"install_dir\": \"$INSTALL_DIR\"" "$CONFIG_DIR/journal" 2>/dev/null \
+	&& { { [ "$command_name" = install ] && grep -qF '"op": "install"' "$CONFIG_DIR/journal" 2>/dev/null; } \
+		|| { [ "$command_name" = restore ] && grep -qF '"op": "restore-install"' "$CONFIG_DIR/journal" 2>/dev/null && grep -qF '"step": "finish"' "$CONFIG_DIR/journal" 2>/dev/null; }; }; then
+	# Found in review: a restore onto a new server that had finished too.
+	finishing=yes
+	password_file=""
+fi
+BACKUP_DIR=$(conf_value "$CONFIG_DIR/install.conf" BACKUP_DIR)
+
+have_tty() { { : </dev/tty; } 2>/dev/null; }
+
+# A yes/no question on the terminal; --yes answers yes.
+ask_yes() {
+	[ "$yes" = no ] || return 0
+	have_tty || fail HC_NO_TTY 2 "$1 needs an answer and there is no terminal." "Pass --yes (huddlecafe install --help lists the answer flags)."
+	local answer
+	printf '%s [Y/n] ' "$1" >/dev/tty
+	read -r answer </dev/tty || answer=n
+	case "$answer" in ""|y|Y|yes|Yes) return 0 ;; *) return 1 ;; esac
+}
+
+# The nearest directory that exists at or above $1 (for df before it is created).
+existing_dir() { local dir=$1; while [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done; printf '%s' "$dir"; }
+
+# Free space under the install directory and Docker's, each at least $1 GB ($2 says why).
+check_disk() {
+	local where free_kb
+	local docker_root
+	# Found in review: where Docker really keeps images and volumes (its data-root), once it runs.
+	docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+	for where in "$(existing_dir "$INSTALL_DIR")" "$(existing_dir "${docker_root:-/var/lib/docker}")"; do
+		free_kb=$(df -Pk "$where" 2>/dev/null | awk 'NR == 2 {print $4}' || true)
+		if [ -n "$free_kb" ] && [ "$free_kb" -lt $(($1 * 1024 * 1024)) ]; then
+			# Found in review: a restore's plan unpacked the archive beside the install; refused, it would stay and
+			# take the room the next attempt needs.
+			[ -z "${op_id:-}" ] || rm -rf "$INSTALL_DIR/.restore-$op_id"
+			fail HC_SHIM_LOW_DISK 3 "only $(( free_kb / 1024 / 1024 )) GB is free under $where; $2." "Free some space or grow the disk, then run the installer again."
+		fi
+	done
+}
+
+# A port another program listens on stops the install, naming the program.
+check_port() {
+	local proto=$1 port=$2 line name fix
+	line=$(ss -H "-l${proto}np" "sport = :$port" 2>/dev/null | head -n 1 || true)
+	[ -n "$line" ] || return 0
+	name=$(printf '%s' "$line" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+	if [ "$name" = docker-proxy ] || [ "$name" = dockerd ]; then fix="A Docker container publishes it (docker ps shows which): stop it, then run the installer again."
+	else fix="Stop and disable it (sudo systemctl disable --now ${name:-<the service>}), or install by hand behind it (docs/MANUAL-INSTALL.md)."; fi
+	fail HC_SHIM_PORT_TAKEN 3 "port $port/$([ "$proto" = t ] && echo tcp || echo udp) is in use by ${name:-another program}." "$fix"
+}
+
+# Spec: install, steps 1-3. Everything here runs before the first change.
+install_preflight() {
+	# An earlier attempt of this command is journaled; its rerun undoes it first.
+	retrying=no
+	local closing=no
+	if grep -qF "\"install_dir\": \"$INSTALL_DIR\"" "$CONFIG_DIR/journal" 2>/dev/null; then
+		if grep -qE '"op": "(install|restore-install)"' "$CONFIG_DIR/journal" 2>/dev/null; then retrying=yes; fi
+		# A restore --install or an install stopped after writing VERSION: its rerun closes the record (it never undoes a
+		# finished install; the install case found in 10d).
+		if [ "$command_name" = restore ] && grep -qF '"op": "restore-install"' "$CONFIG_DIR/journal" 2>/dev/null; then closing=yes; fi
+		# Found in review: only a whole VERSION; one cut short is refused here, before the host is touched.
+		if [ "$command_name" = install ] && grep -qF '"op": "install"' "$CONFIG_DIR/journal" 2>/dev/null && whole_version "$INSTALL_DIR"; then closing=yes; fi
+	fi
+	if [ -f "$INSTALL_DIR/VERSION" ] && [ "$closing" = no ]; then
+		local tag; tag=$(conf_value "$INSTALL_DIR/VERSION" tag)
+		if [ "$command_name" = restore ]; then fail HC_ALREADY_INSTALLED 3 "Huddle Cafe ${tag:+$tag }is already installed at $INSTALL_DIR." "Restore into it without --install: sudo huddlecafe restore <archive>"; fi
+		fail HC_ALREADY_INSTALLED 3 "Huddle Cafe ${tag:+$tag }is already installed at $INSTALL_DIR." "Nothing to install: sudo huddlecafe status shows the install."
+	fi
+	# An install made by hand has no VERSION (an override left there would be used unchecked).
+	local existing=""
+	for existing in .env.production docker-compose.production.yml docker-compose.override.yml Caddyfile livekit.production.yaml release.json; do
+		if [ -e "$INSTALL_DIR/$existing" ] && [ "$retrying" = no ]; then
+			fail HC_ALREADY_INSTALLED 3 "$INSTALL_DIR already holds an install ($existing), made without the installer." "Keep that install and follow its own upgrade steps (docs/MANUAL-INSTALL.md#upgrade); the installer sets up new servers."
+		fi
+	done
+	[ -s "$CONFIG_DIR/release/release.json" ] || fail HC_NO_RELEASE 3 "there is no release in $CONFIG_DIR/release/." "Run the installer from a release: curl -fsSL https://github.com/metadot/huddlecafe/releases/latest/download/install.sh | sudo bash"
+	if [ "$yes" = no ] && [ "$command_name" = restore ]; then
+		cat >&2 <<'EOF'
+This sets up Huddle Cafe on this server from a huddlecafe backup archive: the
+same checks and Docker setup as a new install, then the archive's data, settings
+and release. Before you start, have ready:
+  - the archive on this server, and root access (you have it)
+  - access to the DNS records of the two names the archive uses, to point them
+    here (now, or once this server is ready to take over)
+  - access to your cloud provider's firewall for this server
+EOF
+		ask_yes "Continue?" || fail HC_USAGE 2 "stopped before any change." "Run sudo huddlecafe restore --install <archive> again when you are ready."
+	elif [ "$yes" = no ]; then
+		cat >&2 <<'EOF'
+Huddle Cafe installs on this server with Docker, for a team that wants its own
+video office. It is for someone comfortable with SSH and DNS. Before you start,
+have ready:
+  - root access to this server (you have it)
+  - two DNS names you control, such as office.example.com and
+    livekit.office.example.com, and access to their DNS records
+  - access to your cloud provider's firewall for this server
+  - SMTP credentials from a mail provider (Resend, Postmark, SendGrid, Mailgun,
+    Amazon SES or your own server): required, since people sign in by email
+EOF
+		ask_yes "Continue?" || fail HC_USAGE 2 "stopped before any change." "Run sudo huddlecafe install again when you are ready."
+	fi
+	local os_file=${HC_OS_RELEASE:-/etc/os-release} os_id os_version
+	os_id=$(conf_value "$os_file" ID); os_version=$(conf_value "$os_file" VERSION_ID)
+	case "$os_id $os_version" in
+		"ubuntu 22.04"|"ubuntu 24.04"|"debian 12") ;;
+		*) fail HC_SHIM_UNSUPPORTED_OS 3 "this server runs ${os_id:-an unknown system} ${os_version}; the installer supports Ubuntu 22.04 and 24.04 and Debian 12." "Use one of those, or install by hand (docs/MANUAL-INSTALL.md)." ;;
+	esac
+	local mem_kb
+	mem_kb=$(awk '/^MemTotal:/ {print $2}' "${HC_MEMINFO:-/proc/meminfo}" 2>/dev/null || true)
+	if [ "${mem_kb:-0}" -lt $((1800 * 1024)) ]; then
+		if [ "$low_memory_ok" = yes ]; then printf 'warning: this server has %s MB of memory; calls may stutter under load.
+' "$(( ${mem_kb:-0} / 1024 ))" >&2
+		else fail HC_SHIM_LOW_MEMORY 3 "this server has $(( ${mem_kb:-0} / 1024 )) MB of memory; Huddle Cafe needs about 2 GB." "Use a larger server, or pass --allow-low-memory to install anyway."; fi
+	fi
+	check_disk 20 "the install needs 20 GB"
+	if command -v ss >/dev/null 2>&1; then
+		# An earlier attempt's own containers may hold them: its rerun undoes it first.
+		if [ "$retrying" = no ]; then check_port t 80; check_port t 443; check_port t 3000; check_port t 7881; check_port u 443; check_port u 7882; fi
+	else
+		printf 'warning: ss is not installed, so ports 80, 443, 7881 and 7882 were not checked.
+' >&2
+	fi
+	# A private --public-ip is refused here, before anything changes.
+	if [ "$public_ip_given" = yes ]; then
+		local given=""; local i
+		for ((i = 0; i < ${#cli_args[@]}; i++)); do [ "${cli_args[$i]}" != --public-ip ] || given=${cli_args[$((i + 1))]:-}; done
+		if [[ "$given" =~ ^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; then
+			fail HC_NO_PUBLIC_IP 3 "$given is not a public address, so browsers outside could not reach this server." "Pass this server's public IPv4 address with --public-ip."
+		fi
+	fi
+	# The public address, from two services that must agree; the CLI asks (or
+	# refuses, naming --public-ip) when they do not.
+	ip_detected=no
+	if [ "$public_ip_given" = no ] && command -v curl >/dev/null 2>&1; then
+		local ip1 ip2
+		ip1=$(curl -4 -fsS --max-time 10 https://api.ipify.org 2>/dev/null | tr -d '[:space:]' || true)
+		ip2=$(curl -4 -fsS --max-time 10 https://ipv4.icanhazip.com 2>/dev/null | tr -d '[:space:]' || true)
+		if [ -n "$ip1" ] && [ "$ip1" = "$ip2" ] && [[ "$ip1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+			cli_args+=(--public-ip "$ip1")
+			ip_detected=yes
+			printf 'Public address: %s (detected; --public-ip overrides it)\n' "$ip1" >&2
+		fi
+	fi
+	# Found in review: detection failed (no curl, the services disagree or did not answer), and the CLI cannot ask:
+	# refused here, before Docker is installed or changed, not by the CLI's plan after that.
+	# An empty --public-ip is no address (found in review): the flag must be given with one, or detection must have worked.
+	if [ "$public_ip_given" = no ] && [ "$ip_detected" = no ] && cli_cannot_ask; then
+		fail HC_NO_TTY 2 "this server's public IPv4 address could not be detected, and there is no terminal to ask on; nothing was changed." "Pass it with --public-ip, then run the same command again."
+	fi
+	if [ -n "$password_file" ]; then
+		[ -f "$password_file" ] && [ -r "$password_file" ] || fail HC_USAGE 2 "--smtp-password-file names no readable file." "Pass the path of a file holding the SMTP password."
+		# Found in review: read exactly as the CLI reads it (one trailing \n or \r\n taken off, then no line break left and
+		# not empty), before the host is touched. Held only in this local, never printed.
+		local secret_check
+		secret_check=$(cat "$password_file"; printf x); secret_check=${secret_check%x}
+		if [[ "$secret_check" == *$'\n' ]]; then secret_check=${secret_check%$'\n'}; secret_check=${secret_check%$'\r'}; fi
+		if [ -z "$secret_check" ] || [[ "$secret_check" == *$'\n'* ]] || [[ "$secret_check" == *$'\r'* ]]; then
+			secret_check=""
+			fail HC_USAGE 2 "--smtp-password-file must hold the password on one line; nothing was changed." "Write the password alone on the file's first line, then run the installer again."
+		fi
+		secret_check=""
+		password_file="$(cd "$(dirname "$password_file")" && pwd)/$(basename "$password_file")"
+	fi
+	# Docker: Docker's own install script when it is missing, after a yes.
+	if ! command -v docker >/dev/null 2>&1; then
+		printf 'Docker is not installed. The installer will install Docker Engine with the Compose plugin\nfrom Docker'\''s repository, using Docker'\''s script at https://get.docker.com.\n' >&2
+		ask_yes "Install Docker now?" || fail HC_SHIM_DOCKER_MISSING 3 "Docker is not installed." "Install Docker Engine with the Compose plugin, or run the installer again and answer yes."
+		command -v curl >/dev/null 2>&1 || fail HC_SHIM_DOCKER_INSTALL 3 "curl is not installed, so Docker cannot be downloaded." "apt-get install -y curl, then run the installer again."
+		local script; script=$(mktemp)
+		curl -fsSL --proto '=https' https://get.docker.com -o "$script" || { rm -f "$script"; fail HC_SHIM_DOCKER_INSTALL 3 "Docker's install script could not be downloaded from https://get.docker.com." "Check the server's network access, or install Docker by hand (https://docs.docker.com/engine/install/)."; }
+		sh "$script" >&2 || { rm -f "$script"; fail HC_SHIM_DOCKER_INSTALL 3 "Docker's install script failed (its output is above)." "Install Docker by hand (https://docs.docker.com/engine/install/), then run the installer again."; }
+		rm -f "$script"
+		systemctl enable --now docker >/dev/null 2>&1 || true
+	fi
+	local server_version major
+	server_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)
+	major=${server_version%%.*}
+	if [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -lt 24 ]; then
+		fail HC_SHIM_DOCKER_OLD 3 "Docker $server_version is installed; the installer needs Docker 24 or newer." "Upgrade Docker Engine (https://docs.docker.com/engine/install/), then run the installer again."
+	fi
+	# Found in review: before Docker is restarted, Huddle Cafe containers already
+	# here, or a container on our ports (which ss does not see without
+	# docker-proxy), stop the install. The CLI's plan checks again.
+	if [ "$retrying" = no ] && docker info >/dev/null 2>&1; then
+		if [ -n "$(docker ps -a -q --filter label=com.docker.compose.project=huddlecafe 2>/dev/null || true)" ]; then
+			fail HC_ALREADY_INSTALLED 3 "Huddle Cafe containers already exist on this server (Compose project huddlecafe)." "This server already runs Huddle Cafe: keep that install and follow its own upgrade steps (docs/MANUAL-INSTALL.md#upgrade)."
+		fi
+		local published
+		published=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E ':(80|443|3000|7881|7882)->' | head -n 1 || true)
+		if [ -n "$published" ]; then
+			fail HC_SHIM_PORT_TAKEN 3 "the Docker container ${published%% *} publishes a port Huddle Cafe needs (80, 443, 3000, 7881 or 7882)." "Stop it (docker stop ${published%% *}), or install by hand behind it (docs/MANUAL-INSTALL.md)."
+		fi
+	fi
+}
+
+# Spec: install, step 3. daemon.json (merged by the CLI, applied here, since it
+# restarts Docker) and the UDP buffers LiveKit asks for.
+install_host_settings() {
+	local docker_dir=${HC_DOCKER_DIR:-/etc/docker} proposed="$CONFIG_DIR/ops/daemon.json.proposed" changed rc=0
+	mkdir -p "$CONFIG_DIR/ops" "$docker_dir"; chmod 700 "$CONFIG_DIR" "$CONFIG_DIR/ops"
+	changed=$(docker run --rm --network none -v "$docker_dir:/host/etc/docker:ro" -v "$CONFIG_DIR:$CONFIG_DIR" -e "HC_CONFIG_DIR=$CONFIG_DIR" "$CLI_IMAGE" host-config daemon </dev/null) || rc=$?
+	check_docker_run "$rc"
+	[ "$rc" = 0 ] || exit "$rc"
+	if [ -n "$changed" ] && [ -s "$proposed" ]; then
+		printf 'Docker settings to change in %s/daemon.json (published ports handled by iptables alone, container logs capped).
+Changing them restarts Docker and every container already running on this server.
+' "$docker_dir" >&2
+		if ask_yes "Change them and restart Docker?"; then
+			if [ -f "$docker_dir/daemon.json" ]; then cp -p "$docker_dir/daemon.json" "$docker_dir/daemon.json.bak-$(date -u +%Y%m%dT%H%M%SZ)"; fi
+			install -m 0644 "$proposed" "$docker_dir/daemon.json"
+			systemctl restart docker || fail HC_SHIM_DOCKER_DOWN 3 "Docker did not restart with the new settings (a backup of the old daemon.json is beside it)." "Read journalctl -u docker, fix $docker_dir/daemon.json, then run the installer again."
+			local waited=0
+			until docker info >/dev/null 2>&1; do
+				[ "$waited" -lt 30 ] || fail HC_SHIM_DOCKER_DOWN 3 "Docker did not come back after the restart." "Start Docker: sudo systemctl start docker"
+				sleep 1; waited=$((waited + 1))
+			done
+		else
+			printf 'Leaving daemon.json as it is: each published port keeps its own docker-proxy, and container logs are not capped.
+' >&2
+		fi
+	fi
+	rm -f "$proposed"
+	local sysctl_file="${HC_SYSCTL_DIR:-/etc/sysctl.d}/90-livekit.conf" want
+	want=$'net.core.rmem_max=5242880\nnet.core.wmem_max=5242880'
+	if [ "$(cat "$sysctl_file" 2>/dev/null || true)" != "$want" ]; then
+		mkdir -p "$(dirname "$sysctl_file")"
+		printf '%s\n' "$want" >"$sysctl_file"; chmod 644 "$sysctl_file"
+		sysctl -p "$sysctl_file" >/dev/null 2>&1 || printf 'warning: %s could not be applied now; it applies at the next boot.\n' "$sysctl_file" >&2
+	fi
+}
+
+# Found in 10d: with no terminal every answer is a flag. A missing one is refused here, before Docker is installed or its settings
+# change and Docker restarts (other containers on the host with it), not by the CLI's plan after that.
+# True when the CLI cannot ask a question: no terminal, or --json with a piped stdout (no -t then, see run_foreground;
+# found in review: the two must agree, or the CLI refuses after the host was changed).
+cli_cannot_ask() { ! have_tty || { [ "$json" = yes ] && ! { [ -t 0 ] && [ -t 1 ]; }; }; }
+# As the CLI does: --smtp-host alone is the preset other (found in review), with a terminal too (the CLI never asks it).
+[ -n "$smtp_preset" ] || [[ "$given_flags" != *" --smtp-host "* ]] || smtp_preset=other
+# Found in review: restore --install asks too (its go-ahead), so it needs --yes when the CLI cannot ask.
+if [ "$installing" = yes ] && [ "$finishing" = no ] && [ "$command_name" = restore ] && cli_cannot_ask && [ "$yes" = no ]; then
+	fail HC_NO_TTY 2 "there is no terminal to ask on, and --yes is missing; nothing was changed." "Pass --yes, then run the same command again."
+fi
+if [ "$installing" = yes ] && [ "$finishing" = no ] && [ "$command_name" = install ] && cli_cannot_ask; then
+	missing=()
+	for flag in --app-domain --admin-email --smtp-from; do [[ "$given_flags" == *" $flag "* ]] || missing+=("$flag"); done
+	[ -n "$smtp_preset" ] || missing+=(--smtp-preset)
+	# Found in review: a value the CLI would refuse is caught here too, before the host is touched.
+	case "$smtp_preset" in ""|resend|postmark|sendgrid|mailgun|ses|other) ;; *)
+		fail HC_USAGE 2 "--smtp-preset takes resend, postmark, sendgrid, mailgun, ses or other, not \"$smtp_preset\"; nothing was changed." "Pass one of those, then run the installer again." ;;
+	esac
+	case "$smtp_secure" in ""|tls|starttls|none) ;; *)
+		fail HC_USAGE 2 "--smtp-secure takes tls, starttls or none, not \"$smtp_secure\"; nothing was changed." "Pass one of those, then run the installer again." ;;
+	esac
+	needs=()
+	case "$smtp_preset" in
+		mailgun) needs=(--smtp-user) ;;
+		ses) needs=(--smtp-user --smtp-region) ;;
+		other) needs=(--smtp-host --smtp-port --smtp-secure --smtp-user) ;;
+	esac
+	for flag in ${needs[@]+"${needs[@]}"}; do [[ "$given_flags" == *" $flag "* ]] || missing+=("$flag"); done
+	# A password, unless the mail server takes no user name (--smtp-user - or "", as the CLI reads them; found in
+	# review: CI's relay passes ""). Postmark's token is its user name and password at once.
+	no_user=no
+	if [[ "$given_flags" == *" --smtp-user "* ]] && { [ "$smtp_user" = - ] || [ -z "$smtp_user" ]; } && [ "$smtp_preset" != postmark ]; then no_user=yes; fi
+	if [ "$no_user" = no ] && [ -z "$password_file" ] && [ -z "${HUDDLECAFE_SMTP_PASSWORD:-}" ]; then
+		missing+=(--smtp-password-file)
+	fi
+	[ "$yes" = yes ] || missing+=(--yes)
+	if [ "${#missing[@]}" -gt 0 ]; then
+		fail HC_NO_TTY 2 "there is no terminal to ask on, and these answers are missing: ${missing[*]}; nothing was changed." "Pass them as flags (docs/UNATTENDED-INSTALL.md lists what each mail provider needs), then run the installer again."
+	fi
+fi
+# Found in a release rehearsal: a mail server with no user name (--smtp-user - or "") takes no password, and the
+# settings check refuses one without the other (PROD_ENV_SMTP_AUTH), but only after Docker was changed and the images
+# downloaded. Postmark's token is its user name and password at once; a preset still to be asked is the CLI's to check.
+if [ "$installing" = yes ] && [ "$finishing" = no ] && [ "$command_name" = install ] && [ -n "$smtp_preset" ] && [ "$smtp_preset" != postmark ] \
+	&& [[ "$given_flags" == *" --smtp-user "* ]] && { [ "$smtp_user" = - ] || [ -z "$smtp_user" ]; } \
+	&& { [ -n "$password_file" ] || [ -n "${HUDDLECAFE_SMTP_PASSWORD:-}" ]; }; then
+	fail HC_USAGE 2 "--smtp-user - is a mail server with no user name, which takes no password, but a password was given; nothing was changed." "Leave out --smtp-password-file (and unset HUDDLECAFE_SMTP_PASSWORD), or pass the user name with --smtp-user, then run the installer again."
+fi
+if [ "$installing" = yes ] && [ "$finishing" = no ]; then install_preflight; fi
+command -v docker >/dev/null 2>&1 || fail HC_SHIM_DOCKER_MISSING 3 "Docker is not installed." "Install Docker Engine with the Compose plugin."
+docker info >/dev/null 2>&1 || fail HC_SHIM_DOCKER_DOWN 3 "Docker is not running." "Start Docker: sudo systemctl start docker"
+
+# A CLI image named in install.conf (root's own file) is used as given; the one
+# VERSION (or, for a new install, the staged release.json) names must be pinned
+# by digest.
+CLI_IMAGE=$(conf_value "$CONFIG_DIR/install.conf" HUDDLECAFE_CLI_IMAGE)
+if [ -z "$CLI_IMAGE" ]; then
+	# A new install (or its --help) has no VERSION yet: the staged release names it.
+	if [ "$installing" = yes ] || { [ ! -f "$INSTALL_DIR/VERSION" ] && [ -s "$CONFIG_DIR/release/release.json" ]; }; then
+		image_source="$CONFIG_DIR/release/release.json"
+		CLI_IMAGE=$(sed -n 's/^[[:space:]]*"cli":[[:space:]]*"\([^"]*\)",\{0,1\}[[:space:]]*$/\1/p' "$image_source" | head -n 1)
+	else
+		image_source="$INSTALL_DIR/VERSION"
+		CLI_IMAGE=$(conf_value "$image_source" cli_image)
+	fi
+	[ -n "$CLI_IMAGE" ] || fail HC_SHIM_NO_CLI_IMAGE 3 "no CLI image is recorded in $image_source." "Install or update Huddle Cafe first."
+	[[ "$CLI_IMAGE" =~ ^[a-z0-9][^[:space:]]*@sha256:[0-9a-f]{64}$ ]] || fail HC_SHIM_NO_CLI_IMAGE 3 "the CLI image in $image_source is not pinned by digest." "Install or update Huddle Cafe, or name the image in /etc/huddlecafe/install.conf."
+fi
+case "$CLI_IMAGE" in -*) fail HC_SHIM_NO_CLI_IMAGE 3 "the CLI image name is not valid." "Fix HUDDLECAFE_CLI_IMAGE in /etc/huddlecafe/install.conf." ;; esac
+if ! docker image inspect "$CLI_IMAGE" >/dev/null 2>&1; then
+	# Found in review: Docker's own message is shown when the pull fails (the release gate relies on it).
+	if ! pull_error=$(docker pull --quiet "$CLI_IMAGE" 2>&1 >/dev/null); then
+		[ -z "$pull_error" ] || printf '%s\n' "$pull_error" >&2
+		fail HC_SHIM_IMAGE_MISSING 3 "the CLI image $CLI_IMAGE could not be pulled (Docker's message is above)." "Check the server's network access to the registry."
+	fi
+fi
+
+# docker run arguments shared by every phase: an init process (so Ctrl-C and a
+# stop reach the CLI), the socket, the install and the config at the same
+# paths, the backups read-only, the host network.
+base_run_args() {
+	RUN_ARGS=(run --rm --init --network host
+		-v /var/run/docker.sock:/var/run/docker.sock
+		-v "$INSTALL_DIR:$INSTALL_DIR" -v "$CONFIG_DIR:$CONFIG_DIR"
+		-e "HC_CONFIG_DIR=$CONFIG_DIR" -e "HC_INSTALL_DIR=$INSTALL_DIR" -e "HC_SHIM_VERSION=$SHIM_VERSION" -e "HC_SHIM_UPDATED=${HC_SHIM_UPDATED:-}"
+		-e "LANG=${LANG:-}" -e "LC_ALL=${LC_ALL:-}")
+	# The backups: read-only, except for backup itself, which writes them
+	# (--dest too, created private first). root's SSH keys and known hosts,
+	# read-only, only for a backup that copies off the server.
+	local backup_mode=ro
+	# An update writes its pre-update archive there too.
+	if [ "$command_name" = update ] && [ "$read_only" = no ]; then
+		backup_mode=rw
+		if [ -n "$BACKUP_DIR" ] && [ ! -d "$BACKUP_DIR" ]; then { mkdir -p "$BACKUP_DIR" && chmod 700 "$BACKUP_DIR"; } || fail HC_BACKUP_DEST 3 "$BACKUP_DIR could not be created." "Set BACKUP_DIR in /etc/huddlecafe/install.conf to a directory root can create."; fi
+	fi
+	if [ "$command_name" = backup ] && [ "$read_only" = no ]; then
+		backup_mode=rw
+		# Where the archive goes must exist on the host before it is mounted, or
+		# the archive would be written into the container and lost with it. Only a
+		# directory created here is made private; an existing one is the operator's.
+		# Only where this backup writes: --dest, else BACKUP_DIR.
+		local target=${dest_flag:-$BACKUP_DIR}
+		if [ -n "$target" ] && [ ! -d "$target" ]; then
+			{ mkdir -p "$target" && chmod 700 "$target"; } || fail HC_BACKUP_DEST 3 "$target could not be created." "Pass a --dest (or BACKUP_DIR) root can create and write."
+		fi
+		# Docker refuses a second mount at the same path: a --dest that is already
+		# mounted (the backups, the install, the config) needs none of its own.
+		case "$dest_flag" in
+			""|"${BACKUP_DIR%/}"|"$INSTALL_DIR"|"$CONFIG_DIR") ;;
+			*) RUN_ARGS+=(-v "$dest_flag:$dest_flag") ;;
+		esac
+		if [ "$copy_to_given" = yes ] || [ -n "$(conf_value "$CONFIG_DIR/install.conf" BACKUP_COPY_TO)" ]; then
+			if [ -d "$SSH_DIR" ]; then RUN_ARGS+=(-v "$SSH_DIR:/root/.ssh:ro"); fi
+		fi
+	fi
+	if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then RUN_ARGS+=(-v "$BACKUP_DIR:$BACKUP_DIR:$backup_mode"); fi
+	# The archive a restore reads, read-only (the plan phase unpacks it into the install).
+	if [ -n "$restore_archive" ]; then RUN_ARGS+=(-v "$restore_archive:$restore_archive:ro"); fi
+}
+
+# The plan phase alone gets the SMTP password: the file read-only at a fixed
+# path, or the variable by name (docker reads the value from this environment).
+plan_secret_args() {
+	SECRET_ARGS=()
+	if [ -n "$password_file" ]; then SECRET_ARGS+=(-v "$password_file:$PASSWORD_MOUNT:ro"); fi
+	if [ -n "${HUDDLECAFE_SMTP_PASSWORD:-}" ]; then SECRET_ARGS+=(-e HUDDLECAFE_SMTP_PASSWORD); fi
+}
+
+# Exit codes 125-127 are Docker's own (the container never ran the CLI).
+# True when Docker's init helper (docker-init, which --init runs) is nowhere Docker looks for it.
+docker_init_missing() {
+	local bin dir
+	bin=$(docker info --format '{{.InitBinary}}' 2>/dev/null || true); bin=${bin:-docker-init}
+	command -v "$bin" >/dev/null 2>&1 && return 1
+	# HC_DOCKER_LIBEXEC: where else Docker keeps it (the tests point it at an empty directory).
+	for dir in ${HC_DOCKER_LIBEXEC:-/usr/libexec/docker /usr/local/libexec/docker /usr/lib/docker}; do [ -x "$dir/$bin" ] && return 1; done
+	return 0
+}
+check_docker_run() {
+	case "$1" in
+		125|126|127)
+			# Found in review: the CLI runs with --init, and a Docker without its init helper fails here; say so.
+			if [ "$1" = 125 ] && docker_init_missing; then
+				fail HC_SHIM_DOCKER_RUN 1 "docker could not start the CLI container (exit 125), and Docker's init helper, docker-init, was not found where Docker keeps it." "Read the Docker error above. If it names docker-init, install Docker Engine from Docker's repository (its docker-ce package includes it), then run the command again."
+			fi
+			fail HC_SHIM_DOCKER_RUN 1 "docker could not start the CLI container (exit $1)." "Read the Docker error above." ;;
+	esac
+}
+
+# A foreground CLI run: -t only when stdin and stdout are terminals; -i (from
+# /dev/tty) only when the CLI may ask a question.
+run_foreground() {
+	local interactive=$1; shift
+	base_run_args
+	RUN_ARGS+=(${SECRET_ARGS[@]+"${SECRET_ARGS[@]}"})
+	# A question needs a terminal in the container even when stdout is piped
+	# (install | tee): -t then too, since stdin comes from /dev/tty. Found in review: not with --json, whose one
+	# result object a pipe reads (-t would mix stderr into it and end its lines with CR); answer by flags then.
+	if { [ -t 0 ] && [ -t 1 ]; } || { [ "$interactive" = yes ] && have_tty && [ "$json" = no ]; }; then RUN_ARGS+=(-t); fi
+	local rc=0
+	if [ "$interactive" = yes ] && have_tty; then
+		docker "${RUN_ARGS[@]}" -i "$CLI_IMAGE" "$@" </dev/tty || rc=$?
+	else
+		docker "${RUN_ARGS[@]}" "$CLI_IMAGE" "$@" </dev/null || rc=$?
+	fi
+	check_docker_run "$rc"
+	return "$rc"
+}
+
+# A link an interrupted shim never showed is useless after 15 minutes: sweep it
+# on every run, and any operation file left a day ago.
+ops_dir="$CONFIG_DIR/ops"
+find "$ops_dir" -maxdepth 1 -type f -name '*.secret' -mmin +15 -delete 2>/dev/null || true
+find "$ops_dir" -maxdepth 1 -type f -name '*.json' -mmin +1440 -delete 2>/dev/null || true
+find "$ops_dir" -maxdepth 1 -type f \( -name '*.shim' -o -name '*.shim-tag' \) -mmin +1440 -delete 2>/dev/null || true
+
+SECRET_ARGS=()
+mutating=no
+case "$MUTATING_COMMANDS" in *" $command_name "*) [ "$read_only" = yes ] || mutating=yes ;; esac
+# status --env-check restarts the app: an operation like the others.
+if [ "$command_name" = status ] && [ "$env_check" = yes ] && [ "$read_only" = no ]; then mutating=yes; fi
+if [ "$mutating" = no ]; then
+	[ "$to_file" = no ] || fail HC_USAGE 2 "--to-file is only for huddlecafe login-link." "Leave it out."
+	rc=0; run_foreground no "${cli_args[@]}" || rc=$?; exit "$rc"
+fi
+
+# A mutating command: plan, then execute under the lock in a systemd unit.
+{ command -v systemd-run && command -v flock; } >/dev/null 2>&1 || fail HC_SHIM_NO_SYSTEMD 3 "systemd-run or flock is not available." "Use a host with systemd and util-linux."
+# A sign-in link goes to the terminal, or to a new private file: never stdout.
+# Without a terminal, --to-file writes it to /etc/huddlecafe/login-link: inside the
+# root-only config directory, where no other user can plant or swap anything.
+link_file="$CONFIG_DIR/login-link"
+if [ "$command_name" = login-link ] && [ "$to_file" = no ] && ! { : >/dev/tty; } 2>/dev/null; then
+	fail HC_NO_TTY 2 "there is no terminal to show the sign-in link on." "Pass --to-file: the link is written alone on the first line of $link_file, readable by root only."
+fi
+
+if [ "$installing" = yes ] && [ "$finishing" = no ]; then
+	# Found in review: the operation lock while Docker's settings change and Docker
+	# restarts, so no other operation's container is stopped and no other install
+	# shares the proposal file.
+	{ command -v systemd-run && command -v flock; } >/dev/null 2>&1 || fail HC_SHIM_NO_SYSTEMD 3 "systemd-run or flock is not available." "Use a host with systemd and util-linux."
+	touch "$CONFIG_DIR/.lock"; chmod 600 "$CONFIG_DIR/.lock"
+	exec 9<"$CONFIG_DIR/.lock"
+	flock -w "$LOCK_WAIT_SECONDS" 9 || fail HC_LOCK_TIMEOUT 13 "another operation held the lock for 10 minutes; nothing was changed." "Wait for it to finish (huddlecafe status shows it), then run the command again."
+	install_host_settings
+	exec 9<&-
+	# Only a directory the installer creates gets its mode set.
+	if [ ! -d "$INSTALL_DIR" ]; then mkdir -p "$INSTALL_DIR"; chmod 755 "$INSTALL_DIR"; fi
+fi
+
+op_id="$command_name-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
+mkdir -p "$ops_dir"; chmod 700 "$CONFIG_DIR" "$ops_dir"
+
+unit_started=no
+follower=""
+# shellcheck disable=SC2329 # run by the traps below
+on_exit() {
+	local rc=$?
+	[ -z "$follower" ] || kill "$follower" 2>/dev/null || true
+	# Before the unit starts, the plan is ours to remove; after, the unit owns its
+	# files (the execute phase deletes the plan; the sweep above takes the rest).
+	if [ "$unit_started" = no ]; then rm -f "$ops_dir/$op_id.json"; fi
+	record_nightly "$rc"
+}
+# shellcheck disable=SC2329 # run by the traps below
+on_signal() {
+	if [ "$unit_started" = yes ]; then
+		printf 'The operation continues as systemd unit huddlecafe-op-%s; huddlecafe status shows when it is done.\n' "$op_id" >&2
+	elif [ "$installing" = yes ] && [ "$command_name" = restore ]; then
+		printf '\nStopped; nothing was changed. Run sudo huddlecafe restore --install <archive> again when you are ready.\n' >&2
+	elif [ "$installing" = yes ]; then
+		printf '\nStopped; nothing was installed. Run sudo huddlecafe install again: your answers are offered as defaults.\n' >&2
+	fi
+	exit 130
+}
+trap on_exit EXIT
+trap on_signal INT HUP TERM
+
+plan_secret_args
+if [ "$nightly" = yes ]; then
+	# Found in review: an update or a restore holding the lock has its journal open, which a plan refuses; a
+	# nightly run waits for the lock first, so it plans once that operation has finished.
+	# Held through the plan (found in review: released at once, an update could take it and open its journal first).
+	touch "$CONFIG_DIR/.lock"; chmod 600 "$CONFIG_DIR/.lock"
+	exec 8<"$CONFIG_DIR/.lock"
+	flock -w "$LOCK_WAIT_SECONDS" 8 || fail HC_LOCK_TIMEOUT 13 "another operation held the lock for 10 minutes; nothing was changed." "Wait for it to finish (huddlecafe status shows it), then run the command again."
+	# The plan's result is kept for the record (a refusal names its code there), then shown as usual.
+	rc=0; nightly_result=$(run_foreground no "${cli_args[@]}" --phase plan --op "$op_id" 8<&-) || rc=$?
+	exec 8<&-
+	[ -z "$nightly_result" ] || printf '%s\n' "$nightly_result"
+else
+	rc=0; run_foreground yes "${cli_args[@]}" --phase plan --op "$op_id" || rc=$?
+fi
+[ "$rc" = 0 ] || exit "$rc"
+# Found in review: the plan pulled the images (about 1 GB, onto Docker's disk, which may be another one), so the
+# room is checked again before anything is installed: the data, its backups and the next release need it.
+if [ "$installing" = yes ] && [ "$finishing" = no ]; then
+	check_disk 10 "with the release downloaded (and a restore's archive unpacked), the install needs 10 GB to run (its data, backups and updates)"
+	# Found in review: a restore's unpacked data goes into Docker's volumes, maybe on another disk; that disk needs room
+	# for it as well as the 10 GB.
+	if [ -d "$INSTALL_DIR/.restore-$op_id" ]; then
+		# Found in review: what goes into the volumes, the checked copies, not the archive's own beside them.
+		staged_kb=0
+		for tar in data.tar caddy-sites.tar; do
+			[ ! -f "$INSTALL_DIR/.restore-$op_id/$tar" ] || staged_kb=$((staged_kb + $(du -sk "$INSTALL_DIR/.restore-$op_id/$tar" 2>/dev/null | cut -f1 || echo 0)))
+		done
+		docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+		docker_free_kb=$(df -Pk "$(existing_dir "${docker_root:-/var/lib/docker}")" 2>/dev/null | awk 'NR == 2 {print $4}' || true)
+		if [ -n "$staged_kb" ] && [ -n "$docker_free_kb" ] && [ "$docker_free_kb" -lt $((staged_kb + 10 * 1024 * 1024)) ]; then
+			rm -rf "$INSTALL_DIR/.restore-$op_id"
+			fail HC_SHIM_LOW_DISK 3 "the archive's data is $(( staged_kb / 1024 )) MB and Docker's disk has $(( docker_free_kb / 1024 )) MB free; the restore needs that and 10 GB more there." "Free some space or grow the disk, then run the same command again."
+		fi
+	fi
+fi
+
+# Spec: self-update. An update to a release that needs a newer huddlecafe command leaves that command,
+# already checked against the release's SHA256SUMS by the CLI, as ops/<op>.shim: it is installed in
+# place of this one, which then runs again with the same arguments (once: HC_SHIM_UPDATED).
+new_shim="$ops_dir/$op_id.shim"
+if [ "$command_name" = update ] && [ -s "$new_shim" ]; then
+	rm -f "$ops_dir/$op_id.json"
+	[ -z "${HC_SHIM_UPDATED:-}" ] || { rm -f "$new_shim" "$ops_dir/$op_id.shim-tag"; fail HC_UPDATE_SHIM 3 "the huddlecafe command was just updated and the release still needs a newer one." "Download the release's huddlecafe asset, check it against its SHA256SUMS and install it as /usr/local/bin/huddlecafe."; }
+	new_version=$(sed -n 's/^SHIM_VERSION=\([0-9][0-9]*\)$/\1/p' "$new_shim" | head -n 1)
+	if [ "$(head -n 1 "$new_shim")" != "#!/usr/bin/env bash" ] || [ -z "$new_version" ] || ! bash -n "$new_shim" 2>/dev/null; then
+		rm -f "$new_shim" "$ops_dir/$op_id.shim-tag"
+		fail HC_UPDATE_SHIM 3 "the release's huddlecafe command does not read as one." "Download the release's huddlecafe asset, check it against its SHA256SUMS and install it as /usr/local/bin/huddlecafe."
+	fi
+	shim_path=${HC_SHIM_PATH:-$0}
+	case "$shim_path" in */*) ;; *) shim_path=$(command -v -- "$shim_path" || true) ;; esac
+	# Found in review: only an installed huddlecafe command is replaced (run as "bash -s", $0 is bash itself).
+	if [ ! -f "$shim_path" ] || [ -L "$shim_path" ] || ! grep -qE '^SHIM_VERSION=[0-9]+$' "$shim_path" 2>/dev/null; then
+		rm -f "$new_shim" "$ops_dir/$op_id.shim-tag"
+		fail HC_UPDATE_SHIM 3 "this huddlecafe command was not run from its installed file, so it cannot replace itself." "Run it as sudo huddlecafe update, or install the release's huddlecafe asset as /usr/local/bin/huddlecafe after checking it against SHA256SUMS."
+	fi
+	{ install -m 755 "$new_shim" "$shim_path.new-$$" && mv -f "$shim_path.new-$$" "$shim_path"; } || { rm -f "$new_shim" "$ops_dir/$op_id.shim-tag" "$shim_path.new-$$"; fail HC_UPDATE_SHIM 3 "the new huddlecafe command could not be installed at $shim_path." "Check that $shim_path is writable by root, then run the update again."; }
+	rm -f "$new_shim"
+	# The rerun checks the release that was approved, not whatever is latest by then.
+	pinned_tag=$(tr -d '[:space:]' < "$ops_dir/$op_id.shim-tag" 2>/dev/null || true)
+	rm -f "$ops_dir/$op_id.shim-tag"
+	rerun_args=(${original_args[@]+"${original_args[@]}"})
+	if [[ "$pinned_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ " ${original_args[*]-} " != *" --to "* ]]; then rerun_args+=(--to "$pinned_tag"); fi
+	printf 'Installed version %s of the huddlecafe command (%s); continuing with it.\n' "$new_version" "$shim_path" >&2
+	trap - EXIT INT HUP TERM
+	HC_SHIM_UPDATED=1 exec bash "$shim_path" ${rerun_args[@]+"${rerun_args[@]}"}
+fi
+
+lock="$CONFIG_DIR/.lock"
+touch "$lock"; chmod 600 "$lock"
+if ! flock -n "$lock" true; then
+	running=$(cat "$ops_dir/current" 2>/dev/null || true)
+	since=${running#* }; since=${since:11:5}
+	printf 'Another huddlecafe %s is running (since %s UTC); waiting up to 10 min…\n' "${running%% *}" "${since:-?}" >&2
+fi
+
+base_run_args
+unit="huddlecafe-op-$op_id"
+# systemd expands $VAR in a transient unit's command line: hand it $$ for $.
+exec_args=()
+# The execute phase reads its arguments from the plan, so the unit's command line
+# (which systemctl and ps show) carries only the command, never an address.
+execute_args=("$command_name"); [ "$json" = no ] || execute_args+=(--json)
+# Where the CLI looks for the install (a new one, or the one install.conf names).
+[ "$install_flag" = no ] || execute_args+=(--install)
+[ "$env_check" = no ] || execute_args+=(--env-check)
+for arg in docker "${RUN_ARGS[@]}" --name "$unit" --log-driver none "$CLI_IMAGE" "${execute_args[@]}" --phase execute --op "$op_id"; do
+	exec_args+=("${arg//\$/\$\$}")
+done
+rc=0
+unit_started=yes
+# A fixed description: systemd logs it, and the command line may hold an address.
+# The stop step removes a container the unit left behind (a stopped unit); after
+# a normal run --rm already did, so its "No such container" is discarded, not shown.
+# Found in review: an install, restore or update sets up the nightly backup from its unit's stop step too, so a
+# dropped SSH session (this shim gone) still leaves one; the step does nothing unless the unit succeeded.
+timer_step=()
+case "$command_name" in install|restore|update) timer_step=(-p "ExecStopPost=-${HC_SHIM_PATH:-/usr/local/bin/huddlecafe} backup --schedule --after-unit") ;; esac
+# Found in review: the plan (an install's SMTP password) and a restore's unpacked archive go when the unit ends, from its
+# own stop step, so a dropped SSH session (this shim gone) still removes them; an archive the execute journaled stays.
+plan_file="$ops_dir/$op_id.json" staging_dir="$INSTALL_DIR/.restore-$op_id"
+cleanup="rm -f '$plan_file'; grep -qF '.restore-$op_id' '$CONFIG_DIR/journal' 2>/dev/null || rm -rf '$staging_dir'"
+timer_step+=(-p "ExecStopPost=-$(command -v sh) -c \"${cleanup//\$/\$\$}\"")
+# A nightly backup's operation unit holds the lock: it is stopped after three hours, so a stalled copy cannot keep it.
+[ "$nightly" = no ] || timer_step+=(-p RuntimeMaxSec=3h)
+systemd-run --unit="$unit" --description="huddlecafe $command_name" --collect --quiet --wait --service-type=exec \
+	-p "ExecStopPost=-$(command -v sh) -c \"$(command -v docker) rm -f $unit >/dev/null 2>&1\"" ${timer_step[@]+"${timer_step[@]}"} \
+	-- flock -w "$LOCK_WAIT_SECONDS" -E 13 "${lock//\$/\$\$}" "${exec_args[@]}" &
+runner=$!
+journalctl --follow --unit="$unit" --output=cat >&2 2>/dev/null &
+follower=$!
+wait "$runner" || rc=$?
+# Found in review: a restore whose execute never began (the lock timed out, the container did not start) left its
+# unpacked archive; nothing names it (an execute that ran journals it, and its own steps remove it), so it goes.
+if [ -n "$op_id" ] && [ -d "$INSTALL_DIR/.restore-$op_id" ] && ! grep -qF ".restore-$op_id" "$CONFIG_DIR/journal" 2>/dev/null; then
+	rm -rf "$INSTALL_DIR/.restore-$op_id"
+fi
+# Found in review: the unit has ended, so nothing reads the plan now. An execute that never started (the image did
+# not run, the lock timed out) left it, with the SMTP password, for the daily sweep; it goes now, whatever failed.
+rm -f "$ops_dir/$op_id.json"
+sleep 1; kill "$follower" 2>/dev/null || true; wait "$follower" 2>/dev/null || true; follower=""
+check_docker_run "$rc"
+
+if [ "$rc" = 13 ] && [ ! -s "$ops_dir/$op_id.result.json" ]; then
+	rm -f "$ops_dir/$op_id.json"
+	fail HC_LOCK_TIMEOUT 13 "another operation held the lock for 10 minutes; nothing was changed." "Wait for it to finish (huddlecafe status shows it), then run the command again."
+fi
+# What the execute phase left for the terminal (a sign-in link): shown, then deleted.
+secret="$ops_dir/$op_id.secret"
+if [ -s "$secret" ]; then
+	cat "$secret" >/dev/tty
+fi
+if [ "$to_file" = yes ] && [ "$rc" = 0 ] && [ -s "$link_file" ]; then
+	printf 'Sign-in link written to %s (readable by root only; delete it after use).\n' "$link_file" >&2
+fi
+if [ "$json" = yes ] && [ -s "$ops_dir/$op_id.result.json" ]; then nightly_result=$(cat "$ops_dir/$op_id.result.json"); printf '%s\n' "$nightly_result"; fi
+rm -f "$secret" "$ops_dir/$op_id.result.json" "$ops_dir/$op_id.json"
+# An install, restore or update sets up the nightly backup (an update brings it to installs made before it). A
+# failure to write it is said with its reason; the operation stands.
+case "$command_name" in install|restore|update)
+	if installed_after "$rc" && ! write_backup_timer; then printf 'warning[%s]: %s The nightly backup is not set up; run sudo huddlecafe backup --schedule.\n' "$timer_code" "$timer_message" >&2; fi ;;
+esac
+exit "$rc"

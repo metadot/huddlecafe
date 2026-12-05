@@ -1,0 +1,15 @@
+port: 7880
+rtc:
+  port_range_start: 50000
+  port_range_end: 60000
+  # For local Docker development, we need to tell LiveKit to advertise
+  # the host's IP (127.0.0.1) instead of the container's internal IP
+  use_external_ip: false
+  tcp_port: 7881
+  udp_port: 7882
+  # This is the key setting - tell LiveKit to advertise 127.0.0.1 for ICE candidates
+  node_ip: 127.0.0.1
+keys:
+  devkey: secretsecretsecretsecretsecretsecret
+logging:
+  level: info

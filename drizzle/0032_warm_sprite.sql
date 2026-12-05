@@ -1,0 +1,1 @@
+CREATE INDEX `workspaces_owner_id` ON `workspaces` (`owner_id`,`id`);

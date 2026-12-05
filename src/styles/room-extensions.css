@@ -1,0 +1,506 @@
+/* Paper-approved room ledge. All responsive shell changes require a mounted nonempty ledge. */
+.room-extras {
+  flex: none;
+  padding: 0 24px 16px;
+}
+.room-extras-heading {
+  min-height: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+.room-extras button,
+.extension-catalog button,
+.extension-stopwatch button {
+  min-height: 44px;
+}
+.room-extras-body {
+  display: flex;
+  align-items: end;
+  gap: 24px;
+}
+.extension-scene {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 136px;
+  border-bottom: 1px solid var(--line);
+  pointer-events: none;
+  overflow: hidden;
+}
+.extension-slot {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+  pointer-events: none;
+}
+.extension-slot > div:first-child {
+  width: 100%;
+  height: 100%;
+}
+.extension-slot-plant {
+  left: 3%;
+  width: 15%;
+}
+.extension-slot-romeo {
+  left: 20%;
+  width: 45%;
+}
+.extension-slot-mouse {
+  right: 1%;
+  width: 30%;
+}
+.extension-slot-ants {
+  left: 0;
+  width: 100%;
+  height: 15px;
+}
+.extra-plant {
+  position: absolute;
+  bottom: 3px;
+  width: 66px;
+  height: 94px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.extra-mouse {
+  position: absolute;
+  bottom: 4px;
+  width: 72px;
+  height: 46px;
+}
+.extra-ants {
+  position: absolute;
+  bottom: 0;
+  width: 146px;
+  height: 15px;
+}
+.extra-romeo {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  width: 144px;
+  height: 102px;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.extra-romeo:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+.extra-romeo svg {
+  width: 100%;
+  height: 100%;
+}
+.extension-scene .romeo-awake,
+.extension-scene .romeo-asleep,
+.extension-scene .romeo-upright,
+.extension-scene .romeo-flopped,
+.extension-scene .romeo-bedtime,
+.extension-scene .romeo-bed,
+.extension-scene .romeo-bellyup,
+.extension-scene .romeo-hat,
+.extension-scene .romeo-raised-paws,
+.extension-scene .romeo-content-smile,
+.extension-scene .romeo-front-pant,
+.extension-scene .romeo-yawn-mouth,
+.extension-scene .romeo-grumpy-brow,
+.extension-scene .romeo-bark-mouth,
+.extension-scene .romeo-tongue {
+  display: none;
+}
+.extra-romeo[data-pose="sit"] .romeo-upright,
+.extra-romeo[data-pose="happy"] .romeo-upright,
+.extra-romeo[data-pose="surprise"] .romeo-upright,
+.extra-romeo[data-pose="surprise"] .romeo-raised-paws,
+.extra-romeo[data-pose="happy"] .romeo-content-smile,
+.extra-romeo[data-pose="belly"] .romeo-bellyup,
+.extra-romeo[data-pose="sleep"] .romeo-asleep,
+.extra-romeo[data-pose="walk"] .romeo-awake {
+  display: inline;
+}
+.extra-romeo[data-pose="happy"] .romeo-neutral-mouth {
+  display: none;
+}
+.extra-romeo .romeo-tail {
+  transform-origin: 32px 46px;
+}
+.extension-failure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--ink-2);
+  pointer-events: auto;
+}
+.extension-failure button {
+  text-decoration: underline;
+}
+.extension-stopwatch {
+  flex: none;
+  width: 230px;
+  min-height: 136px;
+  border-left: 1px solid var(--line);
+  padding: 8px 0 0 20px;
+}
+.extension-stopwatch-heading {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  gap: 8px;
+}
+.extension-time {
+  display: block;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 30px;
+  line-height: 36px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.extension-timer-controls {
+  display: flex;
+  gap: 8px;
+}
+.extension-timer-notice {
+  max-width: 240px;
+  margin-top: 4px;
+}
+[data-office-view]:has([data-room-extras]) {
+  min-height: 0;
+}
+[data-office-view]:has([data-room-extras]) [data-office-stage] {
+  min-height: 0;
+}
+[data-office-view]:has([data-room-extras]) [data-office-controls] {
+  min-height: 64px;
+  flex: none;
+}
+.room-settings-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.room-settings-dialog.room-settings-catalog {
+  width: calc(100vw - 32px);
+  max-width: 1056px;
+  padding: 24px 32px;
+}
+.extension-catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  margin-inline: -16px;
+}
+.extension-catalog-list {
+  padding: 4px 16px;
+}
+.extension-catalog-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 16px;
+  min-height: 98px;
+  border-bottom: 1px solid var(--line);
+}
+.extension-preview-image {
+  width: 84px;
+  height: 76px;
+  padding: 8px;
+  object-fit: contain;
+}
+.extension-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-left: 1px solid var(--line);
+  padding: 24px;
+}
+.extension-preview .extension-scene {
+  flex: none;
+  height: 136px;
+  width: 100%;
+}
+.extension-preview .extension-stopwatch {
+  width: 100%;
+  border-left: 0;
+  padding: 0;
+}
+.extension-preview .extension-slot-romeo {
+  left: 18%;
+  width: 50%;
+}
+.extension-preview .extra-romeo {
+  width: 120px;
+  height: 85px;
+}
+.extension-preview .extra-plant {
+  height: 60px;
+  width: 42px;
+}
+.room-settings-dialog form > div:last-child button {
+  min-height: 44px;
+}
+.chat-shell:has([data-extras-focus="true"]) .chat-panel {
+  display: none;
+}
+[data-office-view]:has([data-extras-focus="true"]) [data-stage-strip] {
+  display: none;
+}
+[data-extras-focus="true"] .extension-stopwatch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  width: auto;
+  padding: 0;
+  border: 0;
+}
+[data-extras-focus="true"] .extension-time {
+  font-size: 19px;
+  margin: 0;
+}
+[data-extras-focus="true"] .extension-stopwatch-heading {
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .room-extras {
+    padding: 0 16px 8px;
+  }
+  .room-extras-body {
+    gap: 12px;
+  }
+  .extension-stopwatch {
+    width: 200px;
+    padding-left: 12px;
+  }
+  .extension-scene {
+    height: 112px;
+  }
+  .extra-romeo {
+    width: 120px;
+    height: 85px;
+  }
+}
+/* Uses the existing size container: available shell height, excluding install band. */
+@container huddlecafe-chat (max-height:500px) and (min-width:640px) {
+  .chat-main:has([data-room-extras]) {
+    flex-direction: row;
+  }
+  .chat-main:has([data-room-extras]) .chat-panel {
+    position: relative;
+    inset: auto;
+    width: 280px;
+    height: 100%;
+    flex: 0 0 280px;
+    padding: 0;
+    box-shadow: none;
+  }
+  .chat-main:has([data-room-extras]) .chat-panel::before {
+    display: none;
+  }
+  [data-office-view]:has([data-room-extras]) [data-office-header] {
+    min-height: 44px;
+    padding-block: 4px;
+    padding-left: 52px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-office-header] h2 {
+    font-size: 15px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-office-stage] {
+    padding: 4px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-call-grid] {
+    height: 100%;
+    max-width: 100%;
+    padding: 0;
+    grid-auto-rows: minmax(64px, 1fr);
+  }
+  [data-office-view]:has([data-room-extras]) [data-call-tile] {
+    aspect-ratio: auto;
+    min-height: 64px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-call-tile] video {
+    object-fit: contain;
+  }
+  [data-office-view]:has([data-room-extras]) [data-call-tile] .cursor-pointer:hover {
+    scale: 1;
+  }
+  [data-office-view]:has([data-room-extras]) [data-call-tile] .avatar-tint {
+    height: clamp(28px, 40%, 80px);
+    min-height: 0;
+    max-height: 80px;
+    align-self: center;
+    margin: 0 0 32px;
+    font-size: 16px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-featured-person] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: calc(100% - 160px);
+  }
+  [data-office-view]:has([data-room-extras]) [data-featured-person] .avatar-tint {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    font-size: 20px;
+  }
+  [data-office-view]:has([data-room-extras]) [data-featured-person] > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-office-view]:has([data-room-extras]) [data-featured-person] p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  [data-office-view]:has([data-room-extras]) [data-featured-strip] {
+    display: none;
+  }
+  [data-office-view]:has([data-room-extras]) [data-stage-strip] {
+    display: none;
+  }
+  .room-extras {
+    padding: 0 12px;
+  }
+  .room-extras-body {
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+  }
+  .room-extras-heading {
+    min-height: 44px;
+  }
+  .room-extras-heading > .annot {
+    display: none;
+  }
+  .extension-scene {
+    flex: none;
+    height: 64px;
+  }
+  .extra-romeo {
+    width: 84px;
+    height: 60px;
+  }
+  .extra-plant {
+    height: 56px;
+    width: 40px;
+  }
+  .extra-mouse {
+    width: 58px;
+    height: 38px;
+  }
+  .extension-stopwatch {
+    width: 100%;
+    min-height: 56px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    border: 0;
+    gap: 8px;
+    padding: 0;
+  }
+  .extension-stopwatch-heading {
+    display: none;
+  }
+  .extension-time {
+    font-size: 24px;
+    margin: 0;
+    flex: 1;
+  }
+}
+/* Reuse the phone drawer when a decorated room has little vertical space. */
+html[data-extras-compact] .chat-shell {
+  --drawer-list-width: 15.5rem;
+}
+html[data-extras-compact]
+  .chat-shell
+  :is([data-workspace-rail], [data-nav-column]) {
+  display: flex;
+  position: fixed;
+  inset-block: 0;
+  z-index: 50;
+}
+html[data-extras-compact] .chat-shell [data-workspace-rail] {
+  left: 0;
+  transform: translateX(-100%);
+}
+html[data-extras-compact] .chat-shell [data-nav-column] {
+  left: 5rem;
+  width: var(--drawer-list-width);
+  transform: translateX(calc(-100% - 5rem));
+}
+html[data-extras-compact][data-nav-open="true"]
+  .chat-shell
+  :is([data-workspace-rail], [data-nav-column]) {
+  transform: none;
+}
+html[data-extras-compact] [data-nav-toggle],
+html[data-extras-compact] [data-nav-scrim] {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-extras-compact]:not([data-nav-open="true"])
+  .chat-shell
+  [data-voice-panel] {
+  display: none;
+}
+html[data-extras-compact] .chat-shell [data-voice-panel] {
+  --voice-panel-width: calc(5rem + var(--drawer-list-width));
+}
+html[data-extras-compact] .chat-shell [data-rail-logo] {
+  display: none;
+}
+html[data-extras-compact]:has([role="dialog"][data-state="open"])
+  [data-nav-toggle] {
+  display: none;
+}
+
+html[data-extras-compact] [data-office-header] {
+  align-items: center;
+  gap: 8px;
+}
+html[data-extras-compact] [data-office-header] h2 {
+  font-size: 15px;
+}
+html[data-extras-compact] [data-office-headcount] {
+  display: none;
+}
+html[data-extras-compact] [data-office-header-actions] {
+  flex-wrap: nowrap;
+  flex: none;
+}
+html[data-extras-compact] [data-office-header-actions] [role="radio"] {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 8px;
+}
+html[data-extras-compact]
+  [data-office-header-actions]
+  [role="radio"]
+  > span:last-child {
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+}

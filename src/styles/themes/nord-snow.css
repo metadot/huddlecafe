@@ -1,0 +1,25 @@
+/* Nord Snow Storm — light. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="nord-snow"] {
+  color-scheme: light;
+  --canvas: #e5e9f0;
+  --surface: #eceff4;
+  --raised: #d8dee9;
+  --raised-hover: #e2e7ef;
+  --line: #c2cad8;
+  --ink: #2e3440;
+  --ink-2: #3b4252;
+  --ink-3: #596273;
+  --accent: #5579a5;
+  --accent-hover: #4f719a;
+  --accent-ink: #ffffff;
+  --accent-text: #466488;
+  --open: #466a3a;
+  --ask: #785f1b;
+  --shut: #a2424b;
+  --alert: #a2424b;
+}

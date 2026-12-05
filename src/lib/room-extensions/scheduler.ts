@@ -1,0 +1,90 @@
+/** One cancellable frame chain per scene; idle callbacks choose a slower cadence. */
+export function createSceneScheduler(
+  clock = {
+    request: (fn: FrameRequestCallback) => requestAnimationFrame(fn),
+    cancel: (id: number) => cancelAnimationFrame(id),
+  },
+) {
+  type Tick = (now: number, delta: number) => number | void;
+  const callbacks = new Map<
+    Tick,
+    { failed: () => void; previous: number | null; due: number }
+  >();
+  let active = false,
+    disposed = false,
+    frame: number | null = null;
+  let wake: ReturnType<typeof setTimeout> | null = null;
+  function request() {
+    if (
+      active &&
+      !disposed &&
+      callbacks.size &&
+      frame === null &&
+      wake === null
+    )
+      frame = clock.request(tick);
+  }
+  function cancel() {
+    if (frame !== null) clock.cancel(frame);
+    if (wake !== null) clearTimeout(wake);
+    frame = null;
+    wake = null;
+  }
+  function tick(now: number) {
+    frame = null;
+    if (!active || disposed) return;
+    for (const [callback, entry] of [...callbacks]) {
+      if (now < entry.due) continue;
+      const delta =
+        entry.previous === null ? 0 : Math.min(250, now - entry.previous);
+      entry.previous = now;
+      try {
+        entry.due =
+          now + Math.max(1000 / 30, callback(now, delta) ?? 1000 / 30);
+      } catch {
+        callbacks.delete(callback);
+        try {
+          entry.failed();
+        } catch {
+          /* isolate reporting */
+        }
+      }
+    }
+    const delay = Math.min(
+      ...[...callbacks.values()].map((entry) => entry.due - now),
+    );
+    if (callbacks.size && delay > 40) {
+      wake = setTimeout(() => {
+        wake = null;
+        request();
+      }, delay - 16);
+    } else request();
+  }
+  return {
+    add(callback: Tick, failed: () => void) {
+      callbacks.set(callback, { failed, previous: null, due: 0 });
+      request();
+      return () => {
+        callbacks.delete(callback);
+        if (!callbacks.size) cancel();
+      };
+    },
+    setActive(value: boolean) {
+      if (active === value) return;
+      active = value;
+      for (const entry of callbacks.values()) {
+        entry.previous = null;
+        entry.due = 0;
+      }
+      if (!value) cancel();
+      else request();
+    },
+    dispose() {
+      disposed = true;
+      cancel();
+      callbacks.clear();
+    },
+    size: () => callbacks.size,
+  };
+}
+export type SceneScheduler = ReturnType<typeof createSceneScheduler>;

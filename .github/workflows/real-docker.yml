@@ -1,0 +1,131 @@
+name: Real Docker
+
+# Builds this commit's images, publishes them as local releases and runs the real
+# installer, update, backup and restore on the runner, with real Docker and
+# systemd (scripts/ci/real-docker.sh). The runner gets a test-harness file
+# (scripts/cli/test-harness.mjs) so it can install without a public name or
+# certificate; nothing here touches a real server.
+on:
+  pull_request:
+    paths:
+      - "scripts/cli/**"
+      - "scripts/huddlecafe"
+      - "scripts/release/**"
+      - "scripts/ci/real-docker.sh"
+      - "scripts/snapshot.mjs"
+      - "scripts/health-detail.mjs"
+      - "scripts/migrate-production.mjs"
+      - "src/lib/db/**"
+      - "src/instrumentation.ts"
+      - "src/lib/mail/**"
+      - "src/lib/email/**"
+      - "src/lib/instance.mjs"
+      - "src/lib/auth-metadata.mjs"
+      - "src/lib/workspace-settings-link.mjs"
+      - "scripts/check-production-env.mjs"
+      - "scripts/login-link.mjs"
+      - "scripts/mail-test.mjs"
+      - "src/lib/health.mjs"
+      - "src/app/api/health/**"
+      - "src/app/api/chat/images/**"
+      - "src/app/api/auth/verify/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".nvmrc"
+      - "drizzle/**"
+      - "Dockerfile"
+      - "Dockerfile.cli"
+      - "docker-compose.production.yml"
+      - "Caddyfile"
+      - "livekit.production.yaml"
+      - "release.base.json"
+      - ".github/workflows/real-docker.yml"
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-update-restore:
+    name: Install, update and restore on real Docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Read Node version from .nvmrc
+        id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.nvmrc.outputs.version }}
+
+      - name: Build images and publish local releases
+        run: scripts/ci/real-docker.sh images releases host
+
+      - name: Install v0.2.2 with the release's bootstrap
+        run: scripts/ci/real-docker.sh install
+
+      - name: The nightly backup's timer, one run, and a run that meets the lock
+        run: scripts/ci/real-docker.sh nightly
+
+      - name: Update to v0.2.3 (with a migration)
+        run: scripts/ci/real-docker.sh update
+
+      - name: Update to a broken v0.2.4 rolls back, losing no acknowledged write
+        run: scripts/ci/real-docker.sh broken-update
+
+      - name: Back up, restore and undo the restore
+        run: scripts/ci/real-docker.sh backup-restore
+
+      - name: A killed shim's update finishes, and a second update waits for it
+        run: scripts/ci/real-docker.sh interrupt-shim
+
+      - name: A killed update unit is reconciled by the next update
+        run: scripts/ci/real-docker.sh interrupt-unit
+
+      - name: A candidate sends no mail; the version that is kept sends it once
+        run: scripts/ci/real-docker.sh candidate-mail
+
+      - name: Restore the backup onto a wiped server (restore --install)
+        run: scripts/ci/real-docker.sh fresh-server restore-install
+
+      - name: What a failed run needs
+        if: failure()
+        run: scripts/ci/real-docker.sh report
+
+  across-two-releases:
+    name: Install an older release and update across two
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      INSTALL_TAG: v0.2.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Read Node version from .nvmrc
+        id: nvmrc
+        run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.nvmrc.outputs.version }}
+
+      - name: Build images and publish local releases
+        run: scripts/ci/real-docker.sh images releases host
+
+      - name: Install v0.2.1, then update to v0.2.3
+        run: scripts/ci/real-docker.sh install update
+
+      - name: What a failed run needs
+        if: failure()
+        run: scripts/ci/real-docker.sh report

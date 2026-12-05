@@ -1,0 +1,25 @@
+/* Everforest Dark — dark. GENERATED FILE, do not edit.
+   Source: the published palette in scripts/theme-palettes.mjs. Regenerate: `make themes`.
+   Several values below were moved off the published palette along their own hue, because
+   the published value could not carry text at AA on this theme's own surfaces; the
+   solver prints every one it moved. scripts/check-themes.mjs verifies this file as
+   written rather than trusting the generator. */
+[data-theme="everforest-dark"] {
+  color-scheme: dark;
+  --canvas: #272e33;
+  --surface: #2d353b;
+  --raised: #3d484d;
+  --raised-hover: #384347;
+  --line: #4f585e;
+  --ink: #d3c6aa;
+  --ink-2: #bdc3af;
+  --ink-3: #acb6af;
+  --accent: #458077;
+  --accent-hover: #40776e;
+  --accent-ink: #ffffff;
+  --accent-text: #86c194;
+  --open: #a7c080;
+  --ask: #dbbc7f;
+  --shut: #eda0a2;
+  --alert: #eda0a2;
+}

@@ -1,0 +1,42 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build outputs
+.next
+out
+dist
+
+# Database files (will be mounted as volume)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/uploads/
+data/vapid.json*
+
+# Development files
+.git
+.gitignore
+.env*.local
+.env*
+*.log
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Documentation
+README.md
+docs/
+

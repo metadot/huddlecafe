@@ -1,0 +1,26 @@
+# Development services for make dev. Every port is published on 127.0.0.1:
+# development mode has no site gate and a one-click admin sign-in, so nothing
+# here should answer from the network. DEV_HOST=0.0.0.0 make dev opens these
+# ports and next dev (package.json) to a second device on your network; a call
+# from that device also needs LIVEKIT_URL and livekit.yaml's node_ip
+# set to this machine's address.
+services:
+  # LiveKit Server (WebRTC)
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: --config /etc/livekit.yaml
+    ports:
+      - "${DEV_HOST:-127.0.0.1}:7880:7880" # HTTP/WebSocket API
+      - "${DEV_HOST:-127.0.0.1}:7881:7881" # RTC (WebRTC)
+      - "${DEV_HOST:-127.0.0.1}:7882:7882/udp" # TURN/UDP
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped
+
+  # Mailpit (Development Email)
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "${DEV_HOST:-127.0.0.1}:${SMTP_PORT:-11025}:1025" # SMTP on the host
+      - "${DEV_HOST:-127.0.0.1}:${MAILPIT_UI_PORT:-18025}:8025" # Web UI on the host
+    restart: unless-stopped

@@ -1,0 +1,134 @@
+services:
+  app:
+    # Built from this checkout and tagged by commit, so the previous image is
+    # still there for a rollback: COMMIT=<previous sha> docker compose ... up -d --wait app
+    # A release's own copy of this file (a release asset) has no build section
+    # and runs the published images by digest instead.
+    image: huddlecafe-app:${COMMIT:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        COMMIT: ${COMMIT:-unknown}
+    environment:
+      NODE_ENV: production
+      ROOM_EXTENSIONS_ENABLED: ${ROOM_EXTENSIONS_ENABLED-true}
+      GRAVATAR_ENABLED: ${GRAVATAR_ENABLED-true}
+      SOURCE_CODE_URL: ${SOURCE_CODE_URL:-}
+      TERMS_URL: ${TERMS_URL:-}
+      PRIVACY_URL: ${PRIVACY_URL:-}
+      ABUSE_CONTACT: ${ABUSE_CONTACT:-}
+      DATABASE_PATH: /app/data/huddlecafe.db
+      LIVEKIT_HOST: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env.production}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env.production}
+      # Read at runtime and derived from the domains, so the image is the same for
+      # every install and the addresses cannot disagree with what Caddy serves.
+      APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+      LIVEKIT_URL: wss://${LIVEKIT_DOMAIN:?Set LIVEKIT_DOMAIN in .env.production}
+      # One-release compatibility: a leftover value prints a removal notice.
+      GATE_PASSWORD: ${GATE_PASSWORD:-}
+      # Without an instance admin nobody could set who may sign up, so the app
+      # refuses to start (scripts/check-production-env.mjs).
+      INSTANCE_ADMINS: ${INSTANCE_ADMINS:?Set INSTANCE_ADMINS in .env.production}
+      # Set to 1 only by an update, for the candidate it checks before switching over.
+      HUDDLECAFE_CANDIDATE: ${HUDDLECAFE_CANDIDATE:-}
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-}
+      ADMIN_API_READ_TOKEN: ${ADMIN_API_READ_TOKEN:-}
+      MAX_CONCURRENT_PARTICIPANTS: ${MAX_CONCURRENT_PARTICIPANTS:-}
+      WORKSPACE_UPLOAD_QUOTA_MB: ${WORKSPACE_UPLOAD_QUOTA_MB:-}
+      WORKSPACE_SETTINGS_LINK_LABEL: ${WORKSPACE_SETTINGS_LINK_LABEL:-}
+      WORKSPACE_SETTINGS_LINK_URL: ${WORKSPACE_SETTINGS_LINK_URL:-}
+      WORKSPACE_SETTINGS_LINK_SECRET: ${WORKSPACE_SETTINGS_LINK_SECRET:-}
+      MAX_WORKSPACES_PER_ACCOUNT: ${MAX_WORKSPACES_PER_ACCOUNT:-}
+      SIGNUP_DAILY_LIMIT: ${SIGNUP_DAILY_LIMIT:-}
+      REFUSAL_EMAIL_HOURLY_CAP: ${REFUSAL_EMAIL_HOURLY_CAP:-}
+      EMAIL_HOURLY_BUDGET: ${EMAIL_HOURLY_BUDGET:-}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env.production}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      # Empty: port 465 means TLS from the first byte, any other port STARTTLS when offered.
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM in .env.production}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - app_data:/app/data
+    # `up -d --wait` fails when this does. The start period covers the
+    # pre-migration backup, which copies the whole database before the server
+    # listens.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+    depends_on:
+      - livekit
+    restart: unless-stopped
+
+  livekit:
+    image: ${LIVEKIT_IMAGE:?Set LIVEKIT_IMAGE to a pinned LiveKit version in .env.production}
+    command: ["--config", "/etc/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env.production}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env.production}"
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    volumes:
+      # Point LIVEKIT_CONFIG at your own copy to add STUN or TURN servers
+      # without editing the tracked file.
+      - ${LIVEKIT_CONFIG:-./livekit.production.yaml}:/etc/livekit.yaml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+        # LiveKit keeps the list of who is in each room in Redis, which saves
+        # nothing to disk. When Compose replaces or restarts Redis, LiveKit
+        # restarts too: calls drop for a moment and people rejoin. Without this,
+        # calls went on but their rooms looked empty. Needs Compose 2.17.
+        restart: true
+    restart: unless-stopped
+
+  redis:
+    # Pinned by digest (release.base.json); upgrading Redis is a tested change.
+    image: ${REDIS_IMAGE:-docker.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  caddy:
+    # Pinned by digest (release.base.json); upgrading Caddy is a tested change.
+    image: ${CADDY_IMAGE:-docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?Set LIVEKIT_DOMAIN in .env.production}
+      # Empty on a real install; the CI job's test harness sets it (Caddyfile, top).
+      HUDDLECAFE_CADDY_GLOBAL: ${HUDDLECAFE_CADDY_GLOBAL:-}
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # An update's maintenance marker and probe bypass (the Caddyfile's gate);
+      # empty, and created on first start, otherwise.
+      - ./maintenance:/srv/maintenance:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+      - livekit
+    restart: unless-stopped
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:

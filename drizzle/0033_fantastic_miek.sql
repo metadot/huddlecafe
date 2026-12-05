@@ -1,0 +1,2 @@
+CREATE INDEX `digest_notifications_expiry` ON `digest_notifications` (`expires_at`,`id`);--> statement-breakpoint
+CREATE INDEX `mail_outbox_policy` ON `mail_outbox` (`delivery_policy`,`sent_at`,`given_up_at`,`id`);

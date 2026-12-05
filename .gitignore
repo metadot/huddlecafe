@@ -1,0 +1,77 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Next.js
+.next
+out
+next-env.d.ts
+
+# Build
+dist
+build
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.production
+
+# SQLite database
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+# Chat images, stored beside the database (src/lib/chat-images.ts)
+data/uploads/
+# The production push key pair (src/lib/push/config.ts)
+data/vapid.json*
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Testing
+coverage
+.nyc_output
+
+# Tool artifacts
+.playwright-mcp
+.gstack
+
+# Misc
+*.tsbuildinfo
+
+.gbrain-source
+
+# Local deployment target (host, key)
+Makefile.local
+
+# Private infrastructure notes (real hosts, IDs, keys)
+PRODUCTION.local.md
+
+
+# Impeccable scratch: decision sketches, generated sheets, review captures
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/build/
+.impeccable/hook.cache.json
+
+# An update's maintenance marker and probe bypass (written by the CLI on the server).
+/maintenance/
+
+# Playwright output from a local run of the browser tests.
+/test-results/
+/playwright-report/

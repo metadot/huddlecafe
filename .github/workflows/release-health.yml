@@ -1,0 +1,69 @@
+name: Release health
+
+# Fails, visibly, when a v* tag pushed more than an hour ago has no published
+# release, is missing a release asset, or has no app or CLI image with both
+# platforms that is the one its release.json names.
+# A failed release-image run is easy to miss; a red scheduled run is not.
+# Only metadot/huddlecafe (and a rehearsal repository whose HUDDLECAFE_RELEASE_REHEARSAL names it) publishes releases, so only it checks them.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Every recent tag has its image and assets
+    if: (github.repository == 'metadot/huddlecafe' || vars.HUDDLECAFE_RELEASE_REHEARSAL == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      CLI_IMAGE: ghcr.io/${{ github.repository }}-cli
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Check tags from the last 30 days that are older than an hour
+        run: |
+          set -euo pipefail
+          now=$(date +%s)
+          failed=0
+          # creatordate is when an annotated tag was made, about when it was pushed
+          # (release-image.yml refuses lightweight tags).
+          # Only the tags release-image.yml publishes (vX.Y.Z, annotated).
+          for tag in $(git tag --list 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'); do
+            when=$(git for-each-ref --format='%(creatordate:unix)' "refs/tags/$tag")
+            age=$((now - when))
+            [ "$age" -ge 3600 ] && [ "$age" -le $((30 * 86400)) ] || continue
+            # This job's read-only token cannot see drafts, so a stuck draft lands here too.
+            info=$(gh release view "$tag" --json isDraft,assets 2>/dev/null) || { echo "::error::$tag has no published release (missing, or still a draft: see its release-image run)"; failed=1; continue; }
+            [ "$(jq -r .isDraft <<<"$info")" = "false" ] || { echo "::error::$tag's release is still a draft (see the release-image run)"; failed=1; }
+            names=$(gh release download "$tag" --pattern release.json --output - 2>/dev/null | jq -c '.images' || true)
+            app=$(jq -r '.app // empty' <<<"${names:-null}" || true)
+            cli=$(jq -r '.cli // empty' <<<"${names:-null}" || true)
+            # Releases from before the CLI image name none, and ship neither the
+            # bootstrap nor the host command; every later one names it and ships both.
+            assets=(release.json docker-compose.production.yml Caddyfile livekit.production.yaml SHA256SUMS)
+            pairs=("$IMAGE app $app")
+            if [ -n "$cli" ]; then assets+=(install.sh huddlecafe); pairs+=("$CLI_IMAGE cli $cli"); fi
+            for asset in "${assets[@]}"; do
+              jq -e --arg a "$asset" '.assets | map(.name) | index($a)' <<<"$info" >/dev/null || { echo "::error::$tag's release has no $asset"; failed=1; }
+            done
+            for pair in "${pairs[@]}"; do
+              read -r image kind named <<<"$pair"
+              manifest=$(docker buildx imagetools inspect "$image:$tag" --format '{{json .Manifest}}' 2>/dev/null || true)
+              manifest=${manifest:-null}
+              platforms=$(jq -r '[.manifests[]?.platform | "\(.os)/\(.architecture)"] | sort | join(",")' <<<"$manifest" || true)
+              [ "$platforms" = "linux/amd64,linux/arm64" ] || { echo "::error::$image:$tag is missing or not multi-platform (got: ${platforms:-nothing})"; failed=1; }
+              # The tag must be the image the release names, not a rebuild.
+              digest=$(jq -r '.digest // empty' <<<"$manifest" || true)
+              [ -n "$digest" ] && [ "$named" = "$image@$digest" ] || { echo "::error::$image:$tag is ${digest:-missing}, but its release.json names ${named:-no $kind image}"; failed=1; }
+            done
+          done
+          exit "$failed"

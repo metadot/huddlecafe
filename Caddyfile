@@ -1,0 +1,73 @@
+# Global options: empty on a real install. Only the project's CI job sets
+# HUDDLECAFE_CADDY_GLOBAL (to local_certs, scripts/cli/test-harness.mjs), since a
+# test runner cannot get a public certificate.
+{
+	{$HUDDLECAFE_CADDY_GLOBAL}
+}
+
+{$APP_DOMAIN} {
+	# In order, as written (route), so the 404 comes before the gate.
+	route {
+		# Path matching normalizes case, escapes, repeated slashes and dot segments.
+		@operator path /api/admin /api/admin/*
+		respond @operator 404
+
+		# While an update runs, the CLI writes /srv/maintenance/active (the
+		# install's maintenance/ directory, mounted read-only), after the bypass.
+		@maintenance file {
+			root /srv/maintenance
+			try_files /active
+		}
+		handle @maintenance {
+			# The update checks the new version through Caddy with its own
+			# value from /srv/maintenance/bypass in the hc_probe cookie (a
+			# cookie, because Caddy's error log redacts cookies and not other
+			# headers). Read only here, while the marker exists.
+			# handle blocks are exclusive and tried in the order written.
+			@probe expression `{http.request.cookie.hc_probe} != "" && {http.request.cookie.hc_probe} == ph(req, "file./srv/maintenance/bypass")`
+			handle @probe {
+				reverse_proxy app:3000
+			}
+			# API calls, server actions and React Server Component fetches get a
+			# problem body a client can read; a page load gets a page.
+			@machine expression `path('/api/*') || {http.request.header.Next-Action} != "" || {http.request.header.RSC} != ""`
+			handle @machine {
+				header Retry-After 30
+				header Cache-Control no-store
+				header Content-Type application/problem+json
+				respond `{"type":"about:blank","title":"Huddle Cafe is updating","status":503,"code":"HC_MAINTENANCE","detail":"Try again in a minute."}` 503
+			}
+			handle {
+				header Retry-After 30
+				header Cache-Control no-store
+				header Content-Type "text/html; charset=utf-8"
+				respond <<HTML
+					<!doctype html>
+					<html lang="en">
+					<head>
+					<meta charset="utf-8">
+					<meta name="viewport" content="width=device-width, initial-scale=1">
+					<meta http-equiv="refresh" content="15">
+					<title>Huddle Cafe is updating</title>
+					<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1.5rem;line-height:1.5;color:#1f2937}</style>
+					</head>
+					<body>
+					<h1>Huddle Cafe is updating</h1>
+					<p>This page reloads by itself. It usually takes a few minutes.</p>
+					</body>
+					</html>
+					HTML 503
+			}
+		}
+
+		reverse_proxy app:3000
+	}
+}
+
+{$LIVEKIT_DOMAIN} {
+	reverse_proxy livekit:7880
+}
+
+# Optional operator-managed sites persist in the existing Caddy data volume.
+# An empty glob is valid, so the standard two-host install needs no extra files.
+import /data/sites-enabled/*.caddy

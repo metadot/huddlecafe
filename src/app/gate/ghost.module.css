@@ -1,0 +1,97 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  animation: darken 2s ease-out forwards;
+}
+
+.ghost {
+  width: min(72vmin, 540px);
+  transform-origin: 50% 60%;
+  animation: lunge 2s cubic-bezier(0.3, 0, 0.2, 1) forwards;
+  filter: drop-shadow(0 0 40px rgba(120, 255, 120, 0.35));
+}
+
+.jaw {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: chomp 0.22s ease-in-out infinite alternate;
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: twitch 0.35s steps(2) infinite;
+}
+
+.arms {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: grab 0.45s ease-in-out infinite alternate;
+}
+
+.shake {
+  animation: shake 0.45s;
+}
+
+@keyframes darken {
+  0% { background: rgba(0, 0, 0, 0); }
+  20% { background: rgba(10, 30, 10, 0.75); }
+  75% { background: rgba(10, 30, 10, 0.85); }
+  100% { background: rgba(0, 0, 0, 0); }
+}
+
+@keyframes lunge {
+  0% { transform: translateY(45vh) scale(0.08) rotate(-12deg); opacity: 0; }
+  12% { opacity: 1; }
+  40% { transform: translateY(0) scale(1) rotate(7deg); }
+  52% { transform: translateY(-2vh) scale(1.08) rotate(-6deg); }
+  64% { transform: translateY(0) scale(1.12) rotate(4deg); }
+  88% { transform: translateY(12vh) scale(3.4) rotate(-3deg); opacity: 1; }
+  100% { transform: translateY(16vh) scale(4.2) rotate(0deg); opacity: 0; }
+}
+
+@keyframes chomp {
+  from { transform: translateY(0) scaleY(1); }
+  to { transform: translateY(14px) scaleY(1.25); }
+}
+
+@keyframes twitch {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(3px, -2px); }
+  100% { transform: translate(-2px, 1px); }
+}
+
+@keyframes grab {
+  from { transform: rotate(-6deg) scaleY(0.95); }
+  to { transform: rotate(6deg) scaleY(1.08); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(9px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: fade 2s ease-out forwards;
+  }
+  .jaw,
+  .eyes,
+  .arms,
+  .shake {
+    animation: none;
+  }
+  @keyframes fade {
+    0%, 100% { opacity: 0; }
+    20%, 75% { opacity: 1; }
+  }
+}

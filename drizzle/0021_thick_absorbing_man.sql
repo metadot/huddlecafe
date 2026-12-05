@@ -1,0 +1,1 @@
+ALTER TABLE `user_presence` ADD `auto_away` integer DEFAULT false NOT NULL;

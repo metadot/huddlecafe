@@ -1,0 +1,699 @@
+@import "../styles/room-extensions.css";
+@import "tailwindcss";
+
+/* Themes. Each one is 14 custom properties and nothing else; DESIGN.md names them and
+   scripts/check-themes.mjs refuses any theme whose colours cannot carry text at AA. */
+@import "../styles/themes/tokyo-night.css";
+@import "../styles/themes/catppuccin-mocha.css";
+@import "../styles/themes/gruvbox-dark.css";
+@import "../styles/themes/nord.css";
+@import "../styles/themes/everforest-dark.css";
+@import "../styles/themes/rose-pine.css";
+@import "../styles/themes/tokyo-day.css";
+@import "../styles/themes/catppuccin-latte.css";
+@import "../styles/themes/gruvbox-light.css";
+@import "../styles/themes/nord-snow.css";
+@import "../styles/themes/everforest-light.css";
+@import "../styles/themes/rose-pine-dawn.css";
+
+/*
+ * The default, so a page renders correctly before any data-theme is resolved and on the
+ * error pages that never get one. Same values as tokyo-night.css.
+ *
+ * :not([data-theme]) is load-bearing. A bare `:root` has the same specificity as the
+ * `[data-theme="..."]` selector in every theme file and is declared after them, so it
+ * would win against all of them and pin the whole app to this one palette.
+ *
+ * The declarations below are GENERATED from the default palette by `make themes`; this
+ * comment is not. Do not edit the values by hand — change the palette instead. They used
+ * to be hand-kept in step with the default theme's own file, which meant editing that
+ * theme failed the checker here with nothing pointing at the cause.
+ */
+:root:not([data-theme]) {
+  color-scheme: dark;
+  --canvas: #16161e;
+  --surface: #1a1b26;
+  --raised: #292e42;
+  --raised-hover: #242839;
+  --line: #2f344d;
+  --ink: #c0caf5;
+  --ink-2: #a9b1d6;
+  --ink-3: #8e94b6;
+  --accent: #4260ae;
+  --accent-hover: #4968ba;
+  --accent-ink: #ffffff;
+  --accent-text: #7aa2f7;
+  --open: #9ece6a;
+  --ask: #e0af68;
+  --shut: #f7768e;
+  --alert: #f7768e;
+}
+
+@theme inline {
+  /* ---- the contract ---- */
+  --color-raised-hover: var(--raised-hover);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-open: var(--open);
+  --color-ask: var(--ask);
+  --color-shut: var(--shut);
+  --color-alert: var(--alert);
+
+  /*
+   * The shadcn primitive names, aliased onto the contract. Components written against
+   * `bg-card` or `text-muted-foreground` land on a themed value without being touched,
+   * and a new component should prefer the contract names above.
+   *
+   * `accent` is deliberately absent: in shadcn it means "the subtle hover fill", and here
+   * it means the brand. The primitives use `bg-raised` for that hover instead.
+   */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-ink);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--ink-3);
+  --color-destructive: var(--alert);
+  --color-destructive-foreground: var(--accent-ink);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent-text);
+
+  /*
+   * Shape. Huddle Cafe is drawn as a plan: rooms and doors are rectilinear, so corners are
+   * nearly square and surfaces separate with a hairline rather than a shadow. The only
+   * round things are the ones that are round in life, which is to say people.
+   */
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-panel: 3px;
+  --radius-row: 2px;
+
+  /* Depth is a hairline. These stay only for the two surfaces that genuinely float. */
+  --shadow-panel: 0 10px 30px -18px rgb(0 0 0 / 0.75);
+  --shadow-pop: 0 18px 44px -20px rgb(0 0 0 / 0.8);
+
+  /*
+   * Type. A 1.25 scale, so adjacent steps are actually distinguishable. `micro` is the
+   * annotation size and is always set in mono: counts, door states, breadcrumbs, the
+   * labels on a drawing.
+   */
+  --text-micro: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 19px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/*
+ * The default edge colour, in the base layer so border utilities override it.
+ * Unlayered, this rule outranked every `border-*` colour class in the app
+ * (unlayered styles beat anything in @layer utilities), so `border-line`,
+ * `border-accent` and the rest all rendered as this default instead of their token.
+ */
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/*
+ * An avatar tile. The lightness comes from --raised, so the initials keep the contrast
+ * the theme guarantees for --ink on that surface, and only the hue changes per person.
+ * Declared twice on purpose: an engine without relative colour syntax keeps the first.
+ */
+.avatar-tint {
+  background-color: var(--raised);
+  background-color: oklch(from var(--raised) l 0.08 var(--avatar-hue, 0));
+}
+
+/* Annotation voice: counts, door states, timestamps, section labels. */
+.annot {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.annot-caps {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+/* Headings get balanced wrapping everywhere rather than at 20 call sites. */
+h1, h2, h3, h4 {
+  text-wrap: balance;
+}
+
+/* Browser surfaces, themed. Left at their defaults the app reads as assembled. */
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+:root {
+  scrollbar-color: var(--raised) transparent;
+  accent-color: var(--accent);
+}
+input, textarea { caret-color: var(--accent-text); }
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/*
+ * Motion. One easing, one budget (mirrors src/lib/motion.ts).
+ * Operate mode: acknowledge, explain state, preserve continuity.
+ * Radix overlays are driven by data-state, so their entrance/exit
+ * lives here; React-owned surfaces use the Motion library.
+ */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-instant: 100ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+  --dur-slow: 300ms;
+}
+@keyframes huddlecafe-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes huddlecafe-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes huddlecafe-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes huddlecafe-pop-out {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.97) translateY(2px); }
+}
+@keyframes huddlecafe-dialog-in {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes huddlecafe-dialog-out {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.97) translateY(3px); }
+}
+.huddlecafe-overlay[data-state="open"] { animation: huddlecafe-fade-in var(--dur-fast) var(--ease-out); }
+.huddlecafe-overlay[data-state="closed"] { animation: huddlecafe-fade-out 120ms ease-in; }
+.huddlecafe-dialog[data-state="open"] { animation: huddlecafe-dialog-in var(--dur-base) var(--ease-out); }
+.huddlecafe-dialog[data-state="closed"] { animation: huddlecafe-dialog-out 120ms ease-in; }
+.huddlecafe-menu {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin, var(--radix-tooltip-content-transform-origin, center)));
+}
+.huddlecafe-menu[data-state="open"] { animation: huddlecafe-pop-in var(--dur-fast) var(--ease-out); }
+.huddlecafe-menu[data-state="closed"] { animation: huddlecafe-pop-out 120ms ease-in; }
+.huddlecafe-menu[data-state="delayed-open"],
+.huddlecafe-menu[data-state="instant-open"] { animation: huddlecafe-pop-in var(--dur-fast) var(--ease-out); }
+
+/* Animation keyframes for shadcn/ui */
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+/* Speaking indicator animation - subtle pulsing ring */
+@keyframes speaking-ring {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 2px color-mix(in oklab, var(--open) 60%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--open) 40%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px color-mix(in oklab, var(--open) 80%, transparent),
+      0 0 0 4px color-mix(in oklab, var(--open) 20%, transparent);
+  }
+}
+
+.animate-speaking-ring {
+  animation: speaking-ring 1.2s ease-in-out infinite;
+}
+
+/*
+ * The voice panel (fixed at the bottom left) shows the user's avatar and menu.
+ * While it is on the page, hide the rail's copy and keep the rail's list clear
+ * of the panel. Keyed on the panel's presence rather than the URL, so error and
+ * not-found pages that don't render it keep the rail's menu.
+ */
+html:has([data-voice-panel]) [data-rail-user-menu] {
+  display: none;
+}
+
+html:has([data-voice-panel]) [data-rail-list] {
+  padding-bottom: var(--voice-panel-height, 4.5rem);
+}
+
+
+/*
+ * Layout rules for the app shell. Three widths, one idea: nothing the person
+ * is looking at gets replaced by something else.
+ *
+ *  >= 1280px  rail | rooms | room | room chat, all columns. Private messages
+ *             are their own page: rail | conversations | conversation.
+ *  768-1279   the room chat floats over the right of the room, which stays visible.
+ *  < 768px    the rail and the list column become one drawer; the room chat
+ *             becomes a bottom sheet, so the room above it keeps playing while
+ *             you type.
+ */
+/*
+ * The call is not a page, so it is not replaced by one: `[data-mini-call]`
+ * floats above the current view wherever the floor it belongs to is not on
+ * screen. It is draggable and snaps magnetically to an app corner (default
+ * bottom right, remembered per browser). It shares the bottom corners with
+ * the phone's chat button and with the chat sheet, and the rules below keep
+ * the three of them out of each other's way.
+ */
+.chat-shell {
+  --chat-sheet-height: min(62dvh, var(--chat-visible-height, 100dvh));
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  container-name: huddlecafe-chat;
+  container-type: size;
+}
+/*
+ * The install band (src/components/install/install-band.tsx) sits above the
+ * shell in a browser tab. The shell is sized to the viewport, so it gives up
+ * the band's height rather than pushing the bottom of the app off screen, and
+ * what is pinned to the top of the viewport moves down with it.
+ *
+ * An open chat makes the shell a fixed layer at every width. Where the chat
+ * is a sheet (under 1024px) that layer is sized to the on-screen keyboard and
+ * covers the band, so the rules below leave it alone; they would otherwise
+ * outrank `.chat-shell[data-chat-open="true"]` further down. Where the chat is
+ * a column, the open layer starts below the band instead, or its buttons
+ * could not be reached while a room's chat is open.
+ *
+ * Short screens get no band. The shell is a size container, and taking 44px
+ * off a 521-564px tall viewport would fire the chat's "keyboard on a short
+ * screen" query (max-height: 520px) with no keyboard up.
+ */
+.install-band {
+  height: 2.75rem;
+}
+@media not all and (min-height: 600px) {
+  .install-band { display: none; }
+}
+/* Making room for the band needs :has(); without it, no band. */
+@supports not selector(:has(*)) {
+  .install-band { display: none; }
+}
+@media (min-height: 600px) {
+  html:has([data-install-band]) {
+    --install-band-height: 2.75rem;
+  }
+  html:has([data-install-band]) .chat-shell:not([data-chat-open="true"]) {
+    height: calc(100dvh - var(--install-band-height));
+  }
+  /* The phone's drawer and its button are fixed to the viewport. */
+  @media (max-width: 767px) {
+    html:has([data-install-band]) .chat-shell:not([data-chat-open="true"]) [data-nav-toggle] {
+      top: calc(0.5rem + var(--install-band-height));
+    }
+    html:has([data-install-band]) .chat-shell:not([data-chat-open="true"]) :is([data-workspace-rail], [data-nav-column]) {
+      top: var(--install-band-height);
+    }
+  }
+  @media (min-width: 1024px) {
+    html:has([data-install-band]) .chat-shell[data-chat-open="true"] {
+      top: calc(var(--chat-visible-top, 0px) + var(--install-band-height));
+      height: calc(var(--chat-visible-height, 100dvh) - var(--install-band-height));
+    }
+    html:has([data-install-band]) .chat-shell[data-chat-open="true"] [data-mini-call][data-corner^="top"] {
+      translate: 0 var(--install-band-height);
+    }
+    /* With a keyboard up (an iPad in landscape), the short-screen query
+       further down sizes the panel to the visible viewport; keep it inside
+       the shell, which the band has made shorter. */
+    @container huddlecafe-chat (max-height: 520px) {
+      html:has([data-install-band]) .chat-shell[data-chat-open="true"] .chat-panel {
+        height: calc(var(--chat-visible-height, 100dvh) - var(--install-band-height));
+      }
+    }
+  }
+  /* A call resting in a top corner sits below the band, not over its
+     buttons. `translate`, like the chat sheet's lift below, so dragging
+     still works in visual space (see mini-call-position). */
+  html:has([data-install-band]) .chat-shell:not([data-chat-open="true"]) [data-mini-call][data-corner^="top"] {
+    translate: 0 var(--install-band-height);
+  }
+}
+.chat-shell[data-chat-open="true"] {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--chat-visible-top, 0px);
+  height: var(--chat-visible-height, 100dvh);
+}
+.chat-main {
+  position: relative;
+}
+
+/* The chat panel: an inline column by default. */
+.chat-panel {
+  display: flex;
+  overflow-y: auto;
+  width: 24rem;
+  max-width: 100%;
+  flex: none;
+  animation: huddlecafe-chat-enter 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.chat-surface {
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised) transparent;
+}
+.chat-surface ::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.chat-surface input,
+.chat-surface textarea { caret-color: var(--ink); }
+.chat-link {
+  color: var(--accent-text);
+  text-decoration-line: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+[data-own="true"] .chat-link { color: var(--accent-ink); }
+/*
+ * Visited is told by the underline's colour, and only by that.
+ *
+ * The text colour cannot carry it: --accent-ink on --accent is 4.50:1 at its tightest,
+ * so there is no headroom to fade into, and the earlier mixes measured 3.35:1 in an own
+ * bubble and 4.48:1 elsewhere.
+ *
+ * It also cannot be carried by the underline's *style*. Browsers restrict `:visited` to
+ * a short list of colour properties so a page cannot read a visitor's history by
+ * measuring itself: colour, background-colour, the border, outline and column-rule
+ * colours, and text-decoration-color. `text-decoration-style` and `-thickness` are not
+ * on that list, so an earlier dotted rule here was simply ignored and visited links
+ * rendered identically to unvisited ones. (getComputedStyle cannot be used to check
+ * this: it deliberately reports the unvisited values.)
+ *
+ * text-decoration-color is on the list, and the underline is decoration rather than
+ * text, so dimming it changes nothing the checker measures.
+ */
+.chat-link:visited {
+  text-decoration-color: var(--ink-3);
+}
+[data-own="true"] .chat-link:visited {
+  /* Opaque, not an alpha: browsers ignore the alpha component of a :visited colour for
+     the same history-privacy reason they ignore its style, so a mix toward `transparent`
+     repaints as solid --accent-ink, which is exactly the unvisited underline. */
+  text-decoration-color: color-mix(in oklab, var(--accent-ink) 55%, var(--accent));
+}
+.chat-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.chat-textarea { max-height: min(150px, 25cqh); }
+.chat-transcript,
+.chat-thread > [role="status"] { min-height: 44px; }
+.chat-picker > .overflow-y-auto,
+.chat-recent-scroll { min-height: 88px; }
+.chat-recent-scroll { max-height: none; flex: 1; }
+@keyframes huddlecafe-chat-enter {
+  from { transform: translateX(8px); }
+  to { transform: translateX(0); }
+}
+
+/* Wide tablet: the chat floats over the right of the room, which stays
+ * visible. Below 1024px it no longer does: rail + room list + a 22.5rem panel
+ * leaves the room nothing, which is the squeeze this layout exists to avoid,
+ * so that band gets the sheet instead. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .chat-shell .chat-panel {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    z-index: 35;
+    width: 22.5rem;
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-pop);
+    animation: huddlecafe-chat-slide 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Phone: the two columns become a drawer and the room chat becomes a bottom sheet. */
+@media (max-width: 767px) {
+  .chat-shell [data-workspace-rail],
+  .chat-shell [data-nav-column] {
+    position: fixed;
+    inset-block: 0;
+    z-index: 50;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .chat-shell { --drawer-list-width: 15.5rem; }
+  .chat-shell [data-workspace-rail] { left: 0; transform: translateX(-100%); }
+  .chat-shell [data-nav-column] {
+    left: 5rem;
+    width: var(--drawer-list-width);
+    transform: translateX(calc(-100% - 5rem));
+  }
+  /* The bar spans the drawer, not the wider desktop pair of columns. A fixed
+     element inside a transformed ancestor is positioned against that
+     ancestor, so while the drawer is off-screen the bar would otherwise leave
+     a sliver of itself over the room. In a call the room's own control bar
+     still has the mic and the leave button. */
+  .chat-shell [data-voice-panel] { --voice-panel-width: calc(5rem + var(--drawer-list-width)); }
+  html:not([data-nav-open="true"]) .chat-shell [data-voice-panel] { display: none; }
+  /* The settings views' user bar has no drawer column to ride (it is not
+     inside the room list), so at its own z-40 it would sit under the rail
+     and the scrim, untappable, while the rail's menu stays hidden for its
+     sake. Lift it above both. */
+  .chat-shell [data-settings-user-bar] [data-voice-panel] { z-index: 55; }
+  /* But a dialog owns the screen while it is open — including the Create
+     and Join workspace dialogs the rail opens with the drawer up — so the
+     bar steps aside for one, like the drawer toggle below. */
+  html:has([role="dialog"][data-state="open"]) .chat-shell [data-settings-user-bar] [data-voice-panel] { display: none; }
+  /* The Messages views' user bar is in the same spot for the same reason. */
+  .chat-shell [data-chat-user-bar] [data-voice-panel] { z-index: 55; }
+  html:has([role="dialog"][data-state="open"]) .chat-shell [data-chat-user-bar] [data-voice-panel] { display: none; }
+  /* The drawer button stands where the logo would be. */
+  .chat-shell [data-rail-logo] { display: none; }
+  html[data-nav-open="true"] .chat-shell [data-workspace-rail],
+  html[data-nav-open="true"] .chat-shell [data-nav-column] { transform: none; }
+  [data-nav-toggle],
+  [data-nav-scrim],
+  [data-chat-launcher] { display: flex; }
+  /* Leave room for the drawer button beside whatever a route puts top left:
+     a room's title, the directory, a thread's Back arrow, settings. */
+  .chat-shell [data-office-header] { padding-left: 3.25rem; }
+  .chat-shell [data-room-directory] { padding-top: 3.5rem; }
+  .chat-shell [data-standalone-chat] .chat-thread-header,
+  .chat-shell [data-settings-header],
+  /* The install's own notices (on /admin, the no-workspace screen and Messages; workspace pages show their own) sit
+     above the page header, in the corner the drawer button covers: found at 320 px, where it hid the first words. */
+  .chat-shell [data-self-onboarding] { padding-left: 3.25rem; }
+  /* A dialog owns the screen while it is open; the toggle must not float over
+     it, nor stay a live target for the drawer behind it. */
+  html:has([role="dialog"][data-state="open"]) [data-nav-toggle] { display: none; }
+}
+
+/* Narrow: the chat becomes a bottom sheet, so the room stays visible above it
+ * rather than being replaced by the conversation about it. */
+@media (max-width: 1023px) {
+  .chat-shell .chat-panel {
+    position: fixed;
+    /* While the columns are still on screen the sheet spans the room only; the
+     * phone rules below widen it once the columns have become a drawer. */
+    left: calc(var(--rail-width, 5rem) + 16rem);
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 35;
+    width: auto;
+    height: var(--chat-sheet-height);
+    border-left: 1px solid var(--line);
+    border-top: 1px solid var(--line);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    box-shadow: var(--shadow-pop);
+    /* Clear of the grip below, which is drawn over the panel's own top edge. */
+    padding-top: 0.875rem;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: huddlecafe-chat-rise 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  /* A sheet needs a grip: a handle, so it reads as something you can dismiss. */
+  .chat-shell .chat-panel::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    width: 2.25rem;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--raised);
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 767px) {
+  /* The columns are a drawer now, so the sheet takes the whole width. */
+  .chat-shell .chat-panel {
+    inset-inline: 0;
+    width: 100%;
+    border-left: 0;
+  }
+}
+
+/* A keyboard on a short screen leaves no room for the composer's hint. */
+@container huddlecafe-chat (max-height: 520px) {
+  .chat-composer-help { display: none; }
+  .chat-shell .chat-panel { height: var(--chat-visible-height, 100dvh); }
+}
+
+/* The chat button stands above the call rather than under it, but only
+ * while the draggable call is resting in the button's own bottom-right
+ * corner (it snaps to any corner and remembers the choice). */
+html:has([data-mini-call][data-corner="bottom-right"]) [data-chat-launcher] {
+  bottom: calc(1.5rem + var(--mini-call-height, 0px));
+}
+/* In a room the call's own buttons run along the bottom of the screen, Leave
+ * at the right: the chat button stands above them (found on phones, where it
+ * covered Leave). */
+html:has([data-office-controls]) [data-chat-launcher] {
+  bottom: 5rem;
+}
+/* The call's buttons stay on screen however tall the room is: on a short
+ * phone the room scrolls, and they were below the bottom edge. */
+[data-office-controls] {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  background: var(--canvas);
+}
+/* On a 320 px phone the buttons were wider than the screen, and Leave was cut
+ * off: tighter here, still one row. */
+@media (max-width: 359px) {
+  [data-office-controls] {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
+  [data-office-controls] .lk-button {
+    padding-inline: 0.75rem;
+  }
+}
+/*
+ * The conversation's composer sticks to the bottom of the view whether or
+ * not the popped-out call is open. The popout used to pad the conversation
+ * up by its own height, which left the composer floating over dead space;
+ * the popout is draggable to another corner instead.
+ */
+/* Where the chat is a sheet along the bottom, a bottom-corner call is
+ * lifted above it (its corner position is set in `top`, so this shifts
+ * it with `translate` rather than fighting that with `bottom`). Dragging
+ * converts between this visual space and `top` (see mini-call-position). */
+@media (max-width: 1023px) {
+  .chat-shell[data-chat-open="true"] [data-mini-call][data-corner^="bottom"] {
+    translate: 0 calc(0.5rem - var(--chat-sheet-height));
+  }
+}
+@container huddlecafe-chat (max-height: 399px) {
+  .chat-thread { min-height: 0; }
+  .chat-thread-header { padding-block: 6px; }
+  .chat-composer { padding: 8px; }
+  .chat-transcript { min-height: 44px; }
+  .chat-textarea { max-height: 44px; }
+}
+
+@keyframes huddlecafe-chat-slide {
+  from { transform: translateX(12px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes huddlecafe-chat-rise {
+  from { transform: translateY(14px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (pointer: coarse) {
+  .chat-link { display: inline-block; min-height: 44px; max-width: 100%; padding-block: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel,
+  .chat-shell [data-workspace-rail],
+  .chat-shell [data-nav-column] { animation: none; transition: none; }
+  /* Keep opacity feedback, drop spatial movement. */
+  .huddlecafe-overlay[data-state="open"],
+  .huddlecafe-overlay[data-state="closed"] { animation-name: huddlecafe-fade-in; animation-duration: 1ms; }
+  .huddlecafe-dialog[data-state="open"],
+  .huddlecafe-dialog[data-state="closed"],
+  .huddlecafe-menu[data-state="open"],
+  .huddlecafe-menu[data-state="closed"],
+  .huddlecafe-menu[data-state="delayed-open"],
+  .huddlecafe-menu[data-state="instant-open"] { animation-name: huddlecafe-fade-in; animation-duration: 1ms; }
+  .animate-speaking-ring { animation: none; }
+  .animate-pulse { animation: none; }
+  *, *::before, *::after { transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .chat-surface { scrollbar-color: auto; color-scheme: normal; }
+  .chat-surface ::selection { background: Highlight; color: HighlightText; }
+  .chat-link { color: LinkText; }
+  .chat-link:visited, [data-own="true"] .chat-link:visited { color: VisitedText; }
+  [data-own="true"] .chat-link { color: LinkText; }
+}
+
+/*
+ * "Alex is typing…". The strip keeps its height whether or not anyone is, so
+ * the composer never jumps under the cursor mid-sentence.
+ */
+.chat-typing {
+  height: 18px;
+  padding-bottom: 2px;
+}
+.chat-typing-dots > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: huddlecafe-typing 1.1s ease-in-out infinite;
+}
+.chat-typing-dots > span:nth-child(2) { animation-delay: 0.15s; }
+.chat-typing-dots > span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes huddlecafe-typing {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-typing-dots > span { animation: none; opacity: 0.7; }
+}

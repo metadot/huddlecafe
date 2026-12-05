@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Huddle Cafe does not work the way it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem goes through [SECURITY.md](https://github.com/metadot/huddlecafe/blob/main/SECURITY.md), never a public issue.
+
+        Everything here is public. Leave out real names, hostnames, internal URLs and screenshots of a real workspace; describe what happened instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, step by step, and what you saw. A bug that can be reproduced gets fixed first.
+      placeholder: |
+        1. Set my door to Knock first.
+        2. From a second account, knocked.
+        3. The knock never showed up for me.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      placeholder: The knock shows up within a few seconds and I can let them in.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: >-
+        A running server answers both at /api/health. The app container also logs
+        "Huddle Cafe <version> (commit <sha>)" when it starts. From a clone,
+        run git rev-parse --short HEAD.
+      placeholder: 0.1.0 (commit 1a2b3c4)
+    validations:
+      required: true
+  - type: dropdown
+    id: how-you-run-it
+    attributes:
+      label: How you run it
+      options:
+        - make dev
+        - Docker Compose, as in PRODUCTION.md
+        - Other (say how in the next field)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Browser, operating system and anything else about your setup
+      description: For "Other" above, say how you run it. For anything in a call, say which browser and device.
+      placeholder: Chrome 140 on macOS 16, installed as an app. LiveKit behind our own TURN server.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        The Next.js terminal for make dev; for the Compose stack,
+        `docker compose --env-file .env.production -f docker-compose.production.yml logs app`; and the
+        browser console for anything on the page. Remove passwords, keys, tokens, email addresses and
+        hostnames before you paste.
+      render: shell
+    validations:
+      required: false
