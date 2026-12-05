@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
@@ -80,7 +80,7 @@ test("the maintainer's tools are named in one paragraph of AGENTS.md and nowhere
 
   const publicFiles = [
     "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "THIRD_PARTY_NOTICES.md",
-    ".github/pull_request_template.md", ".github/dependabot.yml",
+    ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/feature.yml",
     ".github/ISSUE_TEMPLATE/question.yml", ".github/ISSUE_TEMPLATE/config.yml",
   ];
@@ -175,16 +175,8 @@ test("the pull request template cites make check and the working-in-public rules
   assert.ok(template.includes(`${repositoryWebUrl}/blob/main/CONTRIBUTING.md#review`));
 });
 
-test("Dependabot updates npm, Actions and the Node image weekly, a few pull requests at a time", () => {
-  const config = readYaml(".github/dependabot.yml");
-  assert.equal(config.version, 2);
-  assert.deepEqual(config.updates.map((update) => update["package-ecosystem"]).sort(), ["docker", "github-actions", "npm"]);
-  for (const update of config.updates) {
-    assert.equal(update.schedule.interval, "weekly");
-    assert.ok(update["open-pull-requests-limit"] <= 5, `${update["package-ecosystem"]}: a small open-PR limit`);
-    assert.ok(update.groups && Object.keys(update.groups).length > 0, `${update["package-ecosystem"]}: grouped`);
-  }
-  // The Node pin (found in review of 0.2.0): within its major only, the next major is a release decision.
-  const docker = config.updates.find((update) => update["package-ecosystem"] === "docker");
-  assert.deepEqual(docker.ignore, [{ "dependency-name": "node", "update-types": ["version-update:semver-major"] }]);
+// Value: protects=no bot opens dependency pull requests, here or in the public repository the code is copied to;
+// fails_when=a Dependabot config comes back; why_new=the owner removed Dependabot; seam=the file tree
+test("Dependabot is not set up", () => {
+  assert.equal(existsSync(path.join(root, ".github/dependabot.yml")) || existsSync(path.join(root, ".github/dependabot.yaml")), false);
 });
