@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readGuides } from "./support/guides.mjs";
@@ -153,4 +153,19 @@ test("the README leads with the install command and the server it needs, and no 
   for (const file of ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md", "PRODUCTION.md"]) {
     assert.doesNotMatch(read(file), /pre-1\.0|one maintainer|best[ -]effort|expect breaking changes|does not scale/i, file);
   }
+});
+
+// Value: protects=the copy-paste prompt for an AI agent points at docs that exist and keeps its safety rules;
+// fails_when=a doc it names is moved or renamed, or the secret, buying or install-command rules go; why_new=the owner
+// asked for an agent install prompt; seam=the README's prompt block
+test("the README's AI agent prompt names real docs and keeps its safety rules", () => {
+  const prompt = section(read("README.md"), "Install it with your AI agent").match(/```text\n([\s\S]*?)```/)?.[1];
+  assert.ok(prompt, "a prompt block to copy");
+  const docs = [...prompt.matchAll(/https:\/\/github\.com\/metadot\/huddlecafe\/blob\/main\/(\S+)/g)].map(([, file]) => file);
+  for (const file of [...docs, "docs/TROUBLESHOOTING.md"]) assert.ok(existsSync(path.join(root, file)), file);
+  assert.ok(docs.includes("docs/UNATTENDED-INSTALL.md"));
+  assert.match(prompt, /never on the command line/);
+  assert.match(prompt, /wait for my OK before buying anything/);
+  assert.match(prompt, /Never show the mail password or any other secret/);
+  assert.match(prompt, /sudo huddlecafe login-link --to-file/);
 });

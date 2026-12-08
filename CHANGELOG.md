@@ -19,7 +19,7 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
-## 0.2.0 (Unreleased)
+## 0.2.0 (2026-12-08)
 
 The first public release. Huddle Cafe was developed privately from January 2026, and
 Metadot runs it in production for its own team. This release publishes that code without

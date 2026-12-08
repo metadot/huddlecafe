@@ -31,6 +31,43 @@ HTTPS certificates and prints a link to sign in as the first admin. From then on
 
 Everything else: [PRODUCTION.md](PRODUCTION.md).
 
+## Install it with your AI agent
+
+Copy this into your AI coding agent (Claude Code, Cursor or similar):
+
+```text
+Install Huddle Cafe, a self-hosted voice and video office, for my team.
+
+Read these first and follow them:
+- https://github.com/metadot/huddlecafe/blob/main/README.md
+- https://github.com/metadot/huddlecafe/blob/main/docs/INSTALL.md
+- https://github.com/metadot/huddlecafe/blob/main/docs/UNATTENDED-INSTALL.md
+
+Ask me, one question at a time, for what you need:
+- the server: its SSH address, or that I need one (then recommend a provider and size,
+  and wait for my OK before buying anything)
+- the two names: one for the app (like office.example.com) and one for calls
+  (like livekit.office.example.com)
+- my email address, which becomes the first admin
+- my mail provider, and its API key or SMTP password
+
+Then:
+1. Check the server: Ubuntu 22.04 or 24.04, or Debian 12, 2 GB of memory, 20 GB of free
+   disk and a public IPv4 address.
+2. Tell me the DNS A records and firewall ports to add (TCP 80, 443 and 7881, UDP 443 and
+   7882), or add them yourself if I give you access. Wait until both names point at the
+   server.
+3. Run the installer unattended on the server as UNATTENDED-INSTALL.md shows, with the mail
+   password in a file only root can read, never on the command line.
+4. Check that `sudo huddlecafe status` shows everything running with both certificates.
+   Then run `sudo huddlecafe login-link --to-file`, give me the first line of
+   /etc/huddlecafe/login-link, and delete that file.
+5. Tell me to sign in and press Test my connection on /admin#calls.
+
+Never show the mail password or any other secret. If a step fails, stop, tell me the
+error code, and look it up in docs/TROUBLESHOOTING.md.
+```
+
 ## Features
 
 - **Offices with doors.** Everyone has a room with a door: Come in anytime, Knock first, or Shut.
