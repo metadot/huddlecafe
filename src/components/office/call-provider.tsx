@@ -42,7 +42,7 @@ import {
 } from "@/lib/audio/noise-suppression";
 import { useVoicePanel } from "./voice-panel-context";
 import { useRaisedHand, type RaisedHand } from "./use-raised-hand";
-import { lowersHandOnUnmute } from "@/lib/livekit/hands";
+import { createUnmuteIntent } from "@/lib/livekit/hands";
 import { useDeafenBroadcast } from "./use-deafened";
 import { MiniCall } from "./mini-call";
 import { workspacePath } from "@/lib/slug";
@@ -797,18 +797,16 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   const toggleHandRef = useRef(toggleHand);
   useEffect(() => { toggleHandRef.current = toggleHand; }, [toggleHand]);
   // Unmuting takes the floor your raised hand asked for, so the hand comes
-  // down (lowersHandOnUnmute). Only an unmute asked for from the controls
-  // counts, so a reconnect bringing the microphone back leaves the hand alone.
-  const unmuteAskedRef = useRef(false);
+  // down. Only an unmute still wanted from the controls counts
+  // (createUnmuteIntent): a reconnect bringing the microphone back, a click
+  // that cancelled the unmute, or one that failed leaves the hand alone.
+  const [unmuteIntent] = useState(createUnmuteIntent);
   const handRaisedAtRef = useRef(handRaisedAt);
   useEffect(() => { handRaisedAtRef.current = handRaisedAt; }, [handRaisedAt]);
   const micOn = localParticipant?.isMicrophoneEnabled ?? false;
   useEffect(() => {
-    if (!micOn) return;
-    const askedToUnmute = unmuteAskedRef.current;
-    unmuteAskedRef.current = false;
-    if (lowersHandOnUnmute({ askedToUnmute, micOn, handRaisedAt: handRaisedAtRef.current })) toggleHandRef.current();
-  }, [micOn]);
+    if (micOn && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) toggleHandRef.current();
+  }, [micOn, unmuteIntent]);
 
   // Noise suppression for the microphone. One engine for the life of this
   // runtime: it keeps its AudioContext across a room switch and lets go when
@@ -915,7 +913,10 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     const micSync = createMicrophoneSync(localParticipant, {
       isActive,
       onSuccess: () => reportMediaError(null),
-      onError: reportMediaError,
+      onError: (message) => {
+        unmuteIntent.failed();
+        reportMediaError(message);
+      },
     });
     micSyncRef.current = micSync;
 
@@ -958,8 +959,8 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
 
     registerControls({
       toggleMicrophone: () => {
-        if (!localParticipant.isMicrophoneEnabled) unmuteAskedRef.current = true;
         micSync.toggle();
+        unmuteIntent.requested(micSync.wantsOn);
       },
       toggleCamera: () => cameraSync.toggle(),
       toggleScreenShare: () => screenShareSync.toggle(),
@@ -975,7 +976,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       micSyncRef.current = null;
       registerControls(null);
     };
-  }, [officeId, localParticipant, room, registerControls, reportMediaError]);
+  }, [officeId, localParticipant, room, registerControls, reportMediaError, unmuteIntent]);
 
   // Keep the published state in sync with the local participant. We subscribe
   // to the participant's own track events rather than depending on a

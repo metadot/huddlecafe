@@ -229,3 +229,31 @@ test("unmuting yourself lowers your raised hand, and nothing else does", () => {
   assert.equal(lowers({ askedToUnmute: false, micOn: true, handRaisedAt: raised }), false, "the mic coming back after a reconnect is not you speaking up");
   assert.equal(lowers({ askedToUnmute: true, micOn: false, handRaisedAt: raised }), false, "an unmute that did not take leaves the hand up");
 });
+
+// Added after review. Value: protects=only an unmute the person still wants, and that worked,
+// takes their hand down; fails_when=a click that cancels a pending unmute, or an unmute that
+// failed, leaves an intent behind that lowers the hand at some later, unrelated mic-on;
+// why_new=review found the intent was recorded from the mic's state, not the request;
+// seam=none; no_claim=the media sync's own queueing (covered with media-sync)
+test("an unmute that was cancelled or failed never lowers the hand later", () => {
+  const now = 1_000_000;
+  const raised = now - 5_000;
+
+  const fresh = hands.createUnmuteIntent();
+  fresh.requested(true);
+  assert.equal(fresh.micTurnedOn(raised, now), true, "asked to unmute, the mic came on: the hand goes down");
+  assert.equal(fresh.micTurnedOn(raised, now), false, "the intent is spent once");
+
+  const cancelled = hands.createUnmuteIntent();
+  cancelled.requested(true);
+  cancelled.requested(false); // a second click before the first landed: stay muted
+  assert.equal(cancelled.micTurnedOn(raised, now), false, "a cancelled unmute does not count");
+
+  const failed = hands.createUnmuteIntent();
+  failed.requested(true);
+  failed.failed();
+  assert.equal(failed.micTurnedOn(raised, now), false, "a failed unmute does not count, even when the mic comes on later by itself");
+
+  const reconnect = hands.createUnmuteIntent();
+  assert.equal(reconnect.micTurnedOn(raised, now), false, "nobody asked: a reconnect bringing the mic back");
+});
