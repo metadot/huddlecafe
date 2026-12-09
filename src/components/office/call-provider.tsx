@@ -988,6 +988,9 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     return () => {
       active = false;
       micSyncRef.current = null;
+      // An unmute asked for in this call ends with it: a change still on its
+      // way when you leave or switch rooms must not lower a hand raised next.
+      unmuteIntent.requested(false);
       registerControls(null);
     };
   }, [officeId, localParticipant, room, registerControls, reportMediaError, unmuteIntent]);

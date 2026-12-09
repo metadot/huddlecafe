@@ -128,7 +128,7 @@ test("a hand that could not be written reports it", async (t) => {
  * The hook on a clock this test owns: `Date` and `window` are handed in, so a
  * hand can lapse, or its owner leave, without waiting for either to happen.
  */
-function roomWithHands({ clock, participants, setRaisedHand = async () => ({ success: true, data: { handRaisedAt: null } }) }) {
+function roomWithHands({ clock, participants, office = { current: "office" }, setRaisedHand = async () => ({ success: true, data: { handRaisedAt: null } }) }) {
   const filename = path.join(root, "src/components/office/use-raised-hand.ts");
   const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
@@ -176,7 +176,7 @@ function roomWithHands({ clock, participants, setRaisedHand = async () => ({ suc
     timers,
     render() {
       cursor = 0;
-      const value = sourceModule.exports.useRaisedHand("office");
+      const value = sourceModule.exports.useRaisedHand(office.current);
       for (const effect of effects.splice(0)) { const undo = effect(); if (typeof undo === "function") cleanups.push(undo); }
       return value;
     },
@@ -308,4 +308,43 @@ test("the hook says when a raise is on its way", async () => {
   answerRaise({ success: true, data: { handRaisedAt: clock.now } });
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(view.render().raising(), false);
+});
+
+// Added after review. Value: protects=a hand change still on its way when you switch rooms
+// neither swallows your first click in the new room nor sends its queued lower there; and a lower
+// queued behind a raise that failed is dropped, so the failure stays on screen;
+// fails_when=one bare in-flight flag is shared across rooms, or the queued lower runs
+// unconditionally; why_new=review; seam=the hook's harness, server answers the test releases;
+// no_claim=LiveKit's broadcast
+test("a hand change on its way stays with its own room, and a lower follows only a raise that worked", async () => {
+  const clock = { now: 1_000_000 };
+  const office = { current: "a" };
+  const calls = [];
+  const answers = [];
+  const setRaisedHand = (officeId, raise) => {
+    calls.push(`${officeId}:${raise ? "raise" : "lower"}`);
+    return new Promise((resolve) => answers.push(resolve));
+  };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const view = roomWithHands({ clock, participants: { current: [] }, office, setRaisedHand });
+
+  view.render().toggle();
+  view.render().lower(); // unmuted in room a just after raising
+  office.current = "b";
+  const inB = view.render();
+  assert.equal(inB.raising(), false, "room b has no raise on its way");
+  inB.toggle();
+  assert.deepEqual(calls, ["a:raise", "b:raise"], "the click in room b is not swallowed");
+  answers[0]({ success: true, data: { handRaisedAt: clock.now } });
+  await flush();
+  assert.deepEqual(calls, ["a:raise", "b:raise", "a:lower"], "room a's queued lower goes to room a");
+
+  // A raise that fails: the lower queued behind it is dropped.
+  office.current = "c";
+  view.render().toggle();
+  view.render().lower();
+  answers[3]({ success: false, error: "No." });
+  await flush();
+  assert.deepEqual(calls.slice(3), ["c:raise"], "nothing to lower after a failed raise");
+  assert.equal(view.render().error, "No.", "the failure stays shown");
 });
