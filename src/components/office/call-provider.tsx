@@ -32,6 +32,7 @@ import { attachRoomSounds } from "@/lib/audio/room-sounds";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { describeMediaError } from "@/lib/voice/media-errors";
 import { switchScreen } from "@/lib/voice/switch-screen";
+import { MutedTalkAlert } from "./muted-talk-alert";
 import { createMediaSync, createMicrophoneSync, type MicrophoneSync } from "@/lib/voice/media-sync";
 import { holdsMicrophoneForCall, publishMutedMicrophone } from "@/lib/voice/ios-microphone";
 import {
@@ -1008,8 +1009,11 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
             surfaceSwitching: "include",
           } as DisplayMediaStreamOptions),
         ).then((result) => {
-          if (active && result === "switched-without-sound") {
+          if (!active) return;
+          if (result === "switched-without-sound") {
             reportMediaError("Switched screens, but its sound could not be shared.");
+          } else if (result === "switched-old-sound-kept") {
+            reportMediaError("Switched screens, but the previous screen's sound may still be shared. Stop sharing to end it.");
           }
         }).catch((error: unknown) => {
           // Nothing for a Cancel in the picker; a system block or a failed
@@ -1135,6 +1139,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     <CallHandsContext.Provider value={callHands}>
       <MediaSoundEffects />
       <RoomSoundEffects />
+      <MutedTalkAlert />
       {children}
     </CallHandsContext.Provider>
   );

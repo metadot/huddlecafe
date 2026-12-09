@@ -24,8 +24,12 @@ export interface ScreenShareNow {
   withdrawAudio(track: MediaStreamTrack): Promise<unknown>;
 }
 
-/** "switched-without-sound": the picture moved, its sound could not follow (the old sound is withdrawn). */
-export type ScreenSwitch = "switched" | "switched-without-sound" | "not-sharing";
+/**
+ * "switched-without-sound": the picture moved, its sound could not follow and
+ * the old sound was withdrawn. "switched-old-sound-kept": the picture moved,
+ * but the old sound could not be withdrawn either, so it may still be heard.
+ */
+export type ScreenSwitch = "switched" | "switched-without-sound" | "switched-old-sound-kept" | "not-sharing";
 
 /**
  * Ask the browser for a new screen and put it in place of the current one.
@@ -38,6 +42,8 @@ export async function switchScreen(
   current: () => ScreenShareNow | null,
   pick: () => Promise<MediaStream>
 ): Promise<ScreenSwitch> {
+  // Nothing to switch: do not open the picker to capture for nobody.
+  if (!current()) return "not-sharing";
   const picked = await pick();
   // Tracks handed to a share that is still live are LiveKit's to stop; the
   // rest are ours.
@@ -73,8 +79,16 @@ export async function switchScreen(
         await share.unpublishAudio();
       }
     } catch (error) {
+      // The share stopped under the switch: that is why the step failed.
+      if (!same()) return "not-sharing";
       console.warn("Switched the shared screen, but not its sound:", error);
-      if (share.screenAudio) await share.unpublishAudio().catch(() => {});
+      if (share.screenAudio) {
+        try {
+          await share.unpublishAudio();
+        } catch {
+          return "switched-old-sound-kept";
+        }
+      }
       return "switched-without-sound";
     }
     return "switched";

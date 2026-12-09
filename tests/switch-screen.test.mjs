@@ -63,7 +63,8 @@ test("switching the shared screen swaps it in place, and Cancel keeps the curren
   // The share ended (stopped from the browser bar) while the picker was open.
   const late = capture("video", "late");
   const lateSound = capture("audio", "late-sound");
-  assert.equal(await switchScreen(() => null, async () => stream(late, lateSound)), "not-sharing");
+  let picking = true;
+  assert.equal(await switchScreen(() => (picking ? sharing : null), async () => { picking = false; return stream(late, lateSound); }), "not-sharing");
   assert.ok(late.stopped && lateSound.stopped, "the new capture is released, not left running");
 
   // A switch that fails part-way releases what it picked and reports the failure.
@@ -138,4 +139,32 @@ test("a stop during the swap releases the new capture", async () => {
   // LiveKit's stop ends it; the sound still on its way is the switch's to release.
   assert.equal(await switchScreen(() => (sharing ? share : null), async () => stream(v2, s2)), "not-sharing");
   assert.ok(s2.stopped, "the sound swapped into a share that is gone is released");
+});
+
+// Added after review. Value: protects=no picker opens when there is no share to switch, a share
+// stopped during a failing sound step reads as stopped, and an old sound that could not be
+// withdrawn is said; fails_when=the picker opens for nothing, a deliberate stop is reported as a
+// switch, or the result claims the old sound is gone when it is not; why_new=review of
+// helpdesk-1970; seam=publications and picker supplied here; no_claim=the browser picker
+test("no share, no picker; a failed sound step tells the truth", async () => {
+  let opened = 0;
+  assert.equal(await switchScreen(() => null, async () => { opened++; return stream(); }), "not-sharing");
+  assert.equal(opened, 0, "the picker is not opened when nothing is being shared");
+
+  let sharing = true;
+  const stopping = {
+    screen: { async replaceTrack() {} },
+    screenAudio: { async replaceTrack() { sharing = false; throw new Error("gone"); } },
+    async publishAudio() {}, async unpublishAudio() {}, async withdrawAudio() {},
+  };
+  assert.equal(await switchScreen(() => (sharing ? stopping : null), async () => stream(capture("video", "v"), capture("audio", "s"))),
+    "not-sharing", "a share stopped during the sound step is not reported as switched");
+
+  const stuck = {
+    screen: { async replaceTrack() {} },
+    screenAudio: { async replaceTrack() { throw new Error("signalling"); } },
+    async publishAudio() {}, async unpublishAudio() { throw new Error("still signalling"); }, async withdrawAudio() {},
+  };
+  assert.equal(await switchScreen(() => stuck, async () => stream(capture("video", "v"), capture("audio", "s"))),
+    "switched-old-sound-kept", "the old sound could not be withdrawn: said, not hidden");
 });
