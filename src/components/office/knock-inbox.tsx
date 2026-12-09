@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { answerKnock, getKnocksAtMyDoor } from "@/actions/knocks";
 import { PresenceAvatar } from "@/components/presence/presence-avatar";
-import { playChatSound } from "@/lib/audio/chat-sounds";
+import { playChatSound, primeChatSounds } from "@/lib/audio/chat-sounds";
 import { KNOCK_NOT_FOUND, KNOCK_NOT_WAITING } from "@/lib/doors";
 import { newArrivals, setWaitingKnocks } from "@/lib/knock-count";
 import { createPollGate } from "@/lib/poll-gate";
@@ -46,6 +46,9 @@ export function KnockInbox() {
   const answered = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    // A knock is found by a timer, never by a click, so the sound has to be
+    // unlocked by the person's own first click or key press beforehand.
+    primeChatSounds();
     let cancelled = false;
     const gate = createPollGate();
     const look = async () => {

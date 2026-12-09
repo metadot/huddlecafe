@@ -238,3 +238,50 @@ test("the tab title gets the unread count when the page title arrives after it",
   assert.equal(dom.document.title, "(2) Huddle Cafe", "the title the tab shows carries the count");
   assert.equal(dom.titles.length, 1, "and it is the only title, so no stale copy can surface later");
 });
+
+// Value: protects=a knock (or any chat cue) is heard by someone who has not clicked
+// since the page loaded the audio context; fails_when=the cue context is created
+// or woken outside a click or key press (a timer, a poll) and stays suspended, so
+// every knock is silent; why_new=nothing resumed the cue context on a gesture;
+// seam=window listeners and a fake autoplay policy;
+// no_claim=real browser autoplay rules (checked by hand in Chrome)
+test("the first click or key press unlocks chat sounds, so a later knock is heard", () => {
+  const played = [];
+  const listeners = new Map();
+  const removed = [];
+  let inGesture = false;
+  const node = () => ({ connect() {}, start() {}, stop() {},
+    frequency: { setValueAtTime() {} },
+    gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } });
+  // Autoplay policy: a context starts suspended, and only a resume() made
+  // inside a user gesture wakes it.
+  class SuspendedAudioContext {
+    state = "suspended";
+    currentTime = 0;
+    destination = {};
+    createOscillator() { played.push("osc"); return node(); }
+    createGain() { return node(); }
+    resume() { if (inGesture) this.state = "running"; return Promise.resolve(); }
+  }
+  const window = {
+    AudioContext: SuspendedAudioContext,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    removeEventListener(type) { removed.push(type); listeners.delete(type); },
+    localStorage: { getItem: () => null, setItem() {} },
+  };
+  const sounds = loadModule("src/lib/audio/chat-sounds.ts", { AudioContext: SuspendedAudioContext, window });
+
+  sounds.primeChatSounds();
+  sounds.resetChatSoundThrottle();
+  assert.equal(sounds.playChatSound("knock"), false, "nothing can sound before the page has been touched");
+
+  for (const type of ["pointerdown", "keydown"]) assert.ok(listeners.has(type), `waits for a ${type}`);
+  inGesture = true;
+  listeners.get("pointerdown")();
+  inGesture = false;
+
+  sounds.resetChatSoundThrottle();
+  assert.equal(sounds.playChatSound("knock"), true, "a knock after the first click is heard");
+  assert.ok(played.length >= 3, "the knock's three taps reached the audio context");
+  assert.ok(removed.includes("pointerdown") && removed.includes("keydown"), "the unlock listeners go once audio runs");
+});
