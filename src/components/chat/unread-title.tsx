@@ -42,6 +42,15 @@ export function UnreadTitle({ count }: { count: number }) {
   // Repaint when the palette changes, not only when the count does: an admin switching
   // the workspace theme leaves the unread count alone, and the badge would otherwise keep
   // the previous theme's colours until the next message arrived.
+  // An installed app (Dock, Home Screen) has no tab strip: its icon carries the
+  // count instead. Browsers without app badges, or ones that refuse (the page
+  // is not installed, iOS without notification permission), keep the title
+  // and favicon above.
+  useEffect(() => {
+    setAppBadge(count);
+  }, [count]);
+  useEffect(() => () => setAppBadge(0), []);
+
   const [themeTick, setThemeTick] = useState(0);
   useEffect(() => {
     const root = document.documentElement;
@@ -102,4 +111,22 @@ export function UnreadTitle({ count }: { count: number }) {
   }, [count, themeTick]);
 
   return null;
+}
+
+type BadgingNavigator = {
+  setAppBadge?: (count?: number) => Promise<void>;
+  clearAppBadge?: () => Promise<void>;
+};
+
+/** Put `count` on the installed app's icon, or take the badge off at zero. */
+function setAppBadge(count: number): void {
+  if (typeof navigator === "undefined") return;
+  const badging = navigator as BadgingNavigator;
+  try {
+    const done = count > 0 ? badging.setAppBadge?.(count) : badging.clearAppBadge?.();
+    // Not installed, or no permission: the title and favicon still say it.
+    void done?.catch(() => {});
+  } catch {
+    // A browser that throws instead of rejecting is the same case.
+  }
 }

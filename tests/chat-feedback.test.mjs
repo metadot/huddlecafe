@@ -239,6 +239,50 @@ test("the tab title gets the unread count when the page title arrives after it",
   assert.equal(dom.titles.length, 1, "and it is the only title, so no stale copy can surface later");
 });
 
+// Value: protects=an installed app's icon (Dock, Home Screen) carries the same count as
+// the tab title, and drops it once everything is read; fails_when=the badge is never
+// set, outlives the unread count, or a browser without app badges throws;
+// why_new=installed apps showed nothing on their icon (helpdesk-1975); seam=a fake
+// navigator; no_claim=how each OS draws the badge, or iOS's notification permission
+test("the installed app's icon badge follows the unread count", async () => {
+  const filename = path.resolve("src/components/chat/unread-title.tsx");
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const load = (navigator) => {
+    const dom = titleDocument();
+    const sourceModule = { exports: {} };
+    const cleanups = [];
+    const react = { useEffect: (fn) => { const undo = fn(); if (typeof undo === "function") cleanups.push(undo); }, useState: (initial) => [initial, () => {}] };
+    new Function("require", "module", "exports", "document", "MutationObserver", "navigator", outputText)(
+      (name) => (name === "react" ? react : createRequire(filename)(name)),
+      sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, navigator,
+    );
+    return { Title: sourceModule.exports.UnreadTitle, unmount: () => { for (const undo of cleanups.splice(0)) undo(); } };
+  };
+  const calls = [];
+  const badging = {
+    setAppBadge: async (count) => { calls.push(["set", count]); },
+    clearAppBadge: async () => { calls.push(["clear"]); },
+  };
+  const { Title, unmount } = load(badging);
+  Title({ count: 3 });
+  assert.deepEqual(calls.at(-1), ["set", 3], "three things waiting show as 3 on the app icon");
+  Title({ count: 0 });
+  assert.deepEqual(calls.at(-1), ["clear"], "nothing waiting, no badge");
+  Title({ count: 120 });
+  assert.deepEqual(calls.at(-1), ["set", 120]);
+  unmount();
+  assert.deepEqual(calls.at(-1), ["clear"], "signing out (the chat shell going away) clears the badge");
+
+  // A browser without app badges, or one that refuses (not installed, no permission).
+  const plain = load({});
+  assert.doesNotThrow(() => plain.Title({ count: 2 }));
+  const refusing = load({ setAppBadge: () => Promise.reject(new Error("NotAllowedError")), clearAppBadge: () => Promise.reject(new Error("no")) });
+  refusing.Title({ count: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 0)); // an unhandled rejection would fail the run
+});
+
 // Value: protects=a knock (or any chat cue) is heard by someone who has not clicked
 // since the page loaded the audio context; fails_when=the cue context is created
 // or woken outside a click or key press (a timer, a poll) and stays suspended, so
