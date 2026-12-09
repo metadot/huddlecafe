@@ -49,7 +49,8 @@ Ask me, one question at a time, for what you need:
 - the two names: one for the app (like office.example.com) and one for calls
   (like livekit.office.example.com)
 - my email address, which becomes the first admin
-- my mail provider, and its API key or SMTP password
+- my mail provider, and the path to a file on the server that only root can read, holding
+  its API key or SMTP password (I create that file myself; never ask me for the key)
 
 Then:
 1. Check the server: Ubuntu 22.04 or 24.04, or Debian 12, 2 GB of memory, 20 GB of free
@@ -57,14 +58,14 @@ Then:
 2. Tell me the DNS A records and firewall ports to add (TCP 80, 443 and 7881, UDP 443 and
    7882), or add them yourself if I give you access. Wait until both names point at the
    server.
-3. Run the installer unattended on the server as UNATTENDED-INSTALL.md shows, with the mail
-   password in a file only root can read, never on the command line.
+3. Run the installer unattended on the server as UNATTENDED-INSTALL.md shows, passing that
+   file with `--smtp-password-file`. The password never goes on the command line.
 4. Check that `sudo huddlecafe status` shows everything running with both certificates.
-   Then run `sudo huddlecafe login-link --to-file`, give me the first line of
-   /etc/huddlecafe/login-link, and delete that file.
+   Then tell me to run `sudo huddlecafe login-link` in my own terminal on the server and
+   open the link it prints. Do not run it yourself or handle the link.
 5. Tell me to sign in and press Test my connection on /admin#calls.
 
-Never show the mail password or any other secret. If a step fails, stop, tell me the
+Never ask for, read or show the mail password or any other secret. If a step fails, stop, tell me the
 error code, and look it up in docs/TROUBLESHOOTING.md.
 ```
 

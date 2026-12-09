@@ -156,7 +156,8 @@ test("the README leads with the install command and the server it needs, and no 
 });
 
 // Value: protects=the copy-paste prompt for an AI agent points at docs that exist and keeps its safety rules;
-// fails_when=a doc it names is moved or renamed, or the secret, buying or install-command rules go; why_new=the owner
+// fails_when=a doc it names is moved or renamed, the agent is asked for a secret or the sign-in link, or the
+// buying or install-command rules go; why_new=the owner
 // asked for an agent install prompt; seam=the README's prompt block
 test("the README's AI agent prompt names real docs and keeps its safety rules", () => {
   const prompt = section(read("README.md"), "Install it with your AI agent").match(/```text\n([\s\S]*?)```/)?.[1];
@@ -164,8 +165,13 @@ test("the README's AI agent prompt names real docs and keeps its safety rules", 
   const docs = [...prompt.matchAll(/https:\/\/github\.com\/metadot\/huddlecafe\/blob\/main\/(\S+)/g)].map(([, file]) => file);
   for (const file of [...docs, "docs/TROUBLESHOOTING.md"]) assert.ok(existsSync(path.join(root, file)), file);
   assert.ok(docs.includes("docs/UNATTENDED-INSTALL.md"));
-  assert.match(prompt, /never on the command line/);
   assert.match(prompt, /wait for my OK before buying anything/);
-  assert.match(prompt, /Never show the mail password or any other secret/);
-  assert.match(prompt, /sudo huddlecafe login-link --to-file/);
+  // The agent never holds a secret: it asks where the mail credential file is, not what is in it,
+  // and the first admin's sign-in link goes straight from the server terminal to the operator.
+  assert.match(prompt, /the path to a file on the server that only root can read/);
+  assert.match(prompt, /--smtp-password-file/);
+  assert.doesNotMatch(prompt, /its API key or SMTP password\n/, "the prompt does not ask for the key itself");
+  assert.match(prompt, /Never ask for, read or show the mail password or any other secret/);
+  assert.match(prompt, /run `sudo huddlecafe login-link` in my own terminal on the server/);
+  assert.doesNotMatch(prompt, /login-link --to-file/, "the agent never handles the sign-in link");
 });
