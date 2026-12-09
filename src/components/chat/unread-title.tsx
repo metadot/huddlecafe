@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { createSharedBadge } from "@/lib/app-badge";
 
 const PREFIX = /^\(\d+\+?\)\s*/;
 
@@ -46,10 +48,35 @@ export function UnreadTitle({ count }: { count: number }) {
   // count instead. Browsers without app badges, or ones that refuse (the page
   // is not installed, iOS without notification permission), keep the title
   // and favicon above.
+  // Other windows of the app share the icon, so the count goes through them
+  // (createSharedBadge): a window with nothing unread must not clear theirs.
+  const badge = useRef<{ set(count: number): void; close(): void } | null>(null);
   useEffect(() => {
-    setAppBadge(count);
+    // No app badges here (most desktop browsers outside an installed app):
+    // nothing to share, so no channel to keep open.
+    if (typeof navigator === "undefined" || !("setAppBadge" in navigator)) return;
+    if (typeof BroadcastChannel === "undefined") {
+      badge.current = { set: setAppBadge, close: () => setAppBadge(0) };
+    } else {
+      badge.current = createSharedBadge({
+        channel: new BroadcastChannel("huddlecafe:app-badge"),
+        id: crypto.randomUUID(),
+        setBadge: setAppBadge,
+      });
+    }
+    const shared = badge.current;
+    // A closing window runs no effect cleanup: say goodbye on the way out.
+    const leave = () => shared.close();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      shared.close();
+      if (badge.current === shared) badge.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    badge.current?.set(count);
   }, [count]);
-  useEffect(() => () => setAppBadge(0), []);
 
   const [themeTick, setThemeTick] = useState(0);
   useEffect(() => {

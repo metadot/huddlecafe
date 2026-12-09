@@ -223,10 +223,13 @@ test("the tab title gets the unread count when the page title arrives after it",
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   });
   const sourceModule = { exports: {} };
-  const react = { useEffect: (fn) => { fn(); }, useState: (initial) => [initial, () => {}] };
-  new Function("require", "module", "exports", "document", "MutationObserver", outputText)(
-    (name) => (name === "react" ? react : createRequire(filename)(name)),
-    sourceModule, sourceModule.exports, dom.document, dom.MutationObserver,
+  const react = { useEffect: (fn) => { fn(); }, useRef: (initial) => ({ current: initial }), useState: (initial) => [initial, () => {}] };
+  // The app badge is not under test here (see the icon badge test below).
+  const quietBadge = { createSharedBadge: () => ({ set() {}, close() {} }) };
+  const window = { addEventListener() {}, removeEventListener() {} };
+  new Function("require", "module", "exports", "document", "MutationObserver", "window", outputText)(
+    (name) => (name === "react" ? react : name === "@/lib/app-badge" ? quietBadge : createRequire(filename)(name)),
+    sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, window,
   );
   const { UnreadTitle: Title } = sourceModule.exports;
   Title({ count: 2 });
@@ -252,13 +255,37 @@ test("the installed app's icon badge follows the unread count", async () => {
   const load = (navigator) => {
     const dom = titleDocument();
     const sourceModule = { exports: {} };
-    const cleanups = [];
-    const react = { useEffect: (fn) => { const undo = fn(); if (typeof undo === "function") cleanups.push(undo); }, useState: (initial) => [initial, () => {}] };
-    new Function("require", "module", "exports", "document", "MutationObserver", "navigator", outputText)(
-      (name) => (name === "react" ? react : createRequire(filename)(name)),
-      sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, navigator,
+    // Hooks by call order, as React keeps them: an effect runs again only when its deps change.
+    const slots = [];
+    let cursor = 0;
+    const react = {
+      useEffect(fn, deps) {
+        const index = cursor++;
+        const slot = slots[index];
+        if (slot && deps && slot.deps && deps.every((dep, i) => Object.is(dep, slot.deps[i]))) return;
+        slot?.undo?.();
+        const undo = fn();
+        slots[index] = { deps, undo: typeof undo === "function" ? undo : null };
+      },
+      useRef(initial) { const index = cursor++; return (slots[index] ??= { current: initial }); },
+      useState: (initial) => { cursor++; return [initial, () => {}]; },
+    };
+    const window = { addEventListener() {}, removeEventListener() {} };
+    // One window, alone: a channel nobody else is listening on.
+    class BroadcastChannel { onmessage = null; postMessage() {} close() {} }
+    const loaded = new Function("require", "module", "exports", "document", "MutationObserver", "navigator", "window", "BroadcastChannel", outputText);
+    loaded(
+      (name) => {
+        if (name === "react") return react;
+        if (name === "@/lib/app-badge") return createRequire(filename)("../../lib/app-badge.ts");
+        return createRequire(filename)(name);
+      },
+      sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, navigator, window, BroadcastChannel,
     );
-    return { Title: sourceModule.exports.UnreadTitle, unmount: () => { for (const undo of cleanups.splice(0)) undo(); } };
+    return {
+      Title: (props) => { cursor = 0; return sourceModule.exports.UnreadTitle(props); },
+      unmount: () => { for (const slot of slots.splice(0)) slot?.undo?.(); },
+    };
   };
   const calls = [];
   const badging = {
