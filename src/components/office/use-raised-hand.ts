@@ -40,6 +40,8 @@ export function useRaisedHand(officeId: string): {
   /** When your own hand went up, or null. */
   raisedAt: number | null;
   toggle: () => void;
+  /** Take your hand down, after any change already on its way. */
+  lower: () => void;
   /** Why the last change failed, if it did. */
   error: string | null;
   /** Everyone with a hand up, first to raise first. */
@@ -111,10 +113,12 @@ export function useRaisedHand(officeId: string): {
     return () => window.clearTimeout(timer);
   }, [failure]);
 
-  const toggle = useCallback(() => {
-    if (changing.current) return;
+  // A lower asked for while another change is on its way (unmuting just after
+  // raising): it runs once that change settles, instead of being dropped.
+  const lowerNext = useRef(false);
+  const changeRef = useRef<(raise: boolean) => void>(() => {});
+  const change = useCallback((raise: boolean) => {
     changing.current = true;
-    const raise = ownRaisedAt === null;
     setFailure(null);
     void setRaisedHand(officeId, raise)
       .then((result) => {
@@ -124,8 +128,29 @@ export function useRaisedHand(officeId: string): {
         else setFailure({ officeId, message: result.error });
       })
       .catch(() => setFailure({ officeId, message: "Your hand could not be changed. Try again." }))
-      .finally(() => { changing.current = false; });
-  }, [officeId, ownRaisedAt]);
+      .finally(() => {
+        changing.current = false;
+        if (lowerNext.current) {
+          lowerNext.current = false;
+          changeRef.current(false);
+        }
+      });
+  }, [officeId]);
+  useEffect(() => { changeRef.current = change; }, [change]);
+
+  const toggle = useCallback(() => {
+    if (changing.current) return;
+    change(ownRaisedAt === null);
+  }, [change, ownRaisedAt]);
+
+  /** Take your hand down: now, or once a change already on its way settles. */
+  const lower = useCallback(() => {
+    if (changing.current) {
+      lowerNext.current = true;
+      return;
+    }
+    if (ownRaisedAt !== null) change(false);
+  }, [change, ownRaisedAt]);
 
   // Every hand up has a moment when it stops being up, and nothing arrives to
   // announce it: wake once for the nearest one and draw again. A lapsed
@@ -145,7 +170,7 @@ export function useRaisedHand(officeId: string): {
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
 
-  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, hands, error };
+  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, lower, hands, error };
 }
 
 export { HAND_RAISE_MS };

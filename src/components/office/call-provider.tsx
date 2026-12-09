@@ -793,9 +793,11 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   const callHands = useRaisedHand(officeId);
   // Deafening is local; this tells the room, so their tile can say so.
   useDeafenBroadcast(officeId, deafened);
-  const { raisedAt: handRaisedAt, toggle: toggleHand } = callHands;
+  const { raisedAt: handRaisedAt, toggle: toggleHand, lower: lowerHand } = callHands;
   const toggleHandRef = useRef(toggleHand);
   useEffect(() => { toggleHandRef.current = toggleHand; }, [toggleHand]);
+  const lowerHandRef = useRef(lowerHand);
+  useEffect(() => { lowerHandRef.current = lowerHand; }, [lowerHand]);
   // Unmuting takes the floor your raised hand asked for, so the hand comes
   // down. Only an unmute still wanted from the controls counts
   // (createUnmuteIntent): a reconnect bringing the microphone back, a click
@@ -805,7 +807,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   useEffect(() => { handRaisedAtRef.current = handRaisedAt; }, [handRaisedAt]);
   const micOn = localParticipant?.isMicrophoneEnabled ?? false;
   useEffect(() => {
-    if (micOn && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) toggleHandRef.current();
+    if (micOn && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) lowerHandRef.current();
   }, [micOn, unmuteIntent]);
 
   // Noise suppression for the microphone. One engine for the life of this
@@ -917,6 +919,11 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
         // The sync has already settled what it still wants: a failure a newer
         // unmute superseded leaves that unmute's intent in place.
         unmuteIntent.failed(micSync.wantsOn);
+        // A mute that failed with an unmute queued behind it leaves the
+        // microphone on as wanted: no change will come to spend the intent, so
+        // settle it now.
+        if (micSync.wantsOn && localParticipant.isMicrophoneEnabled
+          && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) lowerHandRef.current();
         reportMediaError(message);
       },
     });

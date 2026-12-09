@@ -128,7 +128,7 @@ test("a hand that could not be written reports it", async (t) => {
  * The hook on a clock this test owns: `Date` and `window` are handed in, so a
  * hand can lapse, or its owner leave, without waiting for either to happen.
  */
-function roomWithHands({ clock, participants }) {
+function roomWithHands({ clock, participants, setRaisedHand = async () => ({ success: true, data: { handRaisedAt: null } }) }) {
   const filename = path.join(root, "src/components/office/use-raised-hand.ts");
   const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
@@ -166,7 +166,7 @@ function roomWithHands({ clock, participants }) {
           useParticipants: () => participants.current,
         };
       }
-      if (name === "@/actions/hands") return { setRaisedHand: async () => ({ success: true, data: { handRaisedAt: null } }) };
+      if (name === "@/actions/hands") return { setRaisedHand };
       if (name === "@/lib/livekit/hands") return hands;
       return createRequire(filename)(name);
     },
@@ -265,4 +265,27 @@ test("an unmute that was cancelled or failed never lowers the hand later", () =>
 
   const reconnect = hands.createUnmuteIntent();
   assert.equal(reconnect.micTurnedOn(raised, now), false, "nobody asked: a reconnect bringing the mic back");
+});
+
+// Added after review. Value: protects=the automatic lower on unmute is not lost when it lands
+// while the raise is still on its way to the server; fails_when=lower() is dropped by the
+// one-change-at-a-time guard and the person speaks with their hand still up; why_new=review;
+// seam=the hook's harness with a server answer the test releases; no_claim=LiveKit's broadcast
+test("a lower asked for while the raise is still in flight follows it", async () => {
+  const clock = { now: 1_000_000 };
+  const calls = [];
+  let answerRaise;
+  const setRaisedHand = (officeId, raise) => {
+    calls.push(raise);
+    if (raise) return new Promise((resolve) => { answerRaise = resolve; });
+    return Promise.resolve({ success: true, data: { handRaisedAt: null } });
+  };
+  const view = roomWithHands({ clock, participants: { current: [] }, setRaisedHand });
+  view.render().toggle();
+  assert.deepEqual(calls, [true], "the raise is on its way");
+  view.render().lower();
+  assert.deepEqual(calls, [true], "one change at a time: the lower waits");
+  answerRaise({ success: true, data: { handRaisedAt: clock.now } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls, [true, false], "then the hand comes down");
 });
