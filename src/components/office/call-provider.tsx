@@ -914,7 +914,9 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       isActive,
       onSuccess: () => reportMediaError(null),
       onError: (message) => {
-        unmuteIntent.failed();
+        // The sync has already settled what it still wants: a failure a newer
+        // unmute superseded leaves that unmute's intent in place.
+        unmuteIntent.failed(micSync.wantsOn);
         reportMediaError(message);
       },
     });
@@ -1070,7 +1072,9 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     deafenedRef.current = deafened;
     if (!deafened) return;
     micSyncRef.current?.turnOff();
-  }, [deafened]);
+    // A deafen is a request to stay muted, so a pending unmute no longer counts.
+    unmuteIntent.requested(false);
+  }, [deafened, unmuteIntent]);
 
   return (
     <CallHandsContext.Provider value={callHands}>

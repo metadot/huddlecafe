@@ -81,15 +81,19 @@ export function lowersHandOnUnmute(
 export function createUnmuteIntent(): {
   /** The controls asked for this microphone state (the media sync's `wantsOn`). */
   requested(wantsOn: boolean): void;
-  /** The request did not take. */
-  failed(): void;
+  /**
+   * A microphone change failed. `stillWanted` is the media sync's `wantsOn`
+   * afterwards: false when the failed change was the latest request, true when
+   * a newer unmute superseded it and is still on its way.
+   */
+  failed(stillWanted: boolean): void;
   /** The microphone came on: should the hand come down? Spends the intent. */
   micTurnedOn(handRaisedAt: number | null, now?: number): boolean;
 } {
   let asked = false;
   return {
     requested(wantsOn) { asked = wantsOn; },
-    failed() { asked = false; },
+    failed(stillWanted) { asked = asked && stillWanted; },
     micTurnedOn(handRaisedAt, now = Date.now()) {
       const askedToUnmute = asked;
       asked = false;

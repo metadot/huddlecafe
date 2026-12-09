@@ -251,8 +251,17 @@ test("an unmute that was cancelled or failed never lowers the hand later", () =>
 
   const failed = hands.createUnmuteIntent();
   failed.requested(true);
-  failed.failed();
+  failed.failed(false); // the failure was the latest request: the sync no longer wants the mic on
   assert.equal(failed.micTurnedOn(raised, now), false, "a failed unmute does not count, even when the mic comes on later by itself");
+
+  // unmute, mute, unmute while the first is still pending; the first then fails, but the
+  // sync still wants the mic on and applies the last click.
+  const superseded = hands.createUnmuteIntent();
+  superseded.requested(true);
+  superseded.requested(false);
+  superseded.requested(true);
+  superseded.failed(true);
+  assert.equal(superseded.micTurnedOn(raised, now), true, "an older failure does not wipe the newer unmute");
 
   const reconnect = hands.createUnmuteIntent();
   assert.equal(reconnect.micTurnedOn(raised, now), false, "nobody asked: a reconnect bringing the mic back");
