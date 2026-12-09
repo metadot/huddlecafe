@@ -37,7 +37,9 @@ export function useControlsIdle(): {
       // so its own focus and hover cannot see them. Their triggers are in the
       // bar, though, and say when their menu is open; a menu anywhere else on
       // the page does not hold the bar.
-      inUse: () => document.querySelector('[data-office-controls] [aria-expanded="true"]') !== null,
+      // (LiveKit's camera menu marks its open trigger with aria-pressed.)
+      inUse: () =>
+        document.querySelector('[data-office-controls] [aria-expanded="true"], [data-office-controls] .lk-button-menu[aria-pressed="true"]') !== null,
     });
     tracker.current = idleTracker;
     const wake = () => idleTracker.activity();
