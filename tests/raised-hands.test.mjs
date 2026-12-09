@@ -348,3 +348,30 @@ test("a hand change on its way stays with its own room, and a lower follows only
   assert.deepEqual(calls.slice(3), ["c:raise"], "nothing to lower after a failed raise");
   assert.equal(view.render().error, "No.", "the failure stays shown");
 });
+
+// Added after review. Value: protects=hand changes on their way in two rooms at once keep their
+// own tracking; fails_when=one record is shared and the second room's raise overwrites the first
+// (or the first room's queued lower overwrites the second's raise); why_new=review;
+// seam=the hook's harness, server answers the test releases; no_claim=LiveKit's broadcast
+test("hand changes on their way in two rooms keep apart", async () => {
+  const clock = { now: 1_000_000 };
+  const office = { current: "a" };
+  const calls = [];
+  const answers = [];
+  const setRaisedHand = (officeId, raise) => {
+    calls.push(`${officeId}:${raise ? "raise" : "lower"}`);
+    return new Promise((resolve) => answers.push(resolve));
+  };
+  const view = roomWithHands({ clock, participants: { current: [] }, office, setRaisedHand });
+  view.render().toggle();
+  view.render().lower();
+  office.current = "b";
+  view.render().toggle();
+  answers[0]({ success: true, data: { handRaisedAt: clock.now } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ["a:raise", "b:raise", "a:lower"]);
+  const inB = view.render();
+  assert.equal(inB.raising(), true, "room b's raise is still on its way");
+  inB.toggle();
+  assert.equal(calls.length, 3, "a second press in room b waits for its raise");
+});
