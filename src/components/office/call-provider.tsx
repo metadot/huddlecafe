@@ -974,6 +974,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       }
     );
 
+    let switching = false;
     registerControls({
       toggleMicrophone: () => {
         micSync.toggle();
@@ -984,6 +985,9 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       // Pick another screen while sharing: it replaces the current one inside
       // the same share, so the people watching never see it stop.
       switchScreenShare: () => {
+        // One switch at a time: a second press while the picker is open waits.
+        if (switching) return;
+        switching = true;
         void switchScreen(
           () => {
             const screen = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
@@ -994,12 +998,16 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
               screenAudio: sound,
               publishAudio: (track) => localParticipant.publishTrack(track, { source: Track.Source.ScreenShareAudio }),
               unpublishAudio: () => (sound ? localParticipant.unpublishTrack(sound) : Promise.resolve()),
+              withdrawAudio: (track) => localParticipant.unpublishTrack(track),
             };
           },
           () => navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, selfBrowserSurface: "include" } as DisplayMediaStreamOptions),
         ).catch((error: unknown) => {
-          if (active) reportMediaError(describeMediaError("screen", error));
-        });
+          // Nothing for a Cancel in the picker; a system block or a failed
+          // switch is explained, as when starting a share.
+          const message = describeMediaError("screen", error);
+          if (active && message) reportMediaError(message);
+        }).finally(() => { switching = false; });
       },
       // Read through a ref: the hand is an attribute, so this closure would
       // otherwise keep whichever toggle existed when the controls registered.

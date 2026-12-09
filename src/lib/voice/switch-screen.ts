@@ -20,30 +20,30 @@ export interface ScreenShareNow {
   screenAudio: SwappableTrack | null;
   publishAudio(track: MediaStreamTrack): Promise<unknown>;
   unpublishAudio(): Promise<unknown>;
+  /** Take back a sound this switch published (the share stopped meanwhile). */
+  withdrawAudio(track: MediaStreamTrack): Promise<unknown>;
 }
 
-export type ScreenSwitch = "switched" | "cancelled" | "not-sharing";
+export type ScreenSwitch = "switched" | "not-sharing";
 
 /**
  * Ask the browser for a new screen and put it in place of the current one.
- * `current` is read after the picker closes: the share can end while it is
- * open. Cancelling the picker is a choice, not a failure.
+ * The picker's own errors (a Cancel, a system block) go to the caller, which
+ * knows which deserve a word. `current` is asked again around every step: the
+ * share can stop while the picker is open or while the switch is under way.
  */
 export async function switchScreen(
   current: () => ScreenShareNow | null,
   pick: () => Promise<MediaStream>
 ): Promise<ScreenSwitch> {
-  let picked: MediaStream;
-  try {
-    picked = await pick();
-  } catch (error) {
-    if (isCancel(error)) return "cancelled";
-    throw error;
-  }
-  const release = () => picked.getTracks().forEach((track) => track.stop());
-  const share = current();
+  const picked = await pick();
+  // Tracks handed to LiveKit are its to stop; only the rest are ours.
+  const adopted = new Set<MediaStreamTrack>();
+  const release = () => picked.getTracks().forEach((track) => { if (!adopted.has(track)) track.stop(); });
   const [video] = picked.getVideoTracks();
   const [audio] = picked.getAudioTracks();
+  const share = current();
+  const same = () => current()?.screen === share?.screen;
   if (!share || !video) {
     release();
     return "not-sharing";
@@ -52,18 +52,34 @@ export async function switchScreen(
     // userProvidedTrack: false hands the new capture to LiveKit, which stops
     // the old one and stops this one when the share ends.
     await share.screen.replaceTrack(video, { userProvidedTrack: false });
-    if (audio && share.screenAudio) await share.screenAudio.replaceTrack(audio, { userProvidedTrack: false });
-    else if (audio) await share.publishAudio(audio);
-    else if (share.screenAudio) await share.unpublishAudio();
+    adopted.add(video);
   } catch (error) {
     release();
     throw error;
   }
+  // The picture is switched. Its sound follows if it can; a failure there
+  // must not take the picture down with it.
+  try {
+    if (!same()) return "not-sharing";
+    if (audio && share.screenAudio) {
+      await share.screenAudio.replaceTrack(audio, { userProvidedTrack: false });
+      adopted.add(audio);
+    } else if (audio) {
+      await share.publishAudio(audio);
+      adopted.add(audio);
+      if (!same()) {
+        // Stopped while the sound was on its way: no sound without a picture.
+        await share.withdrawAudio(audio).catch(() => {});
+        adopted.delete(audio);
+        return "not-sharing";
+      }
+    } else if (share.screenAudio) {
+      await share.unpublishAudio();
+    }
+  } catch (error) {
+    console.warn("Switched the shared screen, but not its sound:", error);
+  } finally {
+    release();
+  }
   return "switched";
-}
-
-/** The picker was dismissed (Chrome, Safari: NotAllowedError; some: AbortError). */
-function isCancel(error: unknown): boolean {
-  const name = (error as { name?: unknown } | null)?.name;
-  return name === "NotAllowedError" || name === "AbortError";
 }

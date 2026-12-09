@@ -56,7 +56,8 @@ test("switching the shared screen swaps it in place, and Cancel keeps the curren
 
   log.length = 0;
   const cancel = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
-  assert.equal(await switchScreen(() => sharing, async () => { throw cancel; }), "cancelled");
+  await assert.rejects(switchScreen(() => sharing, async () => { throw cancel; }), /Permission denied/,
+    "the picker's answer goes to the caller, which says nothing for a Cancel and explains a system block");
   assert.deepEqual(log, [], "Cancel in the picker leaves the share alone");
 
   // The share ended (stopped from the browser bar) while the picker was open.
@@ -70,4 +71,40 @@ test("switching the shared screen swaps it in place, and Cancel keeps the curren
   const lost = capture("video", "lost");
   await assert.rejects(switchScreen(() => broken, async () => stream(lost)), /boom/);
   assert.ok(lost.stopped);
+});
+
+// Added after review. Value: protects=once the new picture is in the share it stays, even if its
+// sound fails; a stop during the switch leaves no sound published without a picture;
+// fails_when=a sound failure stops the adopted picture (the share ends), or the new sound is
+// published after the share stopped; why_new=review of helpdesk-1970; seam=publications supplied
+// here; no_claim=LiveKit's own unpublish
+test("a switch keeps the new picture when its sound fails, and leaves nothing behind after a stop", async () => {
+  const log = [];
+  const video = capture("video", "v");
+  const sound = capture("audio", "s");
+  const failingSound = {
+    screen: published(log, "screen"),
+    screenAudio: { async replaceTrack() { throw new Error("signalling"); } },
+    async publishAudio() {},
+    async unpublishAudio() {},
+  };
+  assert.equal(await switchScreen(() => failingSound, async () => stream(video, sound)), "switched");
+  assert.equal(video.stopped, false, "the picture LiveKit took is left running");
+  assert.equal(sound.stopped, true, "the sound nobody took is released");
+
+  // Stop Sharing lands while the new sound is being published.
+  let sharing = true;
+  const screen = published(log, "screen");
+  const unpublished = [];
+  const share = {
+    screen,
+    screenAudio: null,
+    async publishAudio(track) { sharing = false; log.push(["audio", "publish", track.name]); },
+    async unpublishAudio() {},
+    async withdrawAudio(track) { unpublished.push(track.name); },
+  };
+  const late = capture("audio", "late");
+  assert.equal(await switchScreen(() => (sharing ? share : null), async () => stream(capture("video", "v2"), late)), "not-sharing");
+  assert.deepEqual(unpublished, ["late"], "the sound published after the stop is taken back");
+  assert.equal(late.stopped, true);
 });
