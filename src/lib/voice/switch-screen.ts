@@ -28,8 +28,9 @@ export interface ScreenShareNow {
  * "switched-without-sound": the picture moved, its sound could not follow and
  * the old sound was withdrawn. "switched-old-sound-kept": the picture moved,
  * but the old sound could not be withdrawn either, so it may still be heard.
+ * "unchanged": the swap failed and the screen shared before is still shared.
  */
-export type ScreenSwitch = "switched" | "switched-without-sound" | "switched-old-sound-kept" | "not-sharing";
+export type ScreenSwitch = "switched" | "switched-without-sound" | "switched-old-sound-kept" | "unchanged" | "not-sharing";
 
 /**
  * Ask the browser for a new screen and put it in place of the current one.
@@ -57,7 +58,14 @@ export async function switchScreen(
     if (!share || !video) return "not-sharing";
     // userProvidedTrack: false hands the new capture to LiveKit, which stops
     // the old one and stops this one when the share ends.
-    await share.screen.replaceTrack(video, { userProvidedTrack: false });
+    try {
+      await share.screen.replaceTrack(video, { userProvidedTrack: false });
+    } catch (error) {
+      if (!same()) return "not-sharing";
+      // The old picture is still the one being shared.
+      console.warn("Couldn't switch the shared screen:", error);
+      return "unchanged";
+    }
     if (!same()) return "not-sharing";
     adopted.add(video);
     // The picture is switched. Its sound follows if it can; a failure there

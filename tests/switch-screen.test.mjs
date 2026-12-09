@@ -70,7 +70,7 @@ test("switching the shared screen swaps it in place, and Cancel keeps the curren
   // A switch that fails part-way releases what it picked and reports the failure.
   const broken = { ...sharing, screen: { async replaceTrack() { throw new Error("boom"); } } };
   const lost = capture("video", "lost");
-  await assert.rejects(switchScreen(() => broken, async () => stream(lost)), /boom/);
+  assert.equal(await switchScreen(() => broken, async () => stream(lost)), "unchanged");
   assert.ok(lost.stopped);
 });
 
@@ -167,4 +167,22 @@ test("no share, no picker; a failed sound step tells the truth", async () => {
   };
   assert.equal(await switchScreen(() => stuck, async () => stream(capture("video", "v"), capture("audio", "s"))),
     "switched-old-sound-kept", "the old sound could not be withdrawn: said, not hidden");
+});
+
+// Added after review. Value: protects=a failed picture swap reads as "nothing changed" while the
+// share goes on, and as stopped when the share stopped; fails_when=it surfaces as a failed share;
+// why_new=review of helpdesk-1970; seam=publications supplied here; no_claim=LiveKit's errors
+test("a failed picture swap keeps the current share, and says so", async () => {
+  const failing = {
+    screen: { async replaceTrack() { throw new Error("negotiation"); } },
+    screenAudio: null,
+    async publishAudio() {}, async unpublishAudio() {}, async withdrawAudio() {},
+  };
+  const video = capture("video", "v");
+  assert.equal(await switchScreen(() => failing, async () => stream(video)), "unchanged");
+  assert.ok(video.stopped, "the capture nobody took is released");
+
+  let sharing = true;
+  const stopped = { ...failing, screen: { async replaceTrack() { sharing = false; throw new Error("TrackInvalidError"); } } };
+  assert.equal(await switchScreen(() => (sharing ? stopped : null), async () => stream(capture("video", "v2"))), "not-sharing");
 });

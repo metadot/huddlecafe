@@ -1010,7 +1010,11 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
           } as DisplayMediaStreamOptions),
         ).then((result) => {
           if (!active) return;
-          if (result === "switched-without-sound") {
+          if (result === "switched") {
+            reportMediaError(null);
+          } else if (result === "unchanged") {
+            reportMediaError("Couldn't switch screens. You're still sharing the same one.");
+          } else if (result === "switched-without-sound") {
             reportMediaError("Switched screens, but its sound could not be shared.");
           } else if (result === "switched-old-sound-kept") {
             reportMediaError("Switched screens, but the previous screen's sound may still be shared. Stop sharing to end it.");
