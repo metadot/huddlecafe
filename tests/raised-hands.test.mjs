@@ -214,3 +214,18 @@ test("a hand whose neighbour leaves still comes down at its own time", () => {
   // 90s it had left when this hook last looked at a clock.
   assert.equal(view.timers.at(-1).delay, 20_000 + 50);
 });
+
+// Value: protects=unmuting is taking the floor, so a raised hand comes down when its owner
+// unmutes, and only then; fails_when=the hand stays up after you start talking, or a reconnect
+// or a mute takes a hand down that nobody lowered; why_new=lowering the hand by hand was a
+// chore (helpdesk-1953); seam=none; no_claim=LiveKit delivering the lowered hand
+test("unmuting yourself lowers your raised hand, and nothing else does", () => {
+  const now = 1_000_000;
+  const raised = now - 5_000;
+  const lowers = (change) => hands.lowersHandOnUnmute(change, now);
+  assert.equal(lowers({ askedToUnmute: true, micOn: true, handRaisedAt: raised }), true, "your unmute takes the hand down");
+  assert.equal(lowers({ askedToUnmute: true, micOn: true, handRaisedAt: null }), false, "no hand up, nothing to lower");
+  assert.equal(lowers({ askedToUnmute: true, micOn: true, handRaisedAt: now - hands.HAND_RAISE_MS - 1 }), false, "a hand that already lapsed is not lowered again");
+  assert.equal(lowers({ askedToUnmute: false, micOn: true, handRaisedAt: raised }), false, "the mic coming back after a reconnect is not you speaking up");
+  assert.equal(lowers({ askedToUnmute: true, micOn: false, handRaisedAt: raised }), false, "an unmute that did not take leaves the hand up");
+});

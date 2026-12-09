@@ -60,6 +60,19 @@ export function handExpiresIn(raisedAt: number, now = Date.now()): number {
 }
 
 /**
+ * Whether turning your microphone on should take your hand down. A raised
+ * hand asks for the floor, and unmuting is taking it, so the hand has done its
+ * job. Only an unmute you asked for counts: the microphone coming back after a
+ * reconnect is not you speaking up, and an unmute that failed leaves it up.
+ */
+export function lowersHandOnUnmute(
+  change: { askedToUnmute: boolean; micOn: boolean; handRaisedAt: number | null },
+  now = Date.now()
+): boolean {
+  return change.askedToUnmute && change.micOn && isHandRaised(change.handRaisedAt, now);
+}
+
+/**
  * The attribute change that raises or lowers a hand. An empty string removes
  * the key, which is how LiveKit deletes one.
  */

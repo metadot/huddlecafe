@@ -42,6 +42,7 @@ import {
 } from "@/lib/audio/noise-suppression";
 import { useVoicePanel } from "./voice-panel-context";
 import { useRaisedHand, type RaisedHand } from "./use-raised-hand";
+import { lowersHandOnUnmute } from "@/lib/livekit/hands";
 import { useDeafenBroadcast } from "./use-deafened";
 import { MiniCall } from "./mini-call";
 import { workspacePath } from "@/lib/slug";
@@ -795,6 +796,19 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   const { raisedAt: handRaisedAt, toggle: toggleHand } = callHands;
   const toggleHandRef = useRef(toggleHand);
   useEffect(() => { toggleHandRef.current = toggleHand; }, [toggleHand]);
+  // Unmuting takes the floor your raised hand asked for, so the hand comes
+  // down (lowersHandOnUnmute). Only an unmute asked for from the controls
+  // counts, so a reconnect bringing the microphone back leaves the hand alone.
+  const unmuteAskedRef = useRef(false);
+  const handRaisedAtRef = useRef(handRaisedAt);
+  useEffect(() => { handRaisedAtRef.current = handRaisedAt; }, [handRaisedAt]);
+  const micOn = localParticipant?.isMicrophoneEnabled ?? false;
+  useEffect(() => {
+    if (!micOn) return;
+    const askedToUnmute = unmuteAskedRef.current;
+    unmuteAskedRef.current = false;
+    if (lowersHandOnUnmute({ askedToUnmute, micOn, handRaisedAt: handRaisedAtRef.current })) toggleHandRef.current();
+  }, [micOn]);
 
   // Noise suppression for the microphone. One engine for the life of this
   // runtime: it keeps its AudioContext across a room switch and lets go when
@@ -943,7 +957,10 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     );
 
     registerControls({
-      toggleMicrophone: () => micSync.toggle(),
+      toggleMicrophone: () => {
+        if (!localParticipant.isMicrophoneEnabled) unmuteAskedRef.current = true;
+        micSync.toggle();
+      },
       toggleCamera: () => cameraSync.toggle(),
       toggleScreenShare: () => screenShareSync.toggle(),
       // Read through a ref: the hand is an attribute, so this closure would
