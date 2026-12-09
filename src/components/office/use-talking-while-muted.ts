@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLocalParticipant } from "@livekit/components-react";
 
+import { sharedAudioContext } from "@/lib/audio/chat-sounds";
 import { createMutedSpeechDetector } from "@/lib/voice/muted-speech";
 
 const SAMPLE_MS = 100;
@@ -27,14 +28,19 @@ export function useTalkingWhileMuted(deafened: boolean): boolean {
   const [talking, setTalking] = useState(false);
 
   useEffect(() => {
-    if (!listen || !source || source.readyState !== "live" || typeof AudioContext === "undefined") return;
+    if (!listen || !source || source.readyState !== "live") return;
+    // A context made here, after the mute and outside any click, would stay
+    // suspended on Safari and hear nothing; the page's shared one is woken by
+    // the first click or key press (the mute click itself, at the latest).
+    const context = sharedAudioContext();
+    if (!context) return;
     // Muting turns the call's own track off; a copy has its own switch.
     const copy = source.clone();
     copy.enabled = true;
-    const context = new AudioContext();
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
-    context.createMediaStreamSource(new MediaStream([copy])).connect(analyser);
+    const input = context.createMediaStreamSource(new MediaStream([copy]));
+    input.connect(analyser);
     const data = new Float32Array(analyser.fftSize);
     const detector = createMutedSpeechDetector({ onChange: setTalking });
     const timer = window.setInterval(() => {
@@ -43,19 +49,10 @@ export function useTalkingWhileMuted(deafened: boolean): boolean {
       for (const value of data) sum += value * value;
       detector.sample(Math.sqrt(sum / data.length), performance.now());
     }, SAMPLE_MS);
-    // A context made outside a click can start suspended (Safari): the next
-    // click or key press starts it.
-    const resume = () => void context.resume().catch(() => {});
-    resume();
-    const gesture = { capture: true, once: true } as const;
-    window.addEventListener("pointerdown", resume, gesture);
-    window.addEventListener("keydown", resume, gesture);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("pointerdown", resume, gesture);
-      window.removeEventListener("keydown", resume, gesture);
+      input.disconnect();
       copy.stop();
-      void context.close().catch(() => {});
       setTalking(false);
     };
   }, [listen, source]);

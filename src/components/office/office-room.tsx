@@ -22,7 +22,6 @@ import "@livekit/components-styles";
 import { Track } from "livekit-client";
 import Link from "next/link";
 import { useVoicePanel } from "./voice-panel-context";
-import { useTalkingWhileMuted } from "./use-talking-while-muted";
 import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
@@ -741,7 +740,6 @@ function RoomContent({
     onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
-  const talkingWhileMuted = useTalkingWhileMuted(voice.deafened);
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [expandedShare, setExpandedShare] = useState(false);
   // The share sessions the person clicked back to the grid from; a new share
@@ -939,20 +937,6 @@ function RoomContent({
       <RoomExtras key={officeId} officeId={officeId} screenShareCount={screenShareVideoTracks.length} onExpandedChange={setExpandedShare} />
 
       {/* Control Bar */}
-      {/* Talking into a muted microphone: said at once, with the fix beside it. */}
-      {talkingWhileMuted && (
-        <div role="alert" className="mx-4 mt-2 flex items-center justify-center gap-3 rounded-md border border-shut/50 bg-canvas px-4 py-2 text-base font-medium text-shut">
-          <MicOff aria-hidden className="h-5 w-5" />
-          <span>You&apos;re muted. Nobody can hear you.</span>
-          <button
-            type="button"
-            onClick={voice.toggleMicrophone}
-            className="rounded-sm border border-line bg-surface px-3 py-1 text-sm text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-          >
-            Unmute
-          </button>
-        </div>
-      )}
       <div id="room-media-feedback" role="status" className="px-4 py-3 text-base text-shut empty:hidden">{voice.mediaError && <><p>{voice.mediaError}</p><MicrophoneRecovery message={voice.mediaError} /></>}</div>
       <div
         data-office-controls
