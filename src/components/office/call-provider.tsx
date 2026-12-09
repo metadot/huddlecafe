@@ -798,6 +798,11 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   useEffect(() => { toggleHandRef.current = toggleHand; }, [toggleHand]);
   const lowerHandRef = useRef(lowerHand);
   useEffect(() => { lowerHandRef.current = lowerHand; }, [lowerHand]);
+  // The hand the unmute would lower. A raise still on its way counts as up
+  // (now): lower() then waits for it, rather than the unmute finding no hand.
+  const raisingRef = useRef(callHands.raising);
+  useEffect(() => { raisingRef.current = callHands.raising; }, [callHands.raising]);
+  const handToLower = () => handRaisedAtRef.current ?? (raisingRef.current() ? Date.now() : null);
   // Unmuting takes the floor your raised hand asked for, so the hand comes
   // down. Only an unmute still wanted from the controls counts
   // (createUnmuteIntent): a reconnect bringing the microphone back, a click
@@ -807,7 +812,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   useEffect(() => { handRaisedAtRef.current = handRaisedAt; }, [handRaisedAt]);
   const micOn = localParticipant?.isMicrophoneEnabled ?? false;
   useEffect(() => {
-    if (micOn && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) lowerHandRef.current();
+    if (micOn && unmuteIntent.micTurnedOn(handToLower())) lowerHandRef.current();
   }, [micOn, unmuteIntent]);
 
   // Noise suppression for the microphone. One engine for the life of this
@@ -923,7 +928,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
         // microphone on as wanted: no change will come to spend the intent, so
         // settle it now.
         if (micSync.wantsOn && localParticipant.isMicrophoneEnabled
-          && unmuteIntent.micTurnedOn(handRaisedAtRef.current)) lowerHandRef.current();
+          && unmuteIntent.micTurnedOn(handToLower())) lowerHandRef.current();
         reportMediaError(message);
       },
     });

@@ -289,3 +289,23 @@ test("a lower asked for while the raise is still in flight follows it", async ()
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(calls, [true, false], "then the hand comes down");
 });
+
+// Added after review. Value: protects=raising and then unmuting before the raise is confirmed
+// still ends with the hand down; fails_when=the hook reports no raise on its way, so the unmute
+// finds no hand and the raise lands afterwards; why_new=review; seam=the hook's harness with a
+// server answer the test releases; no_claim=LiveKit's broadcast
+test("the hook says when a raise is on its way", async () => {
+  const clock = { now: 1_000_000 };
+  let answerRaise;
+  const setRaisedHand = (officeId, raise) => raise
+    ? new Promise((resolve) => { answerRaise = resolve; })
+    : Promise.resolve({ success: true, data: { handRaisedAt: null } });
+  const view = roomWithHands({ clock, participants: { current: [] }, setRaisedHand });
+  const before = view.render();
+  assert.equal(before.raising(), false);
+  before.toggle();
+  assert.equal(view.render().raising(), true, "between the click and the server's answer");
+  answerRaise({ success: true, data: { handRaisedAt: clock.now } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(view.render().raising(), false);
+});

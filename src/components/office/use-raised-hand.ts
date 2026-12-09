@@ -42,6 +42,8 @@ export function useRaisedHand(officeId: string): {
   toggle: () => void;
   /** Take your hand down, after any change already on its way. */
   lower: () => void;
+  /** Whether a raise has been sent and not yet answered. */
+  raising: () => boolean;
   /** Why the last change failed, if it did. */
   error: string | null;
   /** Everyone with a hand up, first to raise first. */
@@ -117,8 +119,11 @@ export function useRaisedHand(officeId: string): {
   // raising): it runs once that change settles, instead of being dropped.
   const lowerNext = useRef(false);
   const changeRef = useRef<(raise: boolean) => void>(() => {});
+  // A raise sent but not yet answered: the room does not show it yet.
+  const raisingNow = useRef(false);
   const change = useCallback((raise: boolean) => {
     changing.current = true;
+    raisingNow.current = raise;
     setFailure(null);
     void setRaisedHand(officeId, raise)
       .then((result) => {
@@ -130,6 +135,7 @@ export function useRaisedHand(officeId: string): {
       .catch(() => setFailure({ officeId, message: "Your hand could not be changed. Try again." }))
       .finally(() => {
         changing.current = false;
+        raisingNow.current = false;
         if (lowerNext.current) {
           lowerNext.current = false;
           changeRef.current(false);
@@ -170,7 +176,9 @@ export function useRaisedHand(officeId: string): {
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
 
-  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, lower, hands, error };
+  const raising = useCallback(() => raisingNow.current, []);
+
+  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, lower, raising, hands, error };
 }
 
 export { HAND_RAISE_MS };
