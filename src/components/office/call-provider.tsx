@@ -1001,8 +1001,17 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
               withdrawAudio: (track) => localParticipant.unpublishTrack(track),
             };
           },
-          () => navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, selfBrowserSurface: "include" } as DisplayMediaStreamOptions),
-        ).catch((error: unknown) => {
+          () => navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true,
+            selfBrowserSurface: "include",
+            surfaceSwitching: "include",
+          } as DisplayMediaStreamOptions),
+        ).then((result) => {
+          if (active && result === "switched-without-sound") {
+            reportMediaError("Switched screens, but its sound could not be shared.");
+          }
+        }).catch((error: unknown) => {
           // Nothing for a Cancel in the picker; a system block or a failed
           // switch is explained, as when starting a share.
           const message = describeMediaError("screen", error);

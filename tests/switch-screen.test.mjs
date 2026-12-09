@@ -88,9 +88,13 @@ test("a switch keeps the new picture when its sound fails, and leaves nothing be
     async publishAudio() {},
     async unpublishAudio() {},
   };
-  assert.equal(await switchScreen(() => failingSound, async () => stream(video, sound)), "switched");
+  let oldSoundGone = false;
+  failingSound.unpublishAudio = async () => { oldSoundGone = true; };
+  assert.equal(await switchScreen(() => failingSound, async () => stream(video, sound)), "switched-without-sound",
+    "the caller hears the sound did not follow, so it can say so");
   assert.equal(video.stopped, false, "the picture LiveKit took is left running");
   assert.equal(sound.stopped, true, "the sound nobody took is released");
+  assert.equal(oldSoundGone, true, "the old screen's sound does not play on under the new picture");
 
   // Stop Sharing lands while the new sound is being published.
   let sharing = true;
@@ -107,4 +111,31 @@ test("a switch keeps the new picture when its sound fails, and leaves nothing be
   assert.equal(await switchScreen(() => (sharing ? share : null), async () => stream(capture("video", "v2"), late)), "not-sharing");
   assert.deepEqual(unpublished, ["late"], "the sound published after the stop is taken back");
   assert.equal(late.stopped, true);
+});
+
+// Added after review. Value: protects=a stop that lands while the new picture is being swapped in
+// leaves no capture running; fails_when=the picked track counts as LiveKit's although the share it
+// went into is gone, so nobody stops it; why_new=review of helpdesk-1970; seam=a replaceTrack that
+// lets the share stop during the swap; no_claim=LiveKit's internals
+test("a stop during the swap releases the new capture", async () => {
+  let sharing = true;
+  const share = {
+    screen: { async replaceTrack() { sharing = false; } },
+    screenAudio: { async replaceTrack() {} },
+    async publishAudio() {}, async unpublishAudio() {}, async withdrawAudio() {},
+  };
+  const video = capture("video", "v");
+  const sound = capture("audio", "s");
+  assert.equal(await switchScreen(() => (sharing ? share : null), async () => stream(video, sound)), "not-sharing");
+  assert.ok(video.stopped && sound.stopped, "nothing keeps capturing after the share is gone");
+
+  sharing = true;
+  share.screen = { async replaceTrack() {} };
+  share.screenAudio = { async replaceTrack() { sharing = false; } };
+  const v2 = capture("video", "v2");
+  const s2 = capture("audio", "s2");
+  // The stop lands while the sound is being swapped: the picture was already in the share, so
+  // LiveKit's stop ends it; the sound still on its way is the switch's to release.
+  assert.equal(await switchScreen(() => (sharing ? share : null), async () => stream(v2, s2)), "not-sharing");
+  assert.ok(s2.stopped, "the sound swapped into a share that is gone is released");
 });

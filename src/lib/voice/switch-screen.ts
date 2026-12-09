@@ -24,62 +24,61 @@ export interface ScreenShareNow {
   withdrawAudio(track: MediaStreamTrack): Promise<unknown>;
 }
 
-export type ScreenSwitch = "switched" | "not-sharing";
+/** "switched-without-sound": the picture moved, its sound could not follow (the old sound is withdrawn). */
+export type ScreenSwitch = "switched" | "switched-without-sound" | "not-sharing";
 
 /**
  * Ask the browser for a new screen and put it in place of the current one.
  * The picker's own errors (a Cancel, a system block) go to the caller, which
- * knows which deserve a word. `current` is asked again around every step: the
- * share can stop while the picker is open or while the switch is under way.
+ * knows which deserve a word. `current` is asked again after every step: the
+ * share can stop while the picker is open or while the switch is under way,
+ * and a capture swapped into a share that is gone has nobody to stop it.
  */
 export async function switchScreen(
   current: () => ScreenShareNow | null,
   pick: () => Promise<MediaStream>
 ): Promise<ScreenSwitch> {
   const picked = await pick();
-  // Tracks handed to LiveKit are its to stop; only the rest are ours.
+  // Tracks handed to a share that is still live are LiveKit's to stop; the
+  // rest are ours.
   const adopted = new Set<MediaStreamTrack>();
   const release = () => picked.getTracks().forEach((track) => { if (!adopted.has(track)) track.stop(); });
   const [video] = picked.getVideoTracks();
   const [audio] = picked.getAudioTracks();
   const share = current();
-  const same = () => current()?.screen === share?.screen;
-  if (!share || !video) {
-    release();
-    return "not-sharing";
-  }
+  const same = () => share !== null && current()?.screen === share.screen;
   try {
+    if (!share || !video) return "not-sharing";
     // userProvidedTrack: false hands the new capture to LiveKit, which stops
     // the old one and stops this one when the share ends.
     await share.screen.replaceTrack(video, { userProvidedTrack: false });
-    adopted.add(video);
-  } catch (error) {
-    release();
-    throw error;
-  }
-  // The picture is switched. Its sound follows if it can; a failure there
-  // must not take the picture down with it.
-  try {
     if (!same()) return "not-sharing";
-    if (audio && share.screenAudio) {
-      await share.screenAudio.replaceTrack(audio, { userProvidedTrack: false });
-      adopted.add(audio);
-    } else if (audio) {
-      await share.publishAudio(audio);
-      adopted.add(audio);
-      if (!same()) {
-        // Stopped while the sound was on its way: no sound without a picture.
-        await share.withdrawAudio(audio).catch(() => {});
-        adopted.delete(audio);
-        return "not-sharing";
+    adopted.add(video);
+    // The picture is switched. Its sound follows if it can; a failure there
+    // must not take the picture down, nor leave the old sound playing.
+    try {
+      if (audio && share.screenAudio) {
+        await share.screenAudio.replaceTrack(audio, { userProvidedTrack: false });
+        if (!same()) return "not-sharing";
+        adopted.add(audio);
+      } else if (audio) {
+        await share.publishAudio(audio);
+        if (!same()) {
+          // Stopped while the sound was on its way: no sound without a picture.
+          await share.withdrawAudio(audio).catch(() => {});
+          return "not-sharing";
+        }
+        adopted.add(audio);
+      } else if (share.screenAudio) {
+        await share.unpublishAudio();
       }
-    } else if (share.screenAudio) {
-      await share.unpublishAudio();
+    } catch (error) {
+      console.warn("Switched the shared screen, but not its sound:", error);
+      if (share.screenAudio) await share.unpublishAudio().catch(() => {});
+      return "switched-without-sound";
     }
-  } catch (error) {
-    console.warn("Switched the shared screen, but not its sound:", error);
+    return "switched";
   } finally {
     release();
   }
-  return "switched";
 }
