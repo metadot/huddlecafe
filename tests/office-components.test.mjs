@@ -2497,6 +2497,7 @@ test("whitespace drafts retain their original revision through concurrent edits"
 test("owners and admins drag someone onto a room they could walk into", () => {
   const jo = { identity: "u9", name: "Jo", isMicOn: false, isCameraOn: false, isScreenSharing: false, handRaisedAt: null, avatarUrl: null };
   const me = { ...jo, identity: "me", name: "Me" };
+  const sam = { ...jo, identity: "s1", name: "Sam" };
   const moves = [];
   const sidebar = (role) => {
     const stubs = {
@@ -2507,7 +2508,7 @@ test("owners and admins drag someone onto a room they could walk into", () => {
       "./office-settings-dialog": { OfficeSettingsDialog: ({ children }) => children },
       "./invite-dialog": { InviteDialog: () => null },
       "./voice-panel": { VoicePanel: () => null },
-      "./use-room-participants": occupancyStub({ useRoomParticipants: () => ({ "room-o1": [], "room-o2": [], "room-o3": [jo, me] }) }),
+      "./use-room-participants": occupancyStub({ useRoomParticipants: () => ({ "room-o1": [sam], "room-o2": [], "room-o3": [jo, me] }) }),
       "./voice-panel-context": { useVoicePanel: () => ({ state: { connected: false } }) },
       "./use-office-doors": { useOfficeDoors: () => ({}) },
       "@/components/chat/user-profile-popup": { UserProfilePopup: function UserProfilePopup({ children }) { return children; } },
@@ -2527,7 +2528,7 @@ test("owners and admins drag someone onto a room they could walk into", () => {
     }
     return {
       row: (identity) => all.find((node) => node.props["data-person-row"] === identity),
-      room: (id) => all.find((node) => node.props["data-office-row"] === id),
+      room: (id) => all.find((node) => node.props["data-office-drop"] === id),
       popup: (identity) => all.find((node) => node.type?.name === "UserProfilePopup" && node.props.user.id === identity),
     };
   };
@@ -2539,7 +2540,12 @@ test("owners and admins drag someone onto a room they could walk into", () => {
   const admin = sidebar("admin");
   assert.equal(admin.row("u9").props.draggable, true, "an admin can pick Jo up");
   assert.notEqual(admin.row("me").props.draggable, true, "but not themselves: they walk");
-  dropJo(admin.room("o1"));
+  // helpdesk-1968: the people listed under a room look like where a person
+  // goes, so they are part of the room's drop target, not just its name.
+  const o1 = admin.room("o1");
+  assert.ok(nodes(o1).some((node) => node.props["data-office-row"] === "o1"), "the room's name row takes the drop");
+  assert.ok(nodes(o1).some((node) => node.props["data-person-row"] === "s1"), "and so do the people listed under it");
+  dropJo(o1);
   assert.deepEqual(moves, [["u9", "o1"]], "an open door takes Jo");
   dropJo(admin.room("o2"));
   dropJo(admin.room("o3"));
