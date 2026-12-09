@@ -202,12 +202,12 @@ docker buildx imagetools inspect "$(jq -r .images.app release/release.json)"
 docker buildx imagetools inspect "$(jq -r .images.cli release/release.json)"
 ```
 
-The short install address, `https://huddlecafe.com/install`, only redirects to the latest
-release's bootstrap, `https://github.com/metadot/huddlecafe/releases/latest/download/install.sh`.
-After publishing, check both serve the new release's bytes:
+The install address is the latest release's bootstrap on GitHub,
+`https://github.com/metadot/huddlecafe/releases/latest/download/install.sh`; there is no
+short address on huddlecafe.com. After publishing, check it serves the new release's bytes:
 
 ```bash
-cmp <(curl -fsSL https://huddlecafe.com/install) <(curl -fsSL https://github.com/metadot/huddlecafe/releases/download/vX.Y.Z/install.sh)
+cmp <(curl -fsSL https://github.com/metadot/huddlecafe/releases/latest/download/install.sh) <(curl -fsSL https://github.com/metadot/huddlecafe/releases/download/vX.Y.Z/install.sh)
 ```
 
 `.github/workflows/release-health.yml` runs the same checks every hour on every tag
