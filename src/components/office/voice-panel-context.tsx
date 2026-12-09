@@ -31,6 +31,8 @@ export interface VoiceControls {
   toggleMicrophone: () => void;
   toggleCamera: () => void;
   toggleScreenShare: () => void;
+  /** While sharing: pick another screen to share in its place. */
+  switchScreenShare: () => void;
   toggleHand: () => void;
   /** The noise suppression switch in the mic menu. */
   setNoiseSuppression: (on: boolean) => void;
@@ -64,6 +66,7 @@ interface VoicePanelContextValue {
   toggleMicrophone: () => void;
   toggleCamera: () => void;
   toggleScreenShare: () => void;
+  switchScreenShare: () => void;
   toggleHand: () => void;
   setNoiseSuppression: (on: boolean) => void;
   toggleDeafen: () => void;
@@ -123,6 +126,7 @@ export function VoicePanelProvider({ children }: { children: React.ReactNode }) 
     toggleMicrophone: () => controlsRef.current?.toggleMicrophone(),
     toggleCamera: () => controlsRef.current?.toggleCamera(),
     toggleScreenShare: () => controlsRef.current?.toggleScreenShare(),
+    switchScreenShare: () => controlsRef.current?.switchScreenShare(),
     toggleHand: () => controlsRef.current?.toggleHand(),
     setNoiseSuppression: (on: boolean) => controlsRef.current?.setNoiseSuppression(on),
     toggleDeafen: () => setDeafened((prev) => !prev),

@@ -31,6 +31,7 @@ import { initializeAudio, playSound } from "@/lib/audio/sounds";
 import { attachRoomSounds } from "@/lib/audio/room-sounds";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { describeMediaError } from "@/lib/voice/media-errors";
+import { switchScreen } from "@/lib/voice/switch-screen";
 import { createMediaSync, createMicrophoneSync, type MicrophoneSync } from "@/lib/voice/media-sync";
 import { holdsMicrophoneForCall, publishMutedMicrophone } from "@/lib/voice/ios-microphone";
 import {
@@ -959,6 +960,8 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
           localParticipant.setScreenShareEnabled(enabled, {
             audio: true,
             selfBrowserSurface: "include",
+            // Chrome's own "share this tab instead", for a tab being shared.
+            surfaceSwitching: "include",
           }),
       },
       {
@@ -978,6 +981,26 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       },
       toggleCamera: () => cameraSync.toggle(),
       toggleScreenShare: () => screenShareSync.toggle(),
+      // Pick another screen while sharing: it replaces the current one inside
+      // the same share, so the people watching never see it stop.
+      switchScreenShare: () => {
+        void switchScreen(
+          () => {
+            const screen = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
+            if (!active || !screen) return null;
+            const sound = localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track ?? null;
+            return {
+              screen,
+              screenAudio: sound,
+              publishAudio: (track) => localParticipant.publishTrack(track, { source: Track.Source.ScreenShareAudio }),
+              unpublishAudio: () => (sound ? localParticipant.unpublishTrack(sound) : Promise.resolve()),
+            };
+          },
+          () => navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, selfBrowserSurface: "include" } as DisplayMediaStreamOptions),
+        ).catch((error: unknown) => {
+          if (active) reportMediaError(describeMediaError("screen", error));
+        });
+      },
       // Read through a ref: the hand is an attribute, so this closure would
       // otherwise keep whichever toggle existed when the controls registered.
       toggleHand: () => toggleHandRef.current(),

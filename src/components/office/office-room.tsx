@@ -37,6 +37,7 @@ import {
   MonitorUp,
   MonitorX,
   MonitorOff,
+  ArrowLeftRight,
   LogOut,
   Hand,
   HeadphoneOff,
@@ -326,6 +327,7 @@ interface ScreenShareTileProps {
 function ScreenShareTile({ isThumbnail = false, isSelected = false, onClick }: ScreenShareTileProps) {
   const trackRef = useTrackRefContext();
   const { localParticipant } = useLocalParticipant();
+  const voice = useVoicePanel();
 
   const isLocalScreenShare = trackRef.participant.identity === localParticipant.identity;
 
@@ -379,7 +381,19 @@ function ScreenShareTile({ isThumbnail = false, isSelected = false, onClick }: S
 
       {/* Stop Sharing button - only for local participant and not in thumbnail mode */}
       {isLocalScreenShare && !isThumbnail && (
-        <div className="absolute top-2 right-2">
+        <div className="absolute top-2 right-2 flex items-center gap-2">
+          {/* Another screen in place of this one, without stopping the share. */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              voice.switchScreenShare();
+            }}
+            title="Share a different screen without stopping"
+            className="flex items-center gap-2 rounded-sm border border-line bg-canvas/90 px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            Switch screen
+          </button>
           <button
             onClick={handleStopScreenShare}
             title="Stop sharing screen"
