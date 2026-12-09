@@ -69,3 +69,22 @@ test("an idle tracker goes idle after a quiet spell and wakes on activity", () =
   time.advance(10_000);
   assert.deepEqual(changes.at(-1), true, "a stopped tracker reports nothing more");
 });
+
+// Added after review. Value: protects=the bar does not fade while one of its menus (which open
+// outside it, in a portal) is still in use; fails_when=the bar fades with its microphone or camera
+// menu open because the hold only sees the bar's own element; why_new=review; seam=a hand-driven
+// clock and an in-use check; no_claim=which DOM counts as "in use" (checked in the browser)
+test("an idle tracker waits again while something says it is still in use", () => {
+  const { createIdleTracker } = loadSource("src/lib/idle.ts");
+  const time = clock();
+  const changes = [];
+  let inUse = true;
+  const idle = createIdleTracker({ delay: 3000, onChange: (value) => changes.push(value), timers: time, inUse: () => inUse });
+  idle.start();
+  time.advance(3000);
+  time.advance(3000);
+  assert.deepEqual(changes, [], "a menu still open keeps it awake, wait after wait");
+  inUse = false;
+  time.advance(3000);
+  assert.deepEqual(changes, [true], "once closed, the next quiet spell fades it");
+});

@@ -930,7 +930,9 @@ function RoomContent({
         className={cn(
           "lk-control-bar transition-opacity duration-300 motion-reduce:transition-none",
           // An error is something to read and act on, so it keeps the buttons up.
-          controls.idle && !voice.mediaError && "opacity-0"
+          // Faded, the bar cannot be hit: a tap on what looks like empty space
+          // only wakes it, rather than pressing a button nobody could see.
+          controls.idle && !voice.mediaError && "pointer-events-none opacity-0"
         )}
         {...controls.holdProps}
       >

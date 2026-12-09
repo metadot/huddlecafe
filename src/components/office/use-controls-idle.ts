@@ -30,7 +30,13 @@ export function useControlsIdle(): {
 
   useEffect(() => {
     if (!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
-    const idleTracker = createIdleTracker({ delay: CONTROLS_IDLE_MS, onChange: setIdle });
+    const idleTracker = createIdleTracker({
+      delay: CONTROLS_IDLE_MS,
+      onChange: setIdle,
+      // The bar's microphone and camera menus open in a portal outside it,
+      // so its own focus and hover cannot see them: an open menu holds it.
+      inUse: () => document.querySelector("[data-radix-popper-content-wrapper]") !== null,
+    });
     tracker.current = idleTracker;
     const wake = () => idleTracker.activity();
     for (const type of ACTIVITY) window.addEventListener(type, wake, { passive: true });

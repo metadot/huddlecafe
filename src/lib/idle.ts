@@ -26,10 +26,13 @@ export function createIdleTracker({
   delay,
   onChange,
   timers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>) },
+  inUse = () => false,
 }: {
   delay: number;
   onChange: (idle: boolean) => void;
   timers?: Timers;
+  /** Asked when the wait runs out: true means something is still in use, so wait again. */
+  inUse?: () => boolean;
 }): IdleTracker {
   let idle = false;
   let held = false;
@@ -50,7 +53,8 @@ export function createIdleTracker({
     if (!running || held) return;
     timer = timers.setTimeout(() => {
       timer = null;
-      set(true);
+      if (inUse()) wait();
+      else set(true);
     }, delay);
   };
 
