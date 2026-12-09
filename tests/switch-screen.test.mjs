@@ -186,3 +186,18 @@ test("a failed picture swap keeps the current share, and says so", async () => {
   const stopped = { ...failing, screen: { async replaceTrack() { sharing = false; throw new Error("TrackInvalidError"); } } };
   assert.equal(await switchScreen(() => (sharing ? stopped : null), async () => stream(capture("video", "v2"))), "not-sharing");
 });
+
+// Added after review. Value: protects=switching to a silent screen whose old sound takes a retry
+// to withdraw reads as a clean switch; fails_when=it is reported as a sound that could not be
+// shared, though the new screen had none; why_new=review of helpdesk-1970; seam=publications here
+test("a silent new screen whose old sound needed a retry is a clean switch", async () => {
+  let tries = 0;
+  const share = {
+    screen: { async replaceTrack() {} },
+    screenAudio: { async replaceTrack() {} },
+    async publishAudio() {}, async withdrawAudio() {},
+    async unpublishAudio() { tries++; if (tries === 1) throw new Error("reconnecting"); },
+  };
+  assert.equal(await switchScreen(() => share, async () => stream(capture("video", "v"))), "switched");
+  assert.equal(tries, 2);
+});

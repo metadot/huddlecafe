@@ -97,7 +97,8 @@ export async function switchScreen(
           return "switched-old-sound-kept";
         }
       }
-      return "switched-without-sound";
+      // A silent new screen lost nothing: its old sound is gone, as wanted.
+      return audio ? "switched-without-sound" : "switched";
     }
     return "switched";
   } finally {
