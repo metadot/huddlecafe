@@ -34,8 +34,10 @@ export function useControlsIdle(): {
       delay: CONTROLS_IDLE_MS,
       onChange: setIdle,
       // The bar's microphone and camera menus open in a portal outside it,
-      // so its own focus and hover cannot see them: an open menu holds it.
-      inUse: () => document.querySelector("[data-radix-popper-content-wrapper]") !== null,
+      // so its own focus and hover cannot see them. Their triggers are in the
+      // bar, though, and say when their menu is open; a menu anywhere else on
+      // the page does not hold the bar.
+      inUse: () => document.querySelector('[data-office-controls] [aria-expanded="true"]') !== null,
     });
     tracker.current = idleTracker;
     const wake = () => idleTracker.activity();
