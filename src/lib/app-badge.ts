@@ -5,6 +5,10 @@
  * badge another window had set. Windows now tell each other their counts and
  * every one shows the highest: the same workspace open twice is not counted
  * twice, and the badge stays while any window has something waiting.
+ *
+ * A window can vanish without a goodbye (a discarded tab, a killed process),
+ * so a window with something waiting repeats its count on every `tick`, and a
+ * count not repeated within STALE_MS is dropped.
  */
 
 /** The part of a BroadcastChannel this needs. */
@@ -16,57 +20,86 @@ export interface BadgeChannel {
 
 type Message = { type: "count"; id: string; count: number } | { type: "ask" };
 
+/** How often a window should call `tick`. */
+export const BADGE_TICK_MS = 30_000;
+const STALE_MS = 75_000;
+
+export interface SharedBadge {
+  /** This window's own count changed. */
+  set(count: number): void;
+  /** Repeat this window's count and drop peers that stopped repeating theirs. */
+  tick(): void;
+  /** This window stops counting (closing, or signing out). Safe to call twice. */
+  close(): void;
+}
+
 export function createSharedBadge({
   channel,
   id,
   setBadge,
+  now = () => Date.now(),
 }: {
   channel: BadgeChannel;
   /** This window, unique among those open. */
   id: string;
   setBadge: (count: number) => void;
-}): {
-  /** This window's own count changed. */
-  set(count: number): void;
-  /** This window stops counting (closing, or signing out). */
-  close(): void;
-} {
-  const others = new Map<string, number>();
+  now?: () => number;
+}): SharedBadge {
+  const others = new Map<string, { count: number; at: number }>();
   let own = 0;
   let shown: number | null = null;
+  let closed = false;
   const apply = () => {
-    const count = Math.max(own, 0, ...others.values());
+    let count = own;
+    for (const peer of others.values()) count = Math.max(count, peer.count);
     if (count === shown) return;
     shown = count;
     setBadge(count);
+  };
+  const post = (message: Message) => {
+    if (!closed) channel.postMessage(message);
   };
 
   channel.onmessage = ({ data }) => {
     const message = data as Message;
     if (message?.type === "ask") {
-      if (own > 0) channel.postMessage({ type: "count", id, count: own } satisfies Message);
+      if (own > 0) post({ type: "count", id, count: own });
       return;
     }
     if (message?.type !== "count") return;
-    if (message.count > 0) others.set(message.id, message.count);
+    if (message.count > 0) others.set(message.id, { count: message.count, at: now() });
     else others.delete(message.id);
     apply();
   };
   // Learn what the windows already open have waiting.
-  channel.postMessage({ type: "ask" } satisfies Message);
+  post({ type: "ask" });
 
   return {
     set(count) {
+      if (closed) return;
       own = count;
-      channel.postMessage({ type: "count", id, count } satisfies Message);
+      post({ type: "count", id, count });
+      apply();
+    },
+    tick() {
+      if (closed) return;
+      if (own > 0) post({ type: "count", id, count: own });
+      const cutoff = now() - STALE_MS;
+      for (const [peer, { at }] of others) if (at < cutoff) others.delete(peer);
       apply();
     },
     close() {
-      own = 0;
-      channel.postMessage({ type: "count", id, count: 0 } satisfies Message);
+      if (closed) return;
+      post({ type: "count", id, count: 0 });
+      closed = true;
       channel.onmessage = null;
       channel.close();
+      // The icon is shared: leave it showing what the other windows still have.
+      own = 0;
       apply();
+      others.clear();
     },
   };
 }
+
+createSharedBadge.STALE_MS = STALE_MS;

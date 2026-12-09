@@ -270,9 +270,21 @@ test("the installed app's icon badge follows the unread count", async () => {
       useRef(initial) { const index = cursor++; return (slots[index] ??= { current: initial }); },
       useState: (initial) => { cursor++; return [initial, () => {}]; },
     };
-    const window = { addEventListener() {}, removeEventListener() {} };
-    // One window, alone: a channel nobody else is listening on.
-    class BroadcastChannel { onmessage = null; postMessage() {} close() {} }
+    const listeners = {};
+    const window = {
+      addEventListener(type, fn) { listeners[type] = fn; },
+      removeEventListener(type) { delete listeners[type]; },
+      setInterval: () => 1,
+      clearInterval() {},
+    };
+    // One window, alone: a channel nobody else is listening on. Like a real
+    // one, it throws once closed.
+    class BroadcastChannel {
+      onmessage = null;
+      closed = false;
+      postMessage() { if (this.closed) throw new Error("InvalidStateError"); }
+      close() { this.closed = true; }
+    }
     const loaded = new Function("require", "module", "exports", "document", "MutationObserver", "navigator", "window", "BroadcastChannel", outputText);
     loaded(
       (name) => {
@@ -283,6 +295,7 @@ test("the installed app's icon badge follows the unread count", async () => {
       sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, navigator, window, BroadcastChannel,
     );
     return {
+      fire: (type, event = {}) => listeners[type]?.(event),
       Title: (props) => { cursor = 0; return sourceModule.exports.UnreadTitle(props); },
       unmount: () => { for (const slot of slots.splice(0)) slot?.undo?.(); },
     };
@@ -292,13 +305,19 @@ test("the installed app's icon badge follows the unread count", async () => {
     setAppBadge: async (count) => { calls.push(["set", count]); },
     clearAppBadge: async () => { calls.push(["clear"]); },
   };
-  const { Title, unmount } = load(badging);
+  const { Title, unmount, fire } = load(badging);
   Title({ count: 3 });
   assert.deepEqual(calls.at(-1), ["set", 3], "three things waiting show as 3 on the app icon");
   Title({ count: 0 });
   assert.deepEqual(calls.at(-1), ["clear"], "nothing waiting, no badge");
   Title({ count: 120 });
   assert.deepEqual(calls.at(-1), ["set", 120]);
+  // Kept for Back: the page hides (its channel closes) and comes back without a remount.
+  fire("pagehide");
+  fire("pageshow", { persisted: true });
+  assert.deepEqual(calls.at(-1), ["set", 120], "back from Back, the badge shows the count again");
+  assert.doesNotThrow(() => Title({ count: 7 }), "a count change after Back does not hit the closed channel");
+  assert.deepEqual(calls.at(-1), ["set", 7]);
   unmount();
   assert.deepEqual(calls.at(-1), ["clear"], "signing out (the chat shell going away) clears the badge");
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { createSharedBadge } from "@/lib/app-badge";
+import { BADGE_TICK_MS, createSharedBadge, type SharedBadge } from "@/lib/app-badge";
 
 const PREFIX = /^\(\d+\+?\)\s*/;
 
@@ -50,31 +50,44 @@ export function UnreadTitle({ count }: { count: number }) {
   // and favicon above.
   // Other windows of the app share the icon, so the count goes through them
   // (createSharedBadge): a window with nothing unread must not clear theirs.
-  const badge = useRef<{ set(count: number): void; close(): void } | null>(null);
+  const badge = useRef<SharedBadge | null>(null);
+  const countRef = useRef(count);
   useEffect(() => {
     // No app badges here (most desktop browsers outside an installed app):
     // nothing to share, so no channel to keep open.
     if (typeof navigator === "undefined" || !("setAppBadge" in navigator)) return;
-    if (typeof BroadcastChannel === "undefined") {
-      badge.current = { set: setAppBadge, close: () => setAppBadge(0) };
-    } else {
-      badge.current = createSharedBadge({
-        channel: new BroadcastChannel("huddlecafe:app-badge"),
-        id: crypto.randomUUID(),
-        setBadge: setAppBadge,
-      });
-    }
-    const shared = badge.current;
+    const open = (): SharedBadge => {
+      const shared: SharedBadge = typeof BroadcastChannel === "undefined"
+        ? { set: setAppBadge, tick() {}, close: () => setAppBadge(0) }
+        : createSharedBadge({
+            channel: new BroadcastChannel("huddlecafe:app-badge"),
+            id: crypto.randomUUID(),
+            setBadge: setAppBadge,
+          });
+      shared.set(countRef.current);
+      return shared;
+    };
+    badge.current = open();
     // A closing window runs no effect cleanup: say goodbye on the way out.
-    const leave = () => shared.close();
+    // The page may instead be kept for Back and shown again without a
+    // remount, so it opens a fresh channel then.
+    const leave = () => badge.current?.close();
+    const back = (event: PageTransitionEvent) => {
+      if (event.persisted) badge.current = open();
+    };
+    const tick = window.setInterval(() => badge.current?.tick(), BADGE_TICK_MS);
     window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", back);
     return () => {
+      window.clearInterval(tick);
       window.removeEventListener("pagehide", leave);
-      shared.close();
-      if (badge.current === shared) badge.current = null;
+      window.removeEventListener("pageshow", back);
+      badge.current?.close();
+      badge.current = null;
     };
   }, []);
   useEffect(() => {
+    countRef.current = count;
     badge.current?.set(count);
   }, [count]);
 
