@@ -19,6 +19,16 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.2.1 (2026-12-10)
+
+### Fixes
+
+- **install:** send Resend mail over port 587 with STARTTLS
+
+### Upgrading
+
+From 0.2.x: run `sudo huddlecafe update`. No configuration change. No schema change; the previous image still runs on the same database. Only the app and CLI images change: the update restarts the app container for a few seconds.
+
 ## 0.2.0 (2026-12-08)
 
 The first public release. Huddle Cafe was developed privately from January 2026, and
