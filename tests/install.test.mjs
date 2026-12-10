@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { CliError } from "../scripts/cli/codes.mjs";
 import { hostConfig, mergeDaemonConfig } from "../scripts/cli/host.mjs";
 import {
-  checkAdminEmail, checkPublicIp, classifyRecord, isCloudflare, livekitCredentials, normalizeDomain, presetSettings, renderEnvFile, renderVersionFile, checkRelease,
+  checkAdminEmail, checkPublicIp, classifyRecord, isCloudflare, livekitCredentials, normalizeDomain, presetSettings, renderEnvFile, renderVersionFile, checkRelease, SMTP_PRESETS,
 } from "../scripts/cli/install-checks.mjs";
 import { lookupHosts, readiness, waitForDns } from "../scripts/cli/install.mjs";
 import { readJournal, recordStep } from "../scripts/cli/journal.mjs";
@@ -45,6 +45,9 @@ test("domains, addresses and mail presets are checked before anything is asked f
   assert.throws(() => checkPublicIp("2001:db8::1"), (error) => error.code === "HC_USAGE");
 
   assert.equal(presetSettings("resend").host, "smtp.resend.com");
+  assert.deepEqual([SMTP_PRESETS.resend.port, SMTP_PRESETS.resend.secure], ["587", "starttls"]);
+  // Some hosting providers block outbound 25 and 465 on new servers; a preset on either fails its test email there.
+  for (const name of Object.keys(SMTP_PRESETS)) assert.ok(!["25", "465"].includes(SMTP_PRESETS[name].port), name);
   assert.equal(presetSettings("mailgun", { region: "eu" }).host, "smtp.eu.mailgun.org");
   assert.equal(presetSettings("mailgun").host, "smtp.mailgun.org");
   assert.equal(presetSettings("ses").needsRegion, true);
@@ -73,7 +76,7 @@ test("DNS answers are classified against this server's address", () => {
 // is missing from VERSION, or the secret is short; why_new=install; seam=none; no_claim=Compose itself (cli.test)
 test("the files an install writes read back as written", () => {
   const answers = { appDomain: "office.acme.io", livekitDomain: "livekit.office.acme.io", adminEmail: "ops@acme.io", livekit: livekitCredentials(),
-    smtp: { host: "smtp.resend.com", port: "465", secure: "tls", user: "resend", password: `pa$$'"w\\rd`, from: "noreply@acme.io" } };
+    smtp: { host: "smtp.resend.com", port: "587", secure: "starttls", user: "resend", password: `pa$$'"w\\rd`, from: "noreply@acme.io" } };
   const values = parseEnvFile(renderEnvFile(answers));
   assert.equal(values.SMTP_PASSWORD, answers.smtp.password);
   assert.equal(values.APP_DOMAIN, "office.acme.io");

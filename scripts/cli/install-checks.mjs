@@ -14,9 +14,11 @@ import { GITHUB_ORIGIN } from "./test-harness.mjs";
  * Mail providers: what each fills in, what it still asks, and where to look
  * when a send fails. `user` is fixed when the provider fixes it; `userIsPassword`
  * means the token is both (Postmark). Hosts with a region take --smtp-region.
+ * Every preset uses port 587 with STARTTLS: some hosting providers block
+ * outbound ports 25 and 465 on new servers, and the test email then times out.
  */
 export const SMTP_PRESETS = {
-  resend: { host: "smtp.resend.com", port: "465", secure: "tls", user: "resend", password: "API key",
+  resend: { host: "smtp.resend.com", port: "587", secure: "starttls", user: "resend", password: "API key",
     hint: "The from address must be on a domain you verified in Resend.", dashboard: "https://resend.com/domains" },
   postmark: { host: "smtp.postmarkapp.com", port: "587", secure: "starttls", userIsPassword: true, password: "Server API token",
     hint: "Use a Server API token; the from address needs a confirmed sender signature or domain.", dashboard: "https://account.postmarkapp.com/servers" },
