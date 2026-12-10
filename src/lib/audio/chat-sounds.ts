@@ -102,6 +102,26 @@ export function primeChatSounds(): void {
 }
 
 /**
+ * The page's one audio context, for something else that needs Web Audio (the
+ * muted-talking check measures the microphone through it). Made outside a
+ * click it would stay suspended on Safari; this one is woken by the first
+ * click or key press, as the cues are. Do not close it.
+ */
+export function sharedAudioContext(): AudioContext | null {
+  if (typeof window === "undefined" || typeof AudioContext === "undefined") return null;
+  try {
+    audioContext ??= new AudioContext();
+  } catch {
+    return null;
+  }
+  if (audioContext.state !== "running") {
+    void audioContext.resume().catch(() => {});
+    primeChatSounds();
+  }
+  return audioContext;
+}
+
+/**
  * Whether chat sounds are muted in this browser. Reads the saved preference
  * the first time it is asked, so it works as a `useSyncExternalStore`
  * snapshot without an effect to seed it.

@@ -31,6 +31,8 @@ import { initializeAudio, playSound } from "@/lib/audio/sounds";
 import { attachRoomSounds } from "@/lib/audio/room-sounds";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { describeMediaError } from "@/lib/voice/media-errors";
+import { switchScreen } from "@/lib/voice/switch-screen";
+import { MutedTalkAlert } from "./muted-talk-alert";
 import { createMediaSync, createMicrophoneSync, type MicrophoneSync } from "@/lib/voice/media-sync";
 import { holdsMicrophoneForCall, publishMutedMicrophone } from "@/lib/voice/ios-microphone";
 import {
@@ -959,6 +961,8 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
           localParticipant.setScreenShareEnabled(enabled, {
             audio: true,
             selfBrowserSurface: "include",
+            // Chrome's own "share this tab instead", for a tab being shared.
+            surfaceSwitching: "include",
           }),
       },
       {
@@ -971,6 +975,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       }
     );
 
+    let switching = false;
     registerControls({
       toggleMicrophone: () => {
         micSync.toggle();
@@ -978,6 +983,49 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       },
       toggleCamera: () => cameraSync.toggle(),
       toggleScreenShare: () => screenShareSync.toggle(),
+      // Pick another screen while sharing: it replaces the current one inside
+      // the same share, so the people watching never see it stop.
+      switchScreenShare: () => {
+        // One switch at a time: a second press while the picker is open waits.
+        if (switching) return;
+        switching = true;
+        void switchScreen(
+          () => {
+            const screen = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
+            if (!active || !screen) return null;
+            const sound = localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track ?? null;
+            return {
+              screen,
+              screenAudio: sound,
+              publishAudio: (track) => localParticipant.publishTrack(track, { source: Track.Source.ScreenShareAudio }),
+              unpublishAudio: () => (sound ? localParticipant.unpublishTrack(sound) : Promise.resolve()),
+              withdrawAudio: (track) => localParticipant.unpublishTrack(track),
+            };
+          },
+          () => navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true,
+            selfBrowserSurface: "include",
+            surfaceSwitching: "include",
+          } as DisplayMediaStreamOptions),
+        ).then((result) => {
+          if (!active) return;
+          if (result === "switched") {
+            reportMediaError(null);
+          } else if (result === "unchanged") {
+            reportMediaError("Couldn't switch screens. You're still sharing the same one.");
+          } else if (result === "switched-without-sound") {
+            reportMediaError("Switched screens, but its sound could not be shared.");
+          } else if (result === "switched-old-sound-kept") {
+            reportMediaError("Switched screens, but the previous screen's sound may still be shared. Stop sharing to end it.");
+          }
+        }).catch((error: unknown) => {
+          // Nothing for a Cancel in the picker; a system block or a failed
+          // switch is explained, as when starting a share.
+          const message = describeMediaError("screen", error);
+          if (active && message) reportMediaError(message);
+        }).finally(() => { switching = false; });
+      },
       // Read through a ref: the hand is an attribute, so this closure would
       // otherwise keep whichever toggle existed when the controls registered.
       toggleHand: () => toggleHandRef.current(),
@@ -1095,6 +1143,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     <CallHandsContext.Provider value={callHands}>
       <MediaSoundEffects />
       <RoomSoundEffects />
+      <MutedTalkAlert />
       {children}
     </CallHandsContext.Provider>
   );
