@@ -42,6 +42,7 @@ import {
 } from "@/lib/audio/noise-suppression";
 import { useVoicePanel } from "./voice-panel-context";
 import { useRaisedHand, type RaisedHand } from "./use-raised-hand";
+import { createUnmuteIntent } from "@/lib/livekit/hands";
 import { useDeafenBroadcast } from "./use-deafened";
 import { MiniCall } from "./mini-call";
 import { workspacePath } from "@/lib/slug";
@@ -792,9 +793,27 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   const callHands = useRaisedHand(officeId);
   // Deafening is local; this tells the room, so their tile can say so.
   useDeafenBroadcast(officeId, deafened);
-  const { raisedAt: handRaisedAt, toggle: toggleHand } = callHands;
+  const { raisedAt: handRaisedAt, toggle: toggleHand, lower: lowerHand } = callHands;
   const toggleHandRef = useRef(toggleHand);
   useEffect(() => { toggleHandRef.current = toggleHand; }, [toggleHand]);
+  const lowerHandRef = useRef(lowerHand);
+  useEffect(() => { lowerHandRef.current = lowerHand; }, [lowerHand]);
+  // The hand the unmute would lower. A raise still on its way counts as up
+  // (now): lower() then waits for it, rather than the unmute finding no hand.
+  const raisingRef = useRef(callHands.raising);
+  useEffect(() => { raisingRef.current = callHands.raising; }, [callHands.raising]);
+  const handToLower = () => handRaisedAtRef.current ?? (raisingRef.current() ? Date.now() : null);
+  // Unmuting takes the floor your raised hand asked for, so the hand comes
+  // down. Only an unmute still wanted from the controls counts
+  // (createUnmuteIntent): a reconnect bringing the microphone back, a click
+  // that cancelled the unmute, or one that failed leaves the hand alone.
+  const [unmuteIntent] = useState(createUnmuteIntent);
+  const handRaisedAtRef = useRef(handRaisedAt);
+  useEffect(() => { handRaisedAtRef.current = handRaisedAt; }, [handRaisedAt]);
+  const micOn = localParticipant?.isMicrophoneEnabled ?? false;
+  useEffect(() => {
+    if (micOn && unmuteIntent.micTurnedOn(handToLower())) lowerHandRef.current();
+  }, [micOn, unmuteIntent]);
 
   // Noise suppression for the microphone. One engine for the life of this
   // runtime: it keeps its AudioContext across a room switch and lets go when
@@ -901,7 +920,17 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     const micSync = createMicrophoneSync(localParticipant, {
       isActive,
       onSuccess: () => reportMediaError(null),
-      onError: reportMediaError,
+      onError: (message) => {
+        // The sync has already settled what it still wants: a failure a newer
+        // unmute superseded leaves that unmute's intent in place.
+        unmuteIntent.failed(micSync.wantsOn);
+        // A mute that failed with an unmute queued behind it leaves the
+        // microphone on as wanted: no change will come to spend the intent, so
+        // settle it now.
+        if (micSync.wantsOn && localParticipant.isMicrophoneEnabled
+          && unmuteIntent.micTurnedOn(handToLower())) lowerHandRef.current();
+        reportMediaError(message);
+      },
     });
     micSyncRef.current = micSync;
 
@@ -943,7 +972,10 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     );
 
     registerControls({
-      toggleMicrophone: () => micSync.toggle(),
+      toggleMicrophone: () => {
+        micSync.toggle();
+        unmuteIntent.requested(micSync.wantsOn);
+      },
       toggleCamera: () => cameraSync.toggle(),
       toggleScreenShare: () => screenShareSync.toggle(),
       // Read through a ref: the hand is an attribute, so this closure would
@@ -956,9 +988,12 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     return () => {
       active = false;
       micSyncRef.current = null;
+      // An unmute asked for in this call ends with it: a change still on its
+      // way when you leave or switch rooms must not lower a hand raised next.
+      unmuteIntent.requested(false);
       registerControls(null);
     };
-  }, [officeId, localParticipant, room, registerControls, reportMediaError]);
+  }, [officeId, localParticipant, room, registerControls, reportMediaError, unmuteIntent]);
 
   // Keep the published state in sync with the local participant. We subscribe
   // to the participant's own track events rather than depending on a
@@ -1052,7 +1087,9 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
     deafenedRef.current = deafened;
     if (!deafened) return;
     micSyncRef.current?.turnOff();
-  }, [deafened]);
+    // A deafen is a request to stay muted, so a pending unmute no longer counts.
+    unmuteIntent.requested(false);
+  }, [deafened, unmuteIntent]);
 
   return (
     <CallHandsContext.Provider value={callHands}>

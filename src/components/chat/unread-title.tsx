@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { BADGE_TICK_MS, createSharedBadge, type SharedBadge } from "@/lib/app-badge";
 
 const PREFIX = /^\(\d+\+?\)\s*/;
 
@@ -42,6 +44,53 @@ export function UnreadTitle({ count }: { count: number }) {
   // Repaint when the palette changes, not only when the count does: an admin switching
   // the workspace theme leaves the unread count alone, and the badge would otherwise keep
   // the previous theme's colours until the next message arrived.
+  // An installed app (Dock, Home Screen) has no tab strip: its icon carries the
+  // count instead. Browsers without app badges, or ones that refuse (the page
+  // is not installed, iOS without notification permission), keep the title
+  // and favicon above.
+  // Other windows of the app share the icon, so the count goes through them
+  // (createSharedBadge): a window with nothing unread must not clear theirs.
+  const badge = useRef<SharedBadge | null>(null);
+  const countRef = useRef(count);
+  useEffect(() => {
+    // No app badges here (most desktop browsers outside an installed app):
+    // nothing to share, so no channel to keep open.
+    if (typeof navigator === "undefined" || !("setAppBadge" in navigator)) return;
+    const open = (): SharedBadge => {
+      const shared: SharedBadge = typeof BroadcastChannel === "undefined"
+        ? { set: setAppBadge, tick() {}, close: () => setAppBadge(0) }
+        : createSharedBadge({
+            channel: new BroadcastChannel("huddlecafe:app-badge"),
+            id: crypto.randomUUID(),
+            setBadge: setAppBadge,
+          });
+      shared.set(countRef.current);
+      return shared;
+    };
+    badge.current = open();
+    // A closing window runs no effect cleanup: say goodbye on the way out.
+    // The page may instead be kept for Back and shown again without a
+    // remount, so it opens a fresh channel then.
+    const leave = () => badge.current?.close();
+    const back = (event: PageTransitionEvent) => {
+      if (event.persisted) badge.current = open();
+    };
+    const tick = window.setInterval(() => badge.current?.tick(), BADGE_TICK_MS);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", back);
+    return () => {
+      window.clearInterval(tick);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", back);
+      badge.current?.close();
+      badge.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    countRef.current = count;
+    badge.current?.set(count);
+  }, [count]);
+
   const [themeTick, setThemeTick] = useState(0);
   useEffect(() => {
     const root = document.documentElement;
@@ -102,4 +151,22 @@ export function UnreadTitle({ count }: { count: number }) {
   }, [count, themeTick]);
 
   return null;
+}
+
+type BadgingNavigator = {
+  setAppBadge?: (count?: number) => Promise<void>;
+  clearAppBadge?: () => Promise<void>;
+};
+
+/** Put `count` on the installed app's icon, or take the badge off at zero. */
+function setAppBadge(count: number): void {
+  if (typeof navigator === "undefined") return;
+  const badging = navigator as BadgingNavigator;
+  try {
+    const done = count > 0 ? badging.setAppBadge?.(count) : badging.clearAppBadge?.();
+    // Not installed, or no permission: the title and favicon still say it.
+    void done?.catch(() => {});
+  } catch {
+    // A browser that throws instead of rejecting is the same case.
+  }
 }

@@ -40,6 +40,10 @@ export function useRaisedHand(officeId: string): {
   /** When your own hand went up, or null. */
   raisedAt: number | null;
   toggle: () => void;
+  /** Take your hand down, after any change already on its way. */
+  lower: () => void;
+  /** Whether a raise has been sent and not yet answered. */
+  raising: () => boolean;
   /** Why the last change failed, if it did. */
   error: string | null;
   /** Everyone with a hand up, first to raise first. */
@@ -57,8 +61,6 @@ export function useRaisedHand(officeId: string): {
    */
   const [now, setNow] = useState(() => Date.now());
   const readTheClock = () => setNow(Date.now());
-  // One change at a time, so a double press cannot race itself.
-  const changing = useRef(false);
   /**
    * What we last asked for, until LiveKit's broadcast of it comes back.
    * The server's answer and the attribute change travel separately, so for a
@@ -111,21 +113,54 @@ export function useRaisedHand(officeId: string): {
     return () => window.clearTimeout(timer);
   }, [failure]);
 
-  const toggle = useCallback(() => {
-    if (changing.current) return;
-    changing.current = true;
-    const raise = ownRaisedAt === null;
+  /**
+   * The changes on their way to the server, one per room: a room switch neither blocks the new room's button nor sends this room's
+   * queued lower to the next one. `lowerAfter` holds the raise a lower was
+   * asked for behind (unmuting just after raising); the lower runs only if
+   * that raise went through.
+   */
+  const inFlight = useRef(new Map<string, { raise: boolean }>());
+  const lowerAfter = useRef<{ raise: boolean } | null>(null);
+  const sendRef = useRef<(office: string, raise: boolean) => void>(() => {});
+  const send = useCallback((office: string, raise: boolean) => {
+    const mine = { raise };
+    inFlight.current.set(office, mine);
     setFailure(null);
-    void setRaisedHand(officeId, raise)
+    let raised = false;
+    void setRaisedHand(office, raise)
       .then((result) => {
         // Hold what we asked for until the room is told; on a refusal the
         // button goes back to describing the attribute, and says why.
-        if (result.success) setAsked({ officeId, raisedAt: result.data.handRaisedAt });
-        else setFailure({ officeId, message: result.error });
+        if (result.success) {
+          raised = raise;
+          setAsked({ officeId: office, raisedAt: result.data.handRaisedAt });
+        } else setFailure({ officeId: office, message: result.error });
       })
-      .catch(() => setFailure({ officeId, message: "Your hand could not be changed. Try again." }))
-      .finally(() => { changing.current = false; });
-  }, [officeId, ownRaisedAt]);
+      .catch(() => setFailure({ officeId: office, message: "Your hand could not be changed. Try again." }))
+      .finally(() => {
+        if (inFlight.current.get(office) === mine) inFlight.current.delete(office);
+        if (lowerAfter.current !== mine) return;
+        lowerAfter.current = null;
+        if (raised) sendRef.current(office, false);
+      });
+  }, []);
+  useEffect(() => { sendRef.current = send; }, [send]);
+
+  const toggle = useCallback(() => {
+    if (inFlight.current.has(officeId)) return;
+    send(officeId, ownRaisedAt === null);
+  }, [send, officeId, ownRaisedAt]);
+
+  /** Take your hand down: now, or once a raise already on its way lands. */
+  const lower = useCallback(() => {
+    const pending = inFlight.current.get(officeId);
+    if (pending) {
+      // A lower on its way already does the job.
+      if (pending.raise) lowerAfter.current = pending;
+      return;
+    }
+    if (ownRaisedAt !== null) send(officeId, false);
+  }, [send, officeId, ownRaisedAt]);
 
   // Every hand up has a moment when it stops being up, and nothing arrives to
   // announce it: wake once for the nearest one and draw again. A lapsed
@@ -145,7 +180,9 @@ export function useRaisedHand(officeId: string): {
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
 
-  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, hands, error };
+  const raising = useCallback(() => inFlight.current.get(officeId)?.raise === true, [officeId]);
+
+  return { raised: ownRaisedAt !== null, raisedAt: ownRaisedAt, toggle, lower, raising, hands, error };
 }
 
 export { HAND_RAISE_MS };

@@ -60,6 +60,49 @@ export function handExpiresIn(raisedAt: number, now = Date.now()): number {
 }
 
 /**
+ * Whether turning your microphone on should take your hand down. A raised
+ * hand asks for the floor, and unmuting is taking it, so the hand has done its
+ * job. Only an unmute you asked for counts: the microphone coming back after a
+ * reconnect is not you speaking up, and an unmute that failed leaves it up.
+ */
+export function lowersHandOnUnmute(
+  change: { askedToUnmute: boolean; micOn: boolean; handRaisedAt: number | null },
+  now = Date.now()
+): boolean {
+  return change.askedToUnmute && change.micOn && isHandRaised(change.handRaisedAt, now);
+}
+
+/**
+ * Whether the person asked to unmute, for `lowersHandOnUnmute`. The intent
+ * follows the request, not the microphone: a second click that cancels a
+ * pending unmute, or an unmute that failed, leaves nothing behind for a later
+ * mic-on (a reconnect, say) to spend.
+ */
+export function createUnmuteIntent(): {
+  /** The controls asked for this microphone state (the media sync's `wantsOn`). */
+  requested(wantsOn: boolean): void;
+  /**
+   * A microphone change failed. `stillWanted` is the media sync's `wantsOn`
+   * afterwards: false when the failed change was the latest request, true when
+   * a newer unmute superseded it and is still on its way.
+   */
+  failed(stillWanted: boolean): void;
+  /** The microphone came on: should the hand come down? Spends the intent. */
+  micTurnedOn(handRaisedAt: number | null, now?: number): boolean;
+} {
+  let asked = false;
+  return {
+    requested(wantsOn) { asked = wantsOn; },
+    failed(stillWanted) { asked = asked && stillWanted; },
+    micTurnedOn(handRaisedAt, now = Date.now()) {
+      const askedToUnmute = asked;
+      asked = false;
+      return lowersHandOnUnmute({ askedToUnmute, micOn: true, handRaisedAt }, now);
+    },
+  };
+}
+
+/**
  * The attribute change that raises or lowers a hand. An empty string removes
  * the key, which is how LiveKit deletes one.
  */

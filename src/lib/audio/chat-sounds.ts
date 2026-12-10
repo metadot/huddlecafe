@@ -47,11 +47,58 @@ function context(): AudioContext | null {
     // later: a context still suspended now would schedule against a frozen
     // clock and fire whenever it eventually wakes, so the caller is told
     // nothing played instead.
-    if (audioContext.state === "suspended") void audioContext.resume();
-    return audioContext.state === "running" ? audioContext : null;
+    // ("interrupted" is Safari's state after a phone call or another app took
+    // the audio; it resumes the same way.)
+    if (audioContext.state !== "running") void audioContext.resume();
+    if (audioContext.state === "running") return audioContext;
+    // Still parked: wake it on the person's next click or key press, so the
+    // next cue is heard even if this one is not.
+    primeChatSounds();
+    return null;
   } catch {
     return null;
   }
+}
+
+// Browsers only let audio start from a click or a key press. A cue that comes
+// from a timer (a knock found by the door poll, a message by the unread poll)
+// is never one, so without this the context stays suspended and every arrival
+// is silent until the person happens to click again. Safari is stricter still:
+// it does not count an earlier click, only a resume made inside one. So the
+// first click or key press anywhere wakes the context, and the listeners go as
+// soon as it runs.
+const UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend"] as const;
+let unlockArmed = false;
+
+function unlock(): void {
+  let ctx: AudioContext;
+  try {
+    ctx = audioContext ??= new AudioContext();
+    // The resume must start inside the gesture; it resolves a moment later.
+    if (ctx.state !== "running") {
+      void ctx.resume().then(() => { if (ctx.state === "running") disarmUnlock(); }, () => {});
+    }
+  } catch {
+    return;
+  }
+  if (ctx.state === "running") disarmUnlock();
+}
+
+function disarmUnlock(): void {
+  if (!unlockArmed) return;
+  unlockArmed = false;
+  for (const type of UNLOCK_EVENTS) window.removeEventListener(type, unlock, true);
+}
+
+/**
+ * Get chat sounds ready before the first cue is due: call it when a component
+ * that may sound later mounts (the knock inbox does). Safe to call often.
+ */
+export function primeChatSounds(): void {
+  if (unlockArmed || typeof window === "undefined") return;
+  if (audioContext?.state === "running") return;
+  unlockArmed = true;
+  for (const type of UNLOCK_EVENTS) window.addEventListener(type, unlock, true);
 }
 
 /**

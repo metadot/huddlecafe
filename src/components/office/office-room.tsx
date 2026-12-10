@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useVoicePanel } from "./voice-panel-context";
 import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
+import { useControlsIdle } from "./use-controls-idle";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { CONTROL_BAR_TONE } from "./media-tones";
 import {
@@ -723,6 +724,8 @@ function RoomContent({
   // not to every page the call now survives.
   useKeyboardShortcuts({ onToggleMic: voice.toggleMicrophone, onToggleVideo: voice.toggleCamera,
     onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
+  // The meeting buttons fade while the person is still, and come back on a move.
+  const controls = useControlsIdle();
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [expandedShare, setExpandedShare] = useState(false);
   // The share sessions the person clicked back to the grid from; a new share
@@ -921,7 +924,18 @@ function RoomContent({
 
       {/* Control Bar */}
       <div id="room-media-feedback" role="status" className="px-4 py-3 text-base text-shut empty:hidden">{voice.mediaError && <><p>{voice.mediaError}</p><MicrophoneRecovery message={voice.mediaError} /></>}</div>
-      <div data-office-controls className="lk-control-bar">
+      <div
+        data-office-controls
+        data-idle={controls.idle && !voice.mediaError ? "" : undefined}
+        className={cn(
+          "lk-control-bar transition-opacity duration-300 motion-reduce:transition-none",
+          // An error is something to read and act on, so it keeps the buttons up.
+          // Faded, the bar cannot be hit: a tap on what looks like empty space
+          // only wakes it, rather than pressing a button nobody could see.
+          controls.idle && !voice.mediaError && "pointer-events-none opacity-0"
+        )}
+        {...controls.holdProps}
+      >
         <div data-call-control="microphone" className="lk-button-group">
           <ControlBarToggle
             descriptionId={voice.mediaError ? "room-media-feedback" : undefined}

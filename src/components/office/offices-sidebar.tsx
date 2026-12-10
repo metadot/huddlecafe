@@ -289,14 +289,13 @@ export function OfficesSidebar({
 
               return (
                 <motion.div key={office.id} className="pb-0.5" variants={itemVariants} custom={index}>
-                  {/* Office row: link plus a visible settings cog for the tenant/manager */}
+                  {/* The whole room takes a dragged person: its name and the
+                      people listed under it, which is where a person looks like
+                      they belong. The outline marks that whole block. */}
                   <div
-                    data-office-row={office.id}
+                    data-office-drop={office.id}
                     className={cn(
-                      "group relative flex items-center rounded-row transition-colors",
-                      isActive
-                        ? "bg-raised text-ink"
-                        : "text-ink-2 hover:bg-raised hover:text-ink",
+                      "rounded-row",
                       // While someone is being dragged: the rooms they can go to, and the one under the pointer.
                       dragging && canMovePerson(office, dragging.userId, dragging.fromOfficeId)
                         && "outline-1 -outline-offset-1 outline-dashed outline-accent-text/60",
@@ -309,7 +308,12 @@ export function OfficesSidebar({
                         event.dataTransfer.dropEffect = "move";
                         setDropTarget(office.id);
                       },
-                      onDragLeave: () => setDropTarget((target) => (target === office.id ? null : target)),
+                      // Moving between the name and the people inside fires a leave
+                      // on the way; only leaving the block clears it.
+                      onDragLeave: (event: React.DragEvent) => {
+                        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                        setDropTarget((target) => (target === office.id ? null : target));
+                      },
                       onDrop: (event: React.DragEvent) => {
                         event.preventDefault();
                         setDropTarget(null);
@@ -326,6 +330,16 @@ export function OfficesSidebar({
                         void movePerson({ userId: person.userId, name: person.name }, office);
                       },
                     } : {})}
+                  >
+                  {/* Office row: link plus a visible settings cog for the tenant/manager */}
+                  <div
+                    data-office-row={office.id}
+                    className={cn(
+                      "group relative flex items-center rounded-row transition-colors",
+                      isActive
+                        ? "bg-raised text-ink"
+                        : "text-ink-2 hover:bg-raised hover:text-ink"
+                    )}
                   >
                     {isActive ? (
                       <motion.span
@@ -509,6 +523,7 @@ export function OfficesSidebar({
                       </AnimatePresence>
                     </ul>
                   )}
+                  </div>
                 </motion.div>
               );
             })

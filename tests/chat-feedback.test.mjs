@@ -223,10 +223,13 @@ test("the tab title gets the unread count when the page title arrives after it",
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
   });
   const sourceModule = { exports: {} };
-  const react = { useEffect: (fn) => { fn(); }, useState: (initial) => [initial, () => {}] };
-  new Function("require", "module", "exports", "document", "MutationObserver", outputText)(
-    (name) => (name === "react" ? react : createRequire(filename)(name)),
-    sourceModule, sourceModule.exports, dom.document, dom.MutationObserver,
+  const react = { useEffect: (fn) => { fn(); }, useRef: (initial) => ({ current: initial }), useState: (initial) => [initial, () => {}] };
+  // The app badge is not under test here (see the icon badge test below).
+  const quietBadge = { createSharedBadge: () => ({ set() {}, close() {} }) };
+  const window = { addEventListener() {}, removeEventListener() {} };
+  new Function("require", "module", "exports", "document", "MutationObserver", "window", outputText)(
+    (name) => (name === "react" ? react : name === "@/lib/app-badge" ? quietBadge : createRequire(filename)(name)),
+    sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, window,
   );
   const { UnreadTitle: Title } = sourceModule.exports;
   Title({ count: 2 });
@@ -237,4 +240,138 @@ test("the tab title gets the unread count when the page title arrives after it",
   dom.mutated(dom.head);
   assert.equal(dom.document.title, "(2) Huddle Cafe", "the title the tab shows carries the count");
   assert.equal(dom.titles.length, 1, "and it is the only title, so no stale copy can surface later");
+});
+
+// Value: protects=an installed app's icon (Dock, Home Screen) carries the same count as
+// the tab title, and drops it once everything is read; fails_when=the badge is never
+// set, outlives the unread count, or a browser without app badges throws;
+// why_new=installed apps showed nothing on their icon (helpdesk-1975); seam=a fake
+// navigator; no_claim=how each OS draws the badge, or iOS's notification permission
+test("the installed app's icon badge follows the unread count", async () => {
+  const filename = path.resolve("src/components/chat/unread-title.tsx");
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const load = (navigator) => {
+    const dom = titleDocument();
+    const sourceModule = { exports: {} };
+    // Hooks by call order, as React keeps them: an effect runs again only when its deps change.
+    const slots = [];
+    let cursor = 0;
+    const react = {
+      useEffect(fn, deps) {
+        const index = cursor++;
+        const slot = slots[index];
+        if (slot && deps && slot.deps && deps.every((dep, i) => Object.is(dep, slot.deps[i]))) return;
+        slot?.undo?.();
+        const undo = fn();
+        slots[index] = { deps, undo: typeof undo === "function" ? undo : null };
+      },
+      useRef(initial) { const index = cursor++; return (slots[index] ??= { current: initial }); },
+      useState: (initial) => { cursor++; return [initial, () => {}]; },
+    };
+    const listeners = {};
+    const window = {
+      addEventListener(type, fn) { listeners[type] = fn; },
+      removeEventListener(type) { delete listeners[type]; },
+      setInterval: () => 1,
+      clearInterval() {},
+    };
+    // One window, alone: a channel nobody else is listening on. Like a real
+    // one, it throws once closed.
+    class BroadcastChannel {
+      onmessage = null;
+      closed = false;
+      postMessage() { if (this.closed) throw new Error("InvalidStateError"); }
+      close() { this.closed = true; }
+    }
+    const loaded = new Function("require", "module", "exports", "document", "MutationObserver", "navigator", "window", "BroadcastChannel", outputText);
+    loaded(
+      (name) => {
+        if (name === "react") return react;
+        if (name === "@/lib/app-badge") return createRequire(filename)("../../lib/app-badge.ts");
+        return createRequire(filename)(name);
+      },
+      sourceModule, sourceModule.exports, dom.document, dom.MutationObserver, navigator, window, BroadcastChannel,
+    );
+    return {
+      fire: (type, event = {}) => listeners[type]?.(event),
+      Title: (props) => { cursor = 0; return sourceModule.exports.UnreadTitle(props); },
+      unmount: () => { for (const slot of slots.splice(0)) slot?.undo?.(); },
+    };
+  };
+  const calls = [];
+  const badging = {
+    setAppBadge: async (count) => { calls.push(["set", count]); },
+    clearAppBadge: async () => { calls.push(["clear"]); },
+  };
+  const { Title, unmount, fire } = load(badging);
+  Title({ count: 3 });
+  assert.deepEqual(calls.at(-1), ["set", 3], "three things waiting show as 3 on the app icon");
+  Title({ count: 0 });
+  assert.deepEqual(calls.at(-1), ["clear"], "nothing waiting, no badge");
+  Title({ count: 120 });
+  assert.deepEqual(calls.at(-1), ["set", 120]);
+  // Kept for Back: the page hides (its channel closes) and comes back without a remount.
+  fire("pagehide");
+  fire("pageshow", { persisted: true });
+  assert.deepEqual(calls.at(-1), ["set", 120], "back from Back, the badge shows the count again");
+  assert.doesNotThrow(() => Title({ count: 7 }), "a count change after Back does not hit the closed channel");
+  assert.deepEqual(calls.at(-1), ["set", 7]);
+  unmount();
+  assert.deepEqual(calls.at(-1), ["clear"], "signing out (the chat shell going away) clears the badge");
+
+  // A browser without app badges, or one that refuses (not installed, no permission).
+  const plain = load({});
+  assert.doesNotThrow(() => plain.Title({ count: 2 }));
+  const refusing = load({ setAppBadge: () => Promise.reject(new Error("NotAllowedError")), clearAppBadge: () => Promise.reject(new Error("no")) });
+  refusing.Title({ count: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 0)); // an unhandled rejection would fail the run
+});
+
+// Value: protects=a knock (or any chat cue) is heard by someone who has not clicked
+// since the page loaded the audio context; fails_when=the cue context is created
+// or woken outside a click or key press (a timer, a poll) and stays suspended, so
+// every knock is silent; why_new=nothing resumed the cue context on a gesture;
+// seam=window listeners and a fake autoplay policy;
+// no_claim=real browser autoplay rules (checked by hand in Chrome)
+test("the first click or key press unlocks chat sounds, so a later knock is heard", () => {
+  const played = [];
+  const listeners = new Map();
+  const removed = [];
+  let inGesture = false;
+  const node = () => ({ connect() {}, start() {}, stop() {},
+    frequency: { setValueAtTime() {} },
+    gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } });
+  // Autoplay policy: a context starts suspended, and only a resume() made
+  // inside a user gesture wakes it.
+  class SuspendedAudioContext {
+    state = "suspended";
+    currentTime = 0;
+    destination = {};
+    createOscillator() { played.push("osc"); return node(); }
+    createGain() { return node(); }
+    resume() { if (inGesture) this.state = "running"; return Promise.resolve(); }
+  }
+  const window = {
+    AudioContext: SuspendedAudioContext,
+    addEventListener(type, listener) { listeners.set(type, listener); },
+    removeEventListener(type) { removed.push(type); listeners.delete(type); },
+    localStorage: { getItem: () => null, setItem() {} },
+  };
+  const sounds = loadModule("src/lib/audio/chat-sounds.ts", { AudioContext: SuspendedAudioContext, window });
+
+  sounds.primeChatSounds();
+  sounds.resetChatSoundThrottle();
+  assert.equal(sounds.playChatSound("knock"), false, "nothing can sound before the page has been touched");
+
+  for (const type of ["pointerdown", "keydown"]) assert.ok(listeners.has(type), `waits for a ${type}`);
+  inGesture = true;
+  listeners.get("pointerdown")();
+  inGesture = false;
+
+  sounds.resetChatSoundThrottle();
+  assert.equal(sounds.playChatSound("knock"), true, "a knock after the first click is heard");
+  assert.ok(played.length >= 3, "the knock's three taps reached the audio context");
+  assert.ok(removed.includes("pointerdown") && removed.includes("keydown"), "the unlock listeners go once audio runs");
 });
