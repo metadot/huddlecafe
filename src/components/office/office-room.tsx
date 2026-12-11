@@ -932,9 +932,11 @@ function RoomContent({
           </div>
         ) : (
           // A person is featured, with the thumbnail strip on the right.
-          // On a phone the person sits on top and the others wrap below.
+          // On a phone the person sits on top and the others wrap below. The
+          // person gets most of the screen's height, not a 16:9 box: a phone
+          // camera is often portrait, and the camera-off card needs the room.
           <div data-stage-layout="featured" className="flex flex-col gap-3 sm:h-full sm:flex-row sm:gap-4">
-            <div className="aspect-video w-full shrink-0 sm:aspect-auto sm:min-w-0 sm:flex-1">
+            <div data-stage-featured-person className="h-[60dvh] max-h-[36rem] min-h-56 w-full shrink-0 sm:h-auto sm:max-h-none sm:min-h-0 sm:min-w-0 sm:flex-1">
               <FeaturedView trackRef={featuredTrack} onClick={handleFeaturedViewClick} />
             </div>
             <div data-featured-strip className="w-full sm:w-48 sm:flex-shrink-0 sm:overflow-y-auto">

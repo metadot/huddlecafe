@@ -63,4 +63,10 @@ test("with a screen or a person featured, a phone stacks the stage and never scr
   assert.ok(spotlight[1].split(/\s+/).includes("grid-cols-2"), "people under a shared screen wrap in two columns on a phone");
   assert.ok(featured[3].split(/\s+/).includes("grid-cols-2"), "people beside a featured person wrap in two columns on a phone");
   assert.ok(featured[1].split(/\s+/).includes("flex-col"), "the featured person sits above the others on a phone");
+  const person = source.match(/data-stage-featured-person className="([^"]+)"/);
+  assert.ok(person, "found the featured person's box");
+  const box = person[1].split(/\s+/);
+  assert.ok(!box.includes("aspect-video"), "a featured person is not squeezed into a 16:9 box on a phone");
+  const minRem = Number((box.find((c) => /^min-h-\d+$/.test(c)) ?? "min-h-0").slice(6)) / 4;
+  assert.ok(minRem * 16 >= 200, "the box is tall enough for the camera-off card (about 196 px)");
 });
