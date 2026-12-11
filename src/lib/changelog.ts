@@ -90,7 +90,22 @@ export function isUpgradeNotes(section: ChangelogSection): boolean {
   return /^upgrad/i.test(section.title ?? "");
 }
 
-/** Inline text: plain runs, **strong**, `code`, and http(s) [links](url). */
+/** Where CHANGELOG.md's repository-relative links, such as docs/INSTALL.md, lead. */
+const REPOSITORY_FILES = "https://github.com/metadot/huddlecafe/blob/main/";
+
+/**
+ * A link target the page may open: an http(s) URL, or a path relative to the
+ * repository, resolved to the file on the public repository. Anything else
+ * (another scheme, "//host", a path that climbs out of the repository) is null.
+ */
+function linkTarget(target: string): string | null {
+  if (/^https?:\/\//i.test(target)) return target;
+  if (/^[a-z][a-z0-9+.-]*:|^[/\\]/i.test(target)) return null;
+  const url = new URL(target, REPOSITORY_FILES);
+  return url.href.startsWith(REPOSITORY_FILES) ? url.href : null;
+}
+
+/** Inline text: plain runs, **strong**, `code`, and [links](url) that linkTarget allows. */
 export type ChangelogInline =
   | { kind: "text"; text: string }
   | { kind: "strong"; text: string }
@@ -99,13 +114,15 @@ export type ChangelogInline =
 
 export function parseInline(text: string): ChangelogInline[] {
   const parts: ChangelogInline[] = [];
-  const pattern = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const pattern = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^\s)]+)\)/g;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
+    const href = match[4] === undefined ? null : linkTarget(match[4]);
+    if (match[4] !== undefined && !href) continue;
     if (match.index > last) parts.push({ kind: "text", text: text.slice(last, match.index) });
     if (match[1] !== undefined) parts.push({ kind: "strong", text: match[1] });
     else if (match[2] !== undefined) parts.push({ kind: "code", text: match[2] });
-    else parts.push({ kind: "link", text: match[3], href: match[4] });
+    else parts.push({ kind: "link", text: match[3], href: href! });
     last = match.index + match[0].length;
   }
   if (last < text.length) parts.push({ kind: "text", text: text.slice(last) });

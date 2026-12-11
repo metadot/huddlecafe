@@ -89,6 +89,21 @@ test("inline text keeps strong, code and http links, and nothing else", () => {
   assert.deepEqual(parseInline("[x](javascript:alert(1)) <b>"), [{ kind: "text", text: "[x](javascript:alert(1)) <b>" }]);
 });
 
+// Value: protects=the 0.2.0 notes' link to the install guide opens it instead of showing raw
+// Markdown; fails_when=a repository-relative link stays text, or a scheme-relative, data: or
+// mailto: target becomes a link; why_new=review of the changelog page; seam=none; no_claim=styling
+test("repository-relative links open the file on the public repository", () => {
+  assert.deepEqual(parseInline("([docs/INSTALL.md](docs/INSTALL.md#install-with-one-command))"), [
+    { kind: "text", text: "(" },
+    { kind: "link", text: "docs/INSTALL.md", href: "https://github.com/metadot/huddlecafe/blob/main/docs/INSTALL.md#install-with-one-command" },
+    { kind: "text", text: ")" },
+  ]);
+  assert.equal(parseInline("[guide](./PRODUCTION.md)")[0].href, "https://github.com/metadot/huddlecafe/blob/main/PRODUCTION.md");
+  for (const target of ["//evil.example/x", "data:text/html,x", "mailto:a@b.c", "../../../other/repo", "/metadot/other"]) {
+    assert.deepEqual(parseInline(`[x](${target})`), [{ kind: "text", text: `[x](${target})` }], target);
+  }
+});
+
 const nodes = (tree) => (Array.isArray(tree) ? tree.flatMap(nodes) : React.isValidElement(tree) ? [tree, ...nodes(tree.props.children)] : []);
 const expand = (tree) => {
   if (Array.isArray(tree)) return tree.map(expand);
