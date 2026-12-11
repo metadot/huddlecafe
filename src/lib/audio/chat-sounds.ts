@@ -9,9 +9,10 @@
  *   receive  a message arrived in the thread you have open. Softest of the three.
  *   notify   a message arrived elsewhere: another thread, a closed panel, or a
  *            background tab. Brighter, so it reads as "go look".
- *   knock    three taps on a door. For the person inside it is an arrival
- *            (Do not disturb silences it); for the knocker it is feedback
- *            for their own knock, played with `{ self: true }` like a send.
+ *   knock    taps on a door, the loudest cue: someone is waiting. For the
+ *            person inside it is an arrival, two rounds of three taps (Do not
+ *            disturb silences it); for the knocker it is feedback for their
+ *            own knock, one quieter round played with `{ self: true }`.
  *            It sounds the same whether the room is occupied or empty, so
  *            hearing your own knock never tells you who is inside.
  *
@@ -176,7 +177,7 @@ export function setChatSoundsDoNotDisturb(value: boolean): void {
   doNotDisturb = value;
 }
 
-type Note = { frequency: number; duration: number; delay: number; volume: number };
+type Note = { frequency: number; duration: number; delay: number; volume: number; wave?: OscillatorType };
 
 const VOICES: Record<ChatSound, Note[]> = {
   // A single soft tick, up a fifth at the tail: "gone".
@@ -194,14 +195,34 @@ const VOICES: Record<ChatSound, Note[]> = {
     { frequency: 1046.5, duration: 0.07, delay: 0, volume: 0.075 },
     { frequency: 1318.51, duration: 0.11, delay: 0.07, volume: 0.065 },
   ],
-  // Three low taps: a knuckle on wood, not a chime. Low and short enough
-  // that three of them still read as one knock.
-  knock: [
-    { frequency: 196, duration: 0.07, delay: 0, volume: 0.14 },
-    { frequency: 196, duration: 0.07, delay: 0.16, volume: 0.14 },
-    { frequency: 164.81, duration: 0.09, delay: 0.32, volume: 0.12 },
-  ],
+  // The knocker's own knock: one round of three taps.
+  knock: knockRound(0, 0.3),
 };
+
+/**
+ * Three taps: a knuckle on wood, not a chime. Each tap is a short body tone
+ * plus a sharper click for the knuckle. The body sits around 350 Hz on
+ * purpose: laptop and phone speakers barely play anything under ~250 Hz, so
+ * a lower knock is lost there, however loud it is set.
+ */
+function knockRound(at: number, volume: number): Note[] {
+  const taps = [
+    { delay: 0, frequency: 349.23 },
+    { delay: 0.16, frequency: 349.23 },
+    { delay: 0.32, frequency: 293.66 },
+  ];
+  return taps.flatMap((tap) => [
+    { frequency: tap.frequency, duration: 0.09, delay: at + tap.delay, volume, wave: "triangle" as const },
+    { frequency: 1400, duration: 0.025, delay: at + tap.delay, volume: volume * 0.3 },
+  ]);
+}
+
+/**
+ * A knock heard by the person inside is the one cue that asks for action, so
+ * it is the loudest and plays two rounds ("knock knock knock, knock knock
+ * knock"), still well inside the 1.5 s gap between cues.
+ */
+const KNOCK_ARRIVAL: Note[] = [...knockRound(0, 0.5), ...knockRound(0.75, 0.5)];
 
 function emit(notes: Note[]): boolean {
   const ctx = context();
@@ -212,7 +233,7 @@ function emit(notes: Note[]): boolean {
       const gain = ctx.createGain();
       oscillator.connect(gain);
       gain.connect(ctx.destination);
-      oscillator.type = "sine";
+      oscillator.type = note.wave ?? "sine";
       const start = ctx.currentTime + note.delay;
       oscillator.frequency.setValueAtTime(note.frequency, start);
       // A short ramp in and an exponential tail: a click with no edge to it.
@@ -244,7 +265,8 @@ export function playChatSound(sound: ChatSound, options?: { self?: boolean }): b
   if (now - lastPlayedAt < MIN_GAP_MS) return false;
   // Only a cue that actually sounded spends the window; a silent one would
   // otherwise swallow the next, real one.
-  if (!emit(VOICES[sound])) return false;
+  const notes = sound === "knock" && !options?.self ? KNOCK_ARRIVAL : VOICES[sound];
+  if (!emit(notes)) return false;
   lastPlayedAt = now;
   return true;
 }

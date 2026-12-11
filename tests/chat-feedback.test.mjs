@@ -375,3 +375,79 @@ test("the first click or key press unlocks chat sounds, so a later knock is hear
   assert.ok(played.length >= 3, "the knock's three taps reached the audio context");
   assert.ok(removed.includes("pointerdown") && removed.includes("keydown"), "the unlock listeners go once audio runs");
 });
+
+// Value: protects=a knock is noticed on a laptop or phone speaker;
+// fails_when=the knock goes back to quiet tones under ~250 Hz (which small
+// speakers barely play), loses its second round for the person inside, or the
+// knocker's own feedback gets as loud as the arrival; why_new=helpdesk-1990
+// (knocks missed because they were not loud enough); seam=Web Audio fake that
+// records each note; no_claim=perceived loudness on real hardware
+test("a knock is loud, in the range small speakers play, and repeats for the person inside", () => {
+  function recorder() {
+    const notes = [];
+    class RecordingAudioContext {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        const note = { frequency: 0, wave: "sine", start: 0, end: 0, peak: 0 };
+        notes.push(note);
+        return {
+          connect() {},
+          stop(at) { note.end = at; },
+          set type(value) { note.wave = value; },
+          frequency: { setValueAtTime(value) { note.frequency = value; } },
+          start(at) { note.start = at; },
+          _note: note,
+        };
+      }
+      createGain() {
+        let target = null;
+        return {
+          connect() {},
+          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {},
+            linearRampToValueAtTime(value) { if (target) target.peak = Math.max(target.peak, value); } },
+          set _for(note) { target = note; },
+        };
+      }
+      resume() {}
+    }
+    // Pair each gain with the oscillator made just before it.
+    const Base = RecordingAudioContext;
+    class Paired extends Base {
+      createGain() { const g = super.createGain(); g._for = notes[notes.length - 1]; return g; }
+    }
+    const store = new Map();
+    return { notes, globals: {
+      AudioContext: Paired,
+      window: { AudioContext: Paired, addEventListener() {},
+        localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); } } },
+    } };
+  }
+
+  const inside = recorder();
+  const sounds = loadModule("src/lib/audio/chat-sounds.ts", inside.globals);
+  assert.equal(sounds.playChatSound("knock"), true);
+  const body = inside.notes.filter((n) => n.frequency < 1000);
+  assert.ok(body.length >= 6, "the person inside hears two rounds of three taps");
+  assert.ok(body.every((n) => n.frequency >= 250), "every tap is pitched where laptop and phone speakers still play");
+  assert.ok(body.every((n) => n.wave !== "sine"), "the taps carry overtones, not a bare sine");
+  assert.ok(Math.max(...body.map((n) => n.peak)) >= 0.4, "the knock is far louder than the old 0.14");
+  const rounds = new Set(body.map((n) => (n.start < 0.5 ? 1 : 2)));
+  assert.equal(rounds.size, 2, "the second round starts after a pause");
+  assert.ok(inside.notes.every((n) => n.end > n.start), "every note is stopped after it starts");
+  assert.ok(Math.max(...inside.notes.map((n) => n.end)) < 1.5, "the whole knock, last note included, ends inside the gap between cues");
+  const message = recorder();
+  const quiet = loadModule("src/lib/audio/chat-sounds.ts", message.globals);
+  assert.equal(quiet.playChatSound("notify"), true);
+  assert.ok(Math.max(...message.notes.map((n) => n.peak)) < Math.max(...body.map((n) => n.peak)),
+    "a knock is louder than a message cue");
+
+  const knocker = recorder();
+  const own = loadModule("src/lib/audio/chat-sounds.ts", knocker.globals);
+  assert.equal(own.playChatSound("knock", { self: true }), true);
+  const ownBody = knocker.notes.filter((n) => n.frequency < 1000);
+  assert.equal(ownBody.length, 3, "the knocker hears one round as feedback");
+  assert.ok(Math.max(...ownBody.map((n) => n.peak)) < Math.max(...body.map((n) => n.peak)),
+    "the knocker's feedback is quieter than the knock inside");
+});
