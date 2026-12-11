@@ -4,7 +4,7 @@ import packageJson from "../../../../package.json";
 import { DEGRADED_FIX, degradedReason } from "@/lib/health.mjs";
 
 /**
- * Liveness for the Compose healthcheck, deploy.sh and the CI smoke job: 200
+ * Liveness for the Compose healthcheck, the huddlecafe command and the CI smoke job: 200
  * once the database answers a query, 503 otherwise. Like every API route it is
  * outside page session routing (src/proxy.ts), so it answers without signing in.
  * It names the version and the commit the image was built from.

@@ -114,7 +114,7 @@ an old section lands here.
 | <a id="the-build-fails"></a>The build fails | [The build fails](docs/MANUAL-INSTALL.md#the-build-fails) |
 | <a id="failed-to-find-server-action-in-the-app-log"></a>"Failed to find Server Action" in the app log | [Failed to find Server Action in the app log](docs/OPERATIONS.md#failed-to-find-server-action-in-the-app-log) |
 | <a id="calls-on-restrictive-networks-turn"></a>Calls on restrictive networks (TURN) | [Calls on restrictive networks (TURN)](docs/INSTALL.md#calls-on-restrictive-networks-turn) |
-| <a id="8-deploy-from-a-workstation"></a>8. Deploy from a workstation | [Deploy from a workstation](docs/MANUAL-INSTALL.md#deploy-from-a-workstation) |
+| <a id="8-deploy-from-a-workstation"></a>8. Deploy from a workstation (removed: update with the huddlecafe command) | [From your workstation](docs/OPERATIONS.md#from-your-workstation) |
 | <a id="private-operator-api-operations"></a>Private operator API operations | [Private operator API operations](docs/ADMIN_API.md#private-operator-api-operations) |
 | <a id="operator-api-errors"></a>Operator API errors | [Operator API errors](docs/ADMIN_API.md#operator-api-errors) |
 | <a id="public-legal-and-contact-metadata"></a>Public legal and contact metadata | [Public legal and contact metadata](docs/OPERATIONS.md#public-legal-and-contact-metadata) |

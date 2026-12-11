@@ -259,7 +259,7 @@ test("the instance settings script sets who may create workspaces and clears the
   // Added by a coverage audit.
   // Value: protects=`node scripts/instance-settings.mjs`, which make prod-* runs in the container, acts and
   // exits non-zero on failure; fails_when=the direct-run guard misses the script, or an error exits 0 so make
-  // reports success; why_new=run() was only called in process; seam=none; no_claim=docker exec and SSH (deploy.test)
+  // reports success; why_new=run() was only called in process; seam=none; no_claim=docker exec and SSH
   const cli = (...args) => spawnSync(process.execPath, ["scripts/instance-settings.mjs", ...args],
     { cwd: process.cwd(), encoding: "utf8", env: { ...process.env, DATABASE_PATH: file, INSTANCE_ADMINS: "boss@example.org" } });
   const saved = cli("--workspace-creation", "everyone");

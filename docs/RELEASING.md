@@ -42,9 +42,9 @@ writes no release). `tests/release.test.mjs` fails if a publishing step loses th
    `docker-compose.yml` and the `LIVEKIT_IMAGE` hint in `scripts/check-production-env.mjs`
    (`tests/release.test.mjs` checks they agree). The Node image both Dockerfiles build on is
    pinned the same way, a version tag and its digest: change it in every `FROM node:` line of
-   `Dockerfile` and `Dockerfile.cli`, in `NODE_IMAGE` in `scripts/deploy.sh`, and in both
-   environment-check commands in `docs/MANUAL-INSTALL.md` (`tests/release.test.mjs`,
-   `tests/deploy.test.mjs` and `tests/production-docs.test.mjs` check they agree):
+   `Dockerfile` and `Dockerfile.cli`, and in both environment-check commands in
+   `docs/MANUAL-INSTALL.md` (`tests/release.test.mjs` and `tests/production-docs.test.mjs`
+   check they agree):
 
    ```bash
    docker buildx imagetools inspect caddy:2.11.9-alpine   # the Digest: line, an image index

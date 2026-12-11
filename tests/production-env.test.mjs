@@ -200,7 +200,6 @@ test("placeholders and mismatches are both reported in one run", () => {
 // restarting forever while /api/health (database only) still passes; fails_when=the check
 // does not look at the bind mount's source, or accepts a directory; why_new=found in
 // review; seam=real files in a temporary directory; no_claim=what the container can see
-// (tests/deploy.test.mjs)
 test("a LiveKit config that is not a file on the host is refused", (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), "huddlecafe-livekit-config-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -352,7 +351,7 @@ test("a SOURCE_CODE_URL that is set but not an http(s) address is refused", () =
 
 // Value: protects=a credential written into SOURCE_CODE_URL never reaches the public gate and
 // sign-in pages, and a bad value is refused on a direct `docker compose up` as well as by
-// `make deploy`; fails_when=userinfo passes either check, or the container's start check lets a
+// the deploy check; fails_when=userinfo passes either check, or the container's start check lets a
 // set but invalid SOURCE_CODE_URL through; why_new=found in review; seam=checkComposeConfig and
 // startCheck; no_claim=what the address serves
 test("SOURCE_CODE_URL with credentials, or not http(s), is refused at deploy and at container start", () => {
@@ -657,15 +656,3 @@ test("the deploy check refuses a candidate flag left behind", () => {
   assert.deepEqual(checkComposeConfig(composeConfig({ ...real, HUDDLECAFE_CANDIDATE: "" })).invalid, []);
 });
 
-// Value: protects=the maintainer's deploy (scripts/deploy.sh, no CI harness) refuses Caddy's CI-only setting, which
-// becomes Caddy configuration, while the CLI's own check (which judges it against the harness itself) is unchanged;
-// fails_when=a deploy starts production with it, or the CLI's check starts refusing it in CI; why_new=found in
-// review (round 3 of the real-Docker job's pull request); seam=checkComposeConfig and deploy.sh's text;
-// no_claim=the deploy over SSH
-test("the maintainer's deploy refuses Caddy's CI-only setting", () => {
-  const withCaddy = (value) => { const config = composeConfig(real); config.services.caddy = { environment: { APP_DOMAIN: "office.acme.io", HUDDLECAFE_CADDY_GLOBAL: value } }; return config; };
-  assert.deepEqual(checkComposeConfig(withCaddy("local_certs"), { refuseCaddyGlobal: true }).invalid.map(({ code }) => code), ["PROD_ENV_CADDY_GLOBAL"]);
-  assert.deepEqual(checkComposeConfig(withCaddy(""), { refuseCaddyGlobal: true }).invalid, []);
-  assert.deepEqual(checkComposeConfig(withCaddy("local_certs")).invalid, [], "the CLI's check leaves it to the CLI");
-  assert.match(readFileSync("scripts/deploy.sh", "utf8"), /check-production-env\.mjs --raw-env \$PROD_DIR\/\.env\.production --refuse-caddy-global"/);
-});

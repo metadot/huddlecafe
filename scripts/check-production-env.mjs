@@ -7,7 +7,7 @@
 //       config --format json | docker run --rm -i \
 //       -v "$PWD:$PWD:ro" "$NODE_IMAGE" node "$PWD/scripts/check-production-env.mjs" \
 //       --raw-env "$PWD/.env.production"
-//   ($NODE_IMAGE is the pinned Node image scripts/deploy.sh names.)
+//   ($NODE_IMAGE is the pinned Node image the Dockerfile builds on.)
 //   Pass --raw-env "$PWD/.env.production" as well (read-only, never printed) so
 //   a leftover NEXT_PUBLIC_APP_URL or NEXT_PUBLIC_LIVEKIT_URL line, which Compose
 //   no longer reads, is reported: a notice to delete it, or an error when it
@@ -15,8 +15,8 @@
 //   Every placeholder and every public URL whose host is not its domain is refused,
 //   and so is a LiveKit config (LIVEKIT_CONFIG) that is not a file at the path
 //   Compose resolved: Docker would mount an empty directory in its place. The
-//   container must see that path, so scripts/deploy.sh shows it the deploy
-//   directory (and the config's own directory) read-only at the host paths.
+//   container must see that path, so the command mounts the install directory
+//   (and the config's own directory) read-only at the host paths.
 // - At container start, scripts/migrate-production.mjs calls startCheck() before
 //   it opens the database. The container sees only the app's own variables, so it
 //   refuses only example credentials and warns about the rest.
@@ -267,7 +267,7 @@ const GATE_PASSWORD_NOTICE = "notice[GATE_PASSWORD_IGNORED]: the site gate was r
 
 const SOURCE_URL_ERROR = "error[PROD_ENV_SOURCE_URL]: SOURCE_CODE_URL is not an http(s) address without credentials, a query string or a fragment";
 
-export function checkComposeConfig(config, { refuseCaddyGlobal = false } = {}) {
+export function checkComposeConfig(config) {
   const services = config?.services;
   if (!services || typeof services !== "object" || Object.keys(services).length === 0) {
     throw new UnreadableConfigError("the input has no services");
@@ -324,12 +324,6 @@ export function checkComposeConfig(config, { refuseCaddyGlobal = false } = {}) {
   // would run production without the call-access sweep.
   if (String(app.HUDDLECAFE_CANDIDATE ?? "").trim() === "1") {
     invalid.push({ name: "HUDDLECAFE_CANDIDATE", code: "PROD_ENV_CANDIDATE", problem: "is set to 1, which only an update sets for the copy it checks; it turns off the call-access sweep. Delete it from .env.production" });
-  }
-  // Found in review: Caddy configuration only the project's CI job sets (scripts/cli/test-harness.mjs). The
-  // huddlecafe CLI checks it itself; scripts/deploy.sh, which has no harness, asks for this refusal.
-  const caddy = Object.fromEntries(entries(services.caddy?.environment));
-  if (refuseCaddyGlobal && String(caddy.HUDDLECAFE_CADDY_GLOBAL ?? "").trim() !== "") {
-    invalid.push({ name: "HUDDLECAFE_CADDY_GLOBAL", code: "PROD_ENV_CADDY_GLOBAL", problem: "is set; only the project's CI job uses it (it becomes Caddy configuration). Delete it from .env.production and any override" });
   }
   for (const name of badDomains) {
     invalid.push({ name, code: "PROD_ENV_DOMAIN", problem: "holds a scheme, a path or a port; it must be the host name alone (Caddy serves it on 80 and 443 only)" });
@@ -605,7 +599,7 @@ function main() {
   const input = fs.readFileSync(0, "utf8");
   let result;
   try {
-    result = checkComposeConfig(JSON.parse(input), { refuseCaddyGlobal: process.argv.includes("--refuse-caddy-global") });
+    result = checkComposeConfig(JSON.parse(input));
   } catch (error) {
     if (!(error instanceof SyntaxError || error instanceof UnreadableConfigError)) throw error;
     console.error(

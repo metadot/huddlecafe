@@ -394,7 +394,7 @@ The page is the normal way to change these settings. From a shell, the make
 targets still show them and set the two simplest:
 
 ```bash
-make prod-instance                              # from your machine, over SSH
+make prod-instance                              # from your workstation, over SSH
 make prod-signup-policy POLICY=open             # or POLICY=invite_only
 make prod-workspace-creation CREATION=everyone  # or CREATION=admins
 # or on the server itself:
@@ -443,6 +443,40 @@ see the reason (one JSON line; it opens the database read-only, and adds
 docker compose --env-file .env.production -f docker-compose.production.yml exec app node scripts/health-detail.mjs
 ```
 
+## From your workstation
+
+The `make prod-*` targets run the `huddlecafe` command on the server over SSH, so you can
+check and update an install from a checkout of this repository without opening a shell
+there. Set up the target once:
+
+```bash
+cp Makefile.local.example Makefile.local
+```
+
+Fill in `PROD_HOST` (`user@host` for SSH) and `PROD_KEY` (the SSH private key on your
+workstation). `Makefile.local` is gitignored; any value can also be given on the command
+line (`make prod-status PROD_HOST=root@your-server`). The targets run the command as root:
+directly when `PROD_HOST` logs in as root, else through `sudo`, which may ask for a password.
+
+```bash
+make prod-status                     # sudo huddlecafe status
+make prod-logs                       # sudo huddlecafe logs --follow (SERVICE=app, livekit, caddy or redis for one)
+make prod-update                     # sudo huddlecafe update; TO=vX.Y.Z for a given release
+make prod-backup                     # sudo huddlecafe backup
+make prod-env-check                  # sudo huddlecafe status --env-check, after editing .env.production
+make prod-login-link                 # sudo huddlecafe login-link; EMAIL=<admin> for another admin
+make prod-instance                   # who may sign up and create workspaces (Instance settings)
+make prod-signup-policy POLICY=open             # or POLICY=invite_only
+make prod-workspace-creation CREATION=everyone  # or CREATION=admins
+make prod-top                        # load average, top CPU processes, memory, uptime, and disk usage
+make prod-ssh                        # a shell on the server
+```
+
+`make prod-update` and `make prod-env-check` ask before they change anything, as the command
+does on the server. Restoring a backup stays on the server
+([Restore with the huddlecafe command](#restore-with-the-huddlecafe-command)): it needs the
+archive there and cannot be undone from here.
+
 ## Maintenance page
 
 While an update runs, the app host answers `503` with `Retry-After: 30`: page
@@ -452,8 +486,7 @@ LiveKit host keeps answering, unless the release changes LiveKit or Redis (calls
 drop for a moment). The gate is the file `maintenance/active` beside
 `docker-compose.production.yml`, which Caddy reads on every request, so
 `sudo rm maintenance/active` lifts it at once if an interrupted update left it behind
-(`make deploy` creates the directory before it starts the stack and keeps it
-across deploys; otherwise Docker creates it, owned by root, when Caddy first starts).
+(Docker creates the directory, owned by root, when Caddy first starts).
 A request whose `hc_probe` cookie equals the contents of `maintenance/bypass`
 still reaches the app; the update writes a new value for each run and removes it
 afterwards.

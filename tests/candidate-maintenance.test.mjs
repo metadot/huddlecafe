@@ -194,10 +194,6 @@ test("the app host's maintenance gate is wired in order, and only for the app ho
   assert.doesNotMatch(livekit, /maintenance/, "the LiveKit host keeps answering");
   const compose = readFileSync(path.join(root, "docker-compose.production.yml"), "utf8");
   assert.match(compose, /^      - \.\/maintenance:\/srv\/maintenance:ro$/m);
-  // Found in review: a deploy that deleted maintenance/ would leave Caddy on a removed directory.
-  const deploy = readFileSync(path.join(root, "scripts/deploy.sh"), "utf8");
-  assert.match(deploy, /^EXCLUDES=\(.*--exclude '\/maintenance\/'\)$/m);
-  assert.match(deploy, /^up_command="cd \$PROD_DIR && mkdir -p maintenance && /m, "created by the deploy user, not by Docker as root");
   assert.match(compose, /^      HUDDLECAFE_CANDIDATE: \$\{HUDDLECAFE_CANDIDATE:-\}$/m);
 });
 

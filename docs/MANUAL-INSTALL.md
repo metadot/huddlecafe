@@ -5,19 +5,14 @@ the manual path, for an install you build and run yourself, and it explains what
 does. Backups, settings and diagnostics that apply to every install are in
 [Run Huddle Cafe](OPERATIONS.md).
 
-An install made with `make deploy` has no Git checkout: where a command here says
-`$(git rev-parse HEAD)`, use `$(cat REVISION)` instead.
-
 ## Pick one install method
 
-By hand, there are two ways to get the code onto the server, and a server uses
-**one of them, never both** (and never the installer as well):
+A server uses **one install method, never both**: the installer, or a Git clone on the server
+as below ([Configure](#configure) and [Start](#start)). You upgrade a clone with `git fetch`
+and `git checkout` on the server.
 
-- **A Git clone on the server** ([Configure](#configure) and [Start](#start) below). You upgrade with
-  `git fetch` and `git checkout` on the server.
-- **`make deploy` from a workstation** ([Deploy from a workstation](#deploy-from-a-workstation)).
-  It ships a commit with `rsync --delete`, which deletes a clone's `.git`
-  directory, and a directory it fills has no Git history to upgrade from.
+An install made with the former `make deploy` has no Git checkout: where a command here says
+`$(git rev-parse HEAD)`, use `$(cat REVISION)` instead.
 
 ## Configure
 
@@ -73,7 +68,7 @@ Every setting, its default and when it applies, is in the [Configuration referen
 Run the environment check first. It reads what Compose itself resolved from
 `.env.production`, so there is no second parser to disagree with Compose, and it
 runs on a stock Node image with no network, so the resolved secrets go nowhere.
-This is the command `make deploy` runs:
+The `huddlecafe` command runs the same check before it installs or updates:
 
 ```bash
 cd /opt/huddlecafe
@@ -133,12 +128,12 @@ seconds this takes and reconnect on their own, so schedule it for a quiet hour.
 
 Save the block as a script outside the install directory, say
 `/usr/local/sbin/huddlecafe-backup`, and keep the archives outside it too
-(`BACKUP_DIR`, `/var/backups/huddlecafe` unless you set it): `make deploy`
-empties the install directory of everything it does not ship. If the app will
+(`BACKUP_DIR`, `/var/backups/huddlecafe` unless you set it), so that losing or
+replacing the install directory does not take the archives with it. If the app will
 not stop, the script copies nothing. If the copy fails, it removes the partial
 archive, starts the app again and exits non-zero, so cron or a systemd timer
-reports the failure. It reads the deployed commit from `REVISION`, or from Git
-in an install made with a clone.
+reports the failure. It reads the deployed commit from Git, or from `REVISION`
+on an install made with the former `make deploy`.
 
 An archive holds everything needed to act as any member: the database with its
 live sign-in sessions, and the push keys. The script therefore makes the backup
@@ -344,105 +339,3 @@ docker image rm huddlecafe-app:<an older commit>
 The app image builds on the server, and the build downloads its fonts. A network
 blip fails it; run the start command again. A build killed without an error
 message usually ran out of memory: the build needs most of 8 GB.
-
-## Deploy from a workstation
-
-Optional, and instead of a clone on the server, never as well
-([Pick one install method](#pick-one-install-method)). `make deploy` ships the
-committed `HEAD` of your local checkout, so you can deploy your own changes
-without Git credentials on the server.
-
-Set up the target once. On your workstation:
-
-```bash
-cp Makefile.local.example Makefile.local
-```
-
-Fill in `PROD_HOST` (`user@host` for SSH), `PROD_KEY` (the SSH private key on
-your workstation) and `PROD_DIR` (the install directory on the server, an
-absolute path without `..`; the template suggests `/opt/huddlecafe`).
-`Makefile.local` is gitignored. You can also pass any of them on the command
-line: `make deploy PROD_DIR=/srv/huddlecafe`. The workstation needs `ssh`,
-`rsync` and `curl` besides the checkout.
-
-Before anything else, `make deploy` checks that it can log in to `PROD_HOST`
-without a prompt, and that the server has Docker with Compose and
-`PROD_DIR/.env.production`. Set those up once, before the first deploy:
-
-1. Prepare the server as in [Prepare the server](INSTALL.md#prepare-the-server), with
-   `rsync` in place of Git: the deploy copies the tree with it, and the server
-   needs no Git. The `PROD_HOST` user must be able to run `docker` (root, or a
-   member of the `docker` group). Set up [DNS](INSTALL.md#dns) and the
-   [open ports](INSTALL.md#open-ports) too: the deploy's last step asks `/api/health`
-   through Caddy.
-2. Connect once with `ssh -i <PROD_KEY> <PROD_HOST>` and confirm the host key
-   fingerprint. The deploy runs SSH in batch mode and cannot answer that
-   question.
-3. Create `PROD_DIR` and send the env template into it from your checkout: the
-   server has no checkout to copy it from. The directory is created as root and
-   handed to the deploy user: a user other than root cannot create the
-   template's `/opt/huddlecafe`, since only root can write to `/opt`, and every
-   later step (the copy, the deploy's `rsync`, Docker Compose reading
-   `.env.production`) runs as the deploy user.
-   `<admin user>` is root or a user with `sudo` on the server (as root, leave
-   out `sudo` if the server has none), `<admin key>` is that user's SSH key
-   (often the same file as `PROD_KEY`), `<server>` is the host part of
-   `PROD_HOST`, and `<deploy user>` is the user in `PROD_HOST`. From the
-   checkout on your workstation:
-
-   ```bash
-   ssh -t -i <admin key> <admin user>@<server> sudo install -d -o <deploy user> -m 750 <PROD_DIR>
-   scp -i <PROD_KEY> .env.production.example <PROD_HOST>:<PROD_DIR>/.env.production
-   ssh -i <PROD_KEY> <PROD_HOST> chmod 600 <PROD_DIR>/.env.production
-   ```
-
-   `.env.production` is then owned by the deploy user and readable by no other
-   user, which is what the deploy needs: Docker Compose reads it as that user.
-
-4. Edit `<PROD_DIR>/.env.production` on the server (`make prod-ssh` opens a
-   shell there as the deploy user, which keeps the file theirs) and replace
-   every example value as [Configure](#configure) describes. If you point
-   `LIVEKIT_CONFIG` at your own file, put that file on the server too, as the
-   deploy user.
-
-There is no need to run the environment check by hand: `make deploy` runs it
-against the server's `.env.production` and stops if it refuses a value. The
-deploy never copies or reads your local env files.
-
-```bash
-make deploy        # ship the committed HEAD, check the environment, build, start, and check the site
-make prod-status   # container status and the deployed commit
-make prod-logs     # follow app, LiveKit, and Caddy logs
-make prod-instance # who may sign up and create workspaces, and the instance admins counted
-make prod-signup-policy POLICY=open             # or POLICY=invite_only
-make prod-workspace-creation CREATION=everyone  # or CREATION=admins
-make prod-top      # load average, top CPU processes, memory, uptime, and disk usage
-make prod-ssh      # shell on the server
-```
-
-`make deploy` (`scripts/deploy.sh`) exports the committed tree with
-`git archive HEAD`, so uncommitted edits and untracked files are never shipped.
-It copies the tree with `rsync --delete`, keeping the server's `.env*` files,
-the live database, `REVISION`, any `*.local.yaml`, the LiveKit config
-`LIVEKIT_CONFIG` names and the `maintenance/` directory Caddy reads for the
-[maintenance page](OPERATIONS.md#maintenance-page). It then runs the environment check against the server's
-own `.env.production` and stops there if the check refuses, builds the image
-tagged with the commit, creates `maintenance/` if it is missing, starts the stack with `up -d --wait`, waits until
-`/api/health` reports the new commit, and only then writes the commit to
-`REVISION`. If the copy, the environment check or the build fails, the previous
-version keeps running and `REVISION` still names it; when the build fails the
-script prints its last 40 lines. A failure after that is different: `up -d
---wait` has already replaced the containers, so what runs is no longer the
-previous version, even though `REVISION` still names it, and the script does not
-roll back. Run `make prod-status` to see whether the app is up and healthy,
-read `make prod-logs`, then fix forward with another `make deploy` or
-follow [Roll back an upgrade](RECOVERY.md#roll-back-an-upgrade).
-
-The deploy narrates itself: it prints every command before running it, times
-each of its seven steps, shows the rsync transfer summary, streams the remote
-build to your terminal, and announces every health-check attempt.
-`VERBOSE=1 make deploy` adds a shell trace and an itemised rsync listing.
-
-To upgrade, check out the new release tag locally and run `make deploy`. To roll
-back, `make prod-ssh` and follow [Roll back an upgrade](RECOVERY.md#roll-back-an-upgrade);
-`docker image ls huddlecafe-app` lists the commits the server has built.
