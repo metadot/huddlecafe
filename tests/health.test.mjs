@@ -43,7 +43,7 @@ function withCommit(t, value) {
 
 const healthRoute = (db) => loadSource("src/app/api/health/route.ts", { "@/lib/db": { db } });
 
-// Value: protects=the Compose healthcheck, deploy.sh and the CI smoke job all read
+// Value: protects=the Compose healthcheck, the huddlecafe command and the CI smoke job all read
 // this one answer; fails_when=the route answers before the database does, or drops the
 // version or commit; why_new=E7; seam=a fake db; no_claim=the real SQLite file
 test("health answers 200 with the version and commit once the database answers", async (t) => {

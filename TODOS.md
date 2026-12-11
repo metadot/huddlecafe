@@ -532,7 +532,6 @@ Deferred findings from the design audit. The system itself is documented in `DES
 **Also in the same pull request** (left open by the real-Docker job's final review, at its round cap):
 - `update` checks the resolved Caddy setting in its plan only; check it again under the lock, before the gate (the deploy check has the same gap).
 - `scripts/release/install.sh` checks the harness file's keys and `RELEASE_ORIGIN` but not the `TLS` and `CADDY` values; refuse them there too, before anything is downloaded.
-- `scripts/deploy.sh` (the maintainer's own path, removed with the production migration) does not refuse `HUDDLECAFE_CADDY_GLOBAL`.
 - The job's path filter misses `scripts/login-link.mjs`, `scripts/mail-test.mjs`, `src/lib/health.mjs` and `src/app/api/health/**`; nothing adapts the Caddyfile with the global block empty; the CI wipe's `docker compose down -v` should name the installed `docker-compose.production.yml` and `.env.production` instead of relying on Compose finding the project's volumes by label.
 - Not done here, moved to "Real-Docker job: two small follow-ups": the CI wipe guard's unused `install.conf` hash, and the shim's clean-up hiding every `docker rm` error.
 

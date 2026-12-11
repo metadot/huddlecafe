@@ -13,7 +13,6 @@ const read = (file) => readFileSync(path.join(root, file), "utf8");
 // The self-hosting guides read as one runbook: a section is found by its title in whichever guide holds it.
 const runbook = readGuides(root);
 const makefile = read("Makefile");
-const deployScript = read("scripts/deploy.sh");
 
 /** The lines of a Markdown section, from its heading to the next heading of the same or a higher level. */
 function section(markdown, title) {
@@ -82,7 +81,7 @@ function deployTargetVariables() {
   const after = makefile.slice(makefile.indexOf("-include Makefile.local"));
   const block = after.slice(0, after.indexOf("\n\n"));
   const names = [...block.matchAll(/^([A-Z_]+) \?=/gm)].map(([, name]) => name);
-  assert.ok(names.length > 0, "the Makefile reads its deploy target after -include Makefile.local");
+  assert.ok(names.length > 0, "the Makefile reads its production server after -include Makefile.local");
   return names;
 }
 
@@ -100,17 +99,15 @@ function requiredDeployVariables() {
 // does not name, so a copied template can never satisfy the check; why_new=the template is new and
 // the errors now send people to it; seam=Makefile and template read as text; no_claim=that the values
 // a person fills in reach their server
-test("Makefile.local.example names every variable the deploy targets read from Makefile.local", () => {
+test("Makefile.local.example names every variable the prod targets read from Makefile.local", () => {
   const template = read("Makefile.local.example");
   const named = new Set([...template.matchAll(/^([A-Z_]+)\s*[:?]?=/gm)].map(([, name]) => name));
   const needed = new Set([...deployTargetVariables(), ...requiredDeployVariables()]);
   const missing = difference(needed, named);
   assert.deepEqual(missing, [], `Makefile.local.example must name ${missing.join(", ")}`);
-  const prodDir = template.match(/^PROD_DIR\s*=\s*(\S+)/m)?.[1];
-  assert.match(prodDir ?? "", /^\/(?!.*(^|\/)\.\.(\/|$))/, "the template's PROD_DIR is absolute, as deploy.sh requires");
 });
 
-// Value: protects=a copied but unedited template stops `make deploy` and every prod target with the
+// Value: protects=a copied but unedited template stops every prod target with the
 // fix, instead of ssh-ing to a placeholder host; fails_when=the template gains placeholder values
 // that pass require_prod_target, or the error stops pointing at the template; why_new=DX12 sends
 // people to `cp Makefile.local.example Makefile.local`; seam=the real Makefile run by make in a
@@ -120,79 +117,84 @@ test("an unedited copy of Makefile.local.example stops the prod targets and says
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
   copyFileSync(path.join(root, "Makefile.local.example"), path.join(dir, "Makefile.local"));
-  for (const target of ["deploy", "prod-status"]) {
+  for (const target of ["prod-status", "prod-update", "prod-instance"]) {
     const result = spawnSync("make", ["--no-print-directory", target], { cwd: dir, encoding: "utf8" });
     assert.notEqual(result.status, 0, `make ${target} must refuse: ${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /error\[DEPLOY_TARGET_UNSET\]/);
+    assert.match(result.stderr, /error\[PROD_TARGET_UNSET\]/);
     assert.match(result.stderr, /cp Makefile\.local\.example Makefile\.local/);
-    assert.doesNotMatch(result.stdout + result.stderr, /\bssh\b|scripts\/deploy\.sh/, `make ${target} ran nothing`);
+    assert.doesNotMatch(result.stdout + result.stderr, /\bssh\b|huddlecafe /, `make ${target} ran nothing`);
   }
 });
 
-test("deploy.sh refuses a missing target with the same fix", () => {
-  const result = spawnSync("bash", [path.join(root, "scripts/deploy.sh")], {
-    cwd: root,
-    encoding: "utf8",
-    env: { ...process.env, PROD_HOST: "", PROD_KEY: "" },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /error\[DEPLOY_TARGET_UNSET\]/);
-  assert.match(result.stderr, /cp Makefile\.local\.example Makefile\.local/);
-});
-
-// Value: protects=the runbook section deploy.sh and the Makefile send people to; fails_when=they go back to quoting a
-// section by its title or number, which the docs restructure (10d) moved; why_new=10d; seam=both files read as text
-// (tests/doc-references.test.mjs checks that each reference resolves); no_claim=that the section answers the error
-test("deploy.sh and the Makefile send people to the deploy section by its exact place", () => {
-  for (const [file, text] of [["scripts/deploy.sh", deployScript], ["Makefile", makefile]]) {
-    assert.match(text, /docs\/MANUAL-INSTALL\.md#deploy-from-a-workstation/, file);
+// Value: protects=the runbook section the Makefile and its template send people to; fails_when=they go back to
+// quoting a section by its title or number, which the docs restructure (10d) moved; why_new=10d; seam=both files
+// read as text (tests/doc-references.test.mjs checks that each reference resolves); no_claim=that the section
+// answers the error
+test("the Makefile and its template send people to the workstation section by its exact place", () => {
+  for (const [file, text] of [["Makefile", makefile], ["Makefile.local.example", read("Makefile.local.example")]]) {
+    assert.match(text, /docs\/OPERATIONS\.md#from-your-workstation/, file);
     assert.doesNotMatch(text, /" in PRODUCTION\.md|PRODUCTION\.md section \d/, `${file}: a section quoted by title or number`);
   }
 });
 
-// Value: protects=a hand install runs the same environment check make deploy runs; fails_when=deploy.sh
-// changes the image or the isolation of the check and the runbook keeps the old command; why_new=the
-// runbook now tells people to run the check themselves; seam=both read as text; no_claim=that docker
-// runs it
-test("the runbook's environment check is the one deploy.sh runs", () => {
-  const nodeImage = deployScript.match(/^NODE_IMAGE="([^"]+)"/m)?.[1];
-  assert.ok(nodeImage, "deploy.sh names the image the check runs on");
+// Value: protects=a hand install runs the environment check on the pinned Node image the app is built
+// from, with no network; fails_when=the Dockerfile moves its Node image and the runbook keeps the old
+// one, or the check loses its isolation; why_new=the runbook tells people to run the check themselves;
+// seam=both read as text; no_claim=that docker runs it
+test("the runbook's environment check runs on the app's pinned Node image", () => {
+  const nodeImage = read("Dockerfile").match(/^FROM (node:\S+) AS runner$/m)?.[1];
+  assert.ok(nodeImage, "the Dockerfile names the Node image the app runs on");
   const startSection = section(runbook, "Start").join("\n");
-  assert.ok(deployScript.includes("config --format json | docker run --rm -i --network none"));
   assert.match(startSection,
     new RegExp(String.raw`config --format json \\\n  \| docker run --rm -i --network none -v "\$PWD:\$PWD:ro" ${nodeImage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} node "\$PWD/scripts/check-production-env\.mjs" \\\n    --raw-env "\$PWD/\.env\.production"`));
-  // Found in review: deploy.sh passes --raw-env, so both documented commands must too, or a hand
-  // upgrade never sees the leftover NEXT_PUBLIC_* lines.
-  assert.ok(deployScript.includes("check-production-env.mjs --raw-env $PROD_DIR/.env.production"));
+  // Found in review: both documented commands pass --raw-env, or a hand upgrade never sees the
+  // leftover NEXT_PUBLIC_* lines.
   assert.equal(runbook.match(/check-production-env\.mjs" \\\n    --raw-env "\$PWD\/\.env\.production"/g)?.length, 2, "the start and upgrade commands both pass --raw-env");
   // Found in review of 0.2.0: the upgrade command runs on the same pinned image as the start command.
-  assert.equal(runbook.split(`-v "$PWD:$PWD:ro" ${nodeImage} node "$PWD/scripts/check-production-env.mjs"`).length - 1, 2, "both commands run on deploy.sh's NODE_IMAGE");
+  assert.equal(runbook.split(`-v "$PWD:$PWD:ro" ${nodeImage} node "$PWD/scripts/check-production-env.mjs"`).length - 1, 2, "both commands run on the app's Node image");
   assert.match(startSection, /COMMIT=\$\(git rev-parse HEAD\) docker compose --env-file \.env\.production -f docker-compose\.production\.yml up -d --wait\n/);
 });
 
-// Value: protects=a checkout whose Makefile.local names a host and key but no PROD_DIR is refused,
-// instead of deploying a second, empty stack into a default directory on the server; fails_when=
-// PROD_DIR keeps a default in the Makefile or deploy.sh; why_new=the default directory name changed
-// with the product name, and an old Makefile.local that relied on the old default would have
-// deployed beside the running stack; seam=the real Makefile run by make in a scratch directory;
-// no_claim=what ssh does with a filled-in value
-test("the prod targets and deploy.sh refuse a missing PROD_DIR instead of guessing one", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-makefile-dir-"));
+// Value: protects=each prod target runs the huddlecafe command it names on the server, as root or through
+// sudo, and a value typed on the command line cannot add a second command to the server's shell;
+// fails_when=a target runs another command, loses the terminal an update needs to ask first, or passes TO,
+// EMAIL or SERVICE through unchecked; why_new=the targets moved from Compose over SSH to the huddlecafe
+// command; seam=the real Makefile under make -n in a scratch directory; no_claim=what ssh and the server do
+test("the prod targets run the huddlecafe command over SSH, and refuse values that are not one word", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-makefile-cli-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
-  writeFileSync(path.join(dir, "Makefile.local"), "PROD_HOST = root@203.0.113.7\nPROD_KEY = /nonexistent/key\n");
-  for (const target of ["deploy", "prod-status"]) {
-    const result = spawnSync("make", ["--no-print-directory", target], { cwd: dir, encoding: "utf8" });
-    assert.notEqual(result.status, 0, `make ${target} must refuse: ${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /error\[DEPLOY_TARGET_UNSET\][^\n]*PROD_DIR/);
-    assert.doesNotMatch(result.stdout + result.stderr, /\bssh\b|scripts\/deploy\.sh/, `make ${target} ran nothing`);
+  const target = ["PROD_HOST=root@203.0.113.7", "PROD_KEY=/nonexistent/key"];
+  const dry = (...args) => spawnSync("make", ["--no-print-directory", "-n", ...args, ...target], { cwd: dir, encoding: "utf8" });
+  for (const [args, command] of [
+    [["prod-status"], "status"],
+    [["prod-logs"], "logs --follow"],
+    [["prod-logs", "SERVICE=caddy"], "logs --follow caddy"],
+    [["prod-update"], "update"],
+    [["prod-update", "TO=v0.2.1"], "update --to v0.2.1"],
+    [["prod-backup"], "backup"],
+    [["prod-env-check", "EMAIL=you@acme.io"], "status --env-check --email you@acme.io"],
+    [["prod-login-link"], "login-link"],
+  ]) {
+    const result = dry(...args);
+    assert.equal(result.status, 0, result.stderr);
+    const ssh = result.stdout.split("\n").find((line) => line.startsWith("ssh "));
+    assert.ok(ssh, `make ${args.join(" ")} runs ssh: ${result.stdout}`);
+    assert.ok(ssh.includes("-i /nonexistent/key -t root@203.0.113.7 "), `a terminal, so the command can ask first: ${ssh}`);
+    assert.ok(ssh.trimEnd().endsWith(`'exec $S huddlecafe' ${command}`.trimEnd()), `make ${args.join(" ")} runs huddlecafe ${command}: ${ssh}`);
+    assert.ok(ssh.includes(`[ "$(id -u)" = 0 ] || S=sudo;`), "as root, or through sudo");
   }
-  const direct = spawnSync("bash", [path.join(root, "scripts/deploy.sh")], {
-    cwd: root, encoding: "utf8",
-    env: { ...process.env, PROD_HOST: "root@203.0.113.7", PROD_KEY: "/nonexistent/key", PROD_DIR: "" },
-  });
-  assert.equal(direct.status, 1, direct.stdout + direct.stderr);
-  assert.match(direct.stderr, /error\[DEPLOY_TARGET_UNSET\][^\n]*PROD_DIR/);
+  for (const args of [["prod-update", "TO=v1;reboot"], ["prod-update", "TO=v1'x"], ["prod-login-link", "EMAIL=a@b.co b"],
+    ["prod-logs", "SERVICE=app;reboot"], ["prod-signup-policy", "POLICY=open;reboot"]]) {
+    const result = dry(...args);
+    assert.notEqual(result.status, 0, `make ${args.join(" ")} must refuse`);
+    assert.doesNotMatch(result.stdout, /^ssh /m, `make ${args.join(" ")} ran nothing`);
+  }
+  const settings = dry("prod-signup-policy", "POLICY=open");
+  assert.equal(settings.status, 0, settings.stderr);
+  assert.match(settings.stdout, /label=com\.docker\.compose\.project=huddlecafe --filter label=com\.docker\.compose\.service=app/,
+    "the app container is found by the installer's Compose project, wherever the install is");
+  assert.match(settings.stdout, /'exec \$S docker exec -i "\$c"' node scripts\/instance-settings\.mjs --signup-policy open$/m);
 });
 
 /** The bash blocks of a runbook section (or of the whole runbook), each as one string; a list item's block is indented. */
@@ -332,39 +334,6 @@ test("a restore from an archive without vapid.json keeps the current pair, and t
   assert.match(text, /`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`/, "an install that sets the keys itself is named");
 });
 
-// Value: protects=someone deploying with make deploy can create the server's .env.production, which
-// deploy.sh's first step requires, from where they actually have the template; fails_when=section 8
-// stops giving the workstation-side copy and chmod, or stops naming what that first step needs on the
-// server (an SSH login without a prompt, Docker with Compose, rsync); why_new=found in review, section
-// 8 said to copy .env.production.example on a server that has no checkout to copy it from; also found
-// in review, a PROD_HOST that is not root (section 8 allows a docker-group user) could not create
-// PROD_DIR under /opt with a plain mkdir, so the directory is made as root and handed to that user,
-// who then owns .env.production; seam=the section's bash blocks and prose, and deploy.sh's step 1
-// command, read as text; no_claim=that scp reaches the server or that the login has sudo
-test("section 8 sets up the server the way deploy.sh's first step expects, from the workstation", () => {
-  const firstStep = deployScript.match(/^step "Checking \$PROD_DIR\/\.env\.production exists on the server"\n[\s\S]*?^step_done$/m)?.[0];
-  assert.ok(firstStep, "deploy.sh has its first step");
-  for (const needed of ["test -f $PROD_DIR/.env.production", "docker --version", "$COMPOSE version", "BatchMode=yes"]) {
-    assert.ok((firstStep + deployScript).includes(needed), `deploy.sh's first step checks ${needed}`);
-  }
-
-  const text = section(runbook, "Deploy from a workstation").join("\n");
-  const commands = bashBlocks("Deploy from a workstation").join("\n");
-  assert.match(commands, /^\s*scp -i <PROD_KEY> \.env\.production\.example <PROD_HOST>:<PROD_DIR>\/\.env\.production$/m,
-    "the env template is copied from the workstation's checkout");
-  assert.match(commands, /^\s*ssh -t -i <admin key> <admin user>@<server> sudo install -d -o <deploy user> -m 750 <PROD_DIR>$/m,
-    "the directory is created first, as root, with a key and a full destination like every other command (found in review)");
-  assert.doesNotMatch(commands, /<PROD_HOST>[^\n]*mkdir/, "the deploy user, who may not be root, does not create the directory");
-  assert.doesNotMatch(commands, /sudo[^\n]*\.env\.production/, ".env.production is written as the deploy user, so that user owns it");
-  assert.match(text, /`<deploy user>` is the user in\s+`PROD_HOST`/, "the placeholder is tied to PROD_HOST");
-  assert.match(commands, /^\s*ssh -i <PROD_KEY> <PROD_HOST> chmod 600 <PROD_DIR>\/\.env\.production$/m);
-  assert.doesNotMatch(text, /copy `\.env\.production\.example` there/, "no step copies the template on the server");
-  assert.match(text, /\[Prepare the server\]\(INSTALL\.md#prepare-the-server\)/, "the server is prepared with Docker and Compose");
-  assert.match(text, /`rsync`/, "rsync is named, since the deploy copies with it");
-  assert.match(text, /host key/, "the host key is confirmed before the batch-mode deploy");
-  assert.match(text, /\[Configure\]\(#configure\)/, "the values are filled in as Configure says");
-});
-
 const PRODUCTION_COMPOSE = "docker compose --env-file .env.production -f docker-compose.production.yml";
 
 // Value: protects=every Compose command an operator copies from the runbook acts on the production
@@ -389,14 +358,14 @@ test("every docker compose command in the runbook names the production env and c
   assert.deepEqual(inline.filter((code) => /^up -d --wait --build$/.test(code)), [], "the rebuild is printed in full, not as a shorthand");
   const verify = section(runbook, "Verify before inviting users").join("\n");
   assert.ok(verify.includes(`COMMIT=\${COMMIT:-$(cat REVISION 2>/dev/null || git rev-parse HEAD)} ${PRODUCTION_COMPOSE} up -d --wait --build`),
-    "step 5 prints the full rebuild command: a COMMIT set first wins, then a make deploy install's REVISION (found in review)");
+    "step 5 prints the full rebuild command: a COMMIT set first wins, then the REVISION of an install the former make deploy made (found in review)");
 });
 
-// Value: protects=a backup archive whose database and uploads match, kept where a deploy cannot delete
-// it, and a scheduled backup that reports its own failure; fails_when=the backup copies while the app
+// Value: protects=a backup archive whose database and uploads match, kept outside the install directory
+// so it outlives it, and a scheduled backup that reports its own failure; fails_when=the backup copies while the app
 // runs, copies anyway when the app would not stop, leaves the app stopped, drops uploads/ or vapid.json,
 // misses rows still in the WAL, leaves backup.db on the volume, writes archives into the install
-// directory (which make deploy's rsync --delete empties), lets other server users read the archives or
+// directory, lets other server users read the archives or
 // their directory, or exits 0 after a failed copy;
 // why_new=found in review, the database and uploads/ were copied in two steps while the app ran, so
 // a picture replaced or deleted between them was missing from the archive; then, the block's last
@@ -478,25 +447,6 @@ docker() {
 
   const text = section(runbook, "Back up").join("\n").replace(/\s+/g, " ");
   assert.doesNotMatch(text, /while people use it/, "the runbook no longer says the backup runs with the app up");
-  assert.match(text, /`make deploy` empties/, "the runbook says why archives stay out of the install directory");
+  assert.match(text, /losing or replacing the install directory does not take the archives with it/, "the runbook says why archives stay out of the install directory");
 });
 
-// Value: protects=an operator whose deploy failed is told what is running and how to get back;
-// fails_when=section 8 says again that the previous version keeps running after any failed step, or
-// stops sending a failed health check to make prod-status and the rollback steps; why_new=found in
-// review, once up -d --wait has replaced the containers a failed health check leaves the new version
-// running or restarting, and deploy.sh does not roll back; seam=section 8's prose and deploy.sh's
-// order of steps, read as text; no_claim=that the rollback steps succeed
-test("section 8 says which deploy failures leave the previous version running and what to do after the others", () => {
-  const upAt = deployScript.indexOf("up -d --wait");
-  const revisionAt = deployScript.indexOf("> REVISION");
-  assert.ok(upAt !== -1 && revisionAt > upAt, "deploy.sh replaces the containers before it writes REVISION");
-  assert.doesNotMatch(deployScript, /compose[^\n]*(down|rollback)/i, "deploy.sh does not roll back on its own");
-
-  const text = section(runbook, "Deploy from a workstation").join("\n").replace(/\s+/g, " ");
-  assert.doesNotMatch(text, /If any step fails, the previous version keeps running/);
-  assert.match(text, /If the copy, the environment check or the build fails, the previous version keeps running/);
-  assert.match(text, /no longer the previous version/);
-  assert.match(text, /`make prod-status`/);
-  assert.match(text, /\[Roll back an upgrade\]\(RECOVERY\.md#roll-back-an-upgrade\)/);
-});

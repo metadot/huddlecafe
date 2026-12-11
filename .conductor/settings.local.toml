@@ -4,10 +4,10 @@
 # Conductor's built-in `.env*` default rather than adding to it, so `.env*`
 # stays listed: dropping it would leave each workspace without its dev env.
 #
-# `Makefile.local` carries PROD_HOST and PROD_KEY, which `make deploy` and
-# every `make prod-*` target refuse to run without. It is gitignored, so a
-# fresh workspace had no copy and could not deploy until somebody noticed and
-# copied it by hand.
+# `Makefile.local` carries PROD_HOST and PROD_KEY, which every `make prod-*`
+# target refuses to run without. It is gitignored, so a fresh workspace had no
+# copy and could not reach the server until somebody noticed and copied it by
+# hand.
 #
 # Deliberately not copied: `data/vapid.json*` is a push key pair, and
 # `data/*.db` is seeded per workspace by `make setup`.

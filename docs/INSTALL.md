@@ -187,9 +187,8 @@ manage that link and whether new members receive a personal room.
    Restart the server (`sudo reboot`), then sign in again and run `sudo huddlecafe status`:
    everything comes back on its own. On an install made by hand, also rebuild and check
    again, from the install directory (`REVISION` holds the commit on an install made with
-   `make deploy`, which has no Git checkout; it is written only once a deploy finishes, so
-   after one that did not, run `export COMMIT=<the commit you deployed>` first: a `COMMIT`
-   already set wins over `REVISION`):
+   the former `make deploy`, which has no Git checkout; a `COMMIT` already set wins over
+   `REVISION`):
 
    ```bash
    docker compose --env-file .env.production -f docker-compose.production.yml restart

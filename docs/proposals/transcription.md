@@ -222,7 +222,7 @@ Small, single-purpose, ~200 lines.
 - `docker-compose.production.yml`: add `transcriber` with `depends_on:
   livekit, app`, `restart: unless-stopped`, `mem_limit: 3g`, the models
   volume. `.env.production.example` gains `TRANSCRIBER_SECRET`,
-  `WHISPER_MODEL`, `WHISPER_LANGUAGE`. `scripts/deploy.sh` builds it with
+  `WHISPER_MODEL`, `WHISPER_LANGUAGE`. The release publishes its image with
   the rest.
 - `.env.example` gains the same keys with dev defaults;
   `tests/dev-setup.test.mjs` checks them.

@@ -133,8 +133,8 @@ the same `.env*` files, in the same order, as Next.js does, including a custom `
 | `make vapid-keys` | Print a web push key pair, only to override the one the server generates |
 | `make maintainer-guard PRIVATE_ROOT=<sha>` | Maintainers only: install the pre-push guard for the public repository |
 
-`make deploy`, `make prod-status`, `make prod-logs`, `make prod-instance`,
-`make prod-workspace-creation`, `make prod-signup-policy`, `make prod-top` and `make prod-ssh` work on a production server and are described in [docs/MANUAL-INSTALL.md](docs/MANUAL-INSTALL.md#deploy-from-a-workstation); every variable is in the
+The `make prod-*` targets run the `huddlecafe` command on a production server over SSH and are
+described in [docs/OPERATIONS.md](docs/OPERATIONS.md#from-your-workstation); every variable is in the
 [configuration reference](docs/CONFIGURATION.md). `make help` lists
 every target.
 

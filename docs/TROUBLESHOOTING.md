@@ -302,8 +302,7 @@ needs.
 ### HC_UPDATE_NOT_RELEASE
 
 `VERSION` does not name a published release (`vX.Y.Z`): the install was built from source. Update it
-with its own deploy ([Upgrade](MANUAL-INSTALL.md#upgrade), or
-[Deploy from a workstation](MANUAL-INSTALL.md#deploy-from-a-workstation)).
+by hand ([Upgrade](MANUAL-INSTALL.md#upgrade)).
 
 ### HC_UPDATE_DOWNGRADE
 

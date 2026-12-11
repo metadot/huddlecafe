@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 PORT ?= 3000
-.PHONY: help dev setup doctor down logs seed seed-screenshots migrate db-reload-dev test check themes vapid-keys deploy prod-status prod-logs prod-instance prod-workspace-creation prod-signup-policy prod-top prod-ssh
+.PHONY: help dev setup doctor down logs seed seed-screenshots migrate db-reload-dev test check themes vapid-keys cli-docs prod-status prod-logs prod-update prod-backup prod-env-check prod-login-link prod-instance prod-workspace-creation prod-signup-policy prod-top prod-ssh
 
 # Nothing leaves a development machine on its own: Next.js telemetry is off for
 # every target here (make dev, make check, ...). A bare `pnpm dev` follows the
@@ -25,17 +25,21 @@ help:
 	  'make themes  Regenerate the theme CSS and manifest from the palettes in scripts/theme-palettes.mjs' \
 	  'make test    Run regression tests' \
 	  'make check   Lint, type-check, test and build, as CI does; run it before a PR' \
+	  'make cli-docs  Regenerate docs/CLI.md from huddlecafe --help' \
 	  'make vapid-keys  Print a push key pair, only to override the generated one' \
 	  '' \
-	  'Production (see PRODUCTION.md):' \
-	  'make deploy       Ship the committed HEAD to the VPS, rebuild, and check the site (VERBOSE=1 make deploy for a full trace)' \
-	  'make prod-status  Show production container status and deployed commit' \
-	  'make prod-logs    Follow production app, LiveKit, and Caddy logs' \
-	  'make prod-instance  Show who may create workspaces and how many instance admins there are' \
+	  'Production, over SSH to a server installed with the huddlecafe command (docs/OPERATIONS.md#from-your-workstation):' \
+	  'make prod-status      Version, containers, DNS, certificates and the last backup' \
+	  'make prod-logs [SERVICE=app|livekit|caddy|redis]  Follow the container logs' \
+	  'make prod-update [TO=vX.Y.Z]  Update to the latest release, or to TO; asks first' \
+	  'make prod-backup      Back up the data, settings and Caddy sites now' \
+	  'make prod-env-check   Check an edited .env.production, restart the app with it, then test mail' \
+	  'make prod-login-link [EMAIL=<admin>]  Print a single-use admin sign-in link, valid 15 minutes' \
+	  'make prod-instance    Show who may sign up and create workspaces, and the instance admins counted' \
 	  'make prod-workspace-creation CREATION=everyone|admins  Set who may create workspaces' \
 	  'make prod-signup-policy POLICY=invite_only|open  Set who may open an account' \
-	  'make prod-top     Show production load, top processes, memory, uptime, and disk usage' \
-	  'make prod-ssh     Open a shell on the production VPS'
+	  'make prod-top         Show production load, top processes, memory, uptime, and disk usage' \
+	  'make prod-ssh         Open a shell on the production server'
 
 # Email links must point at the port the app actually runs on.
 ifneq ($(PORT),3000)
@@ -149,71 +153,98 @@ export-public:
 	@git fetch --quiet origin
 	@node scripts/export-public.mjs $(if $(TAG),--tag $(TAG)) $(if $(filter 1,$(PUSH)),--push)
 
-# Deployment target. No defaults: set these in a gitignored Makefile.local
-# (copied from Makefile.local.example) so no host, key or path is committed.
+# The production server. No defaults: set these in a gitignored Makefile.local
+# (copied from Makefile.local.example) so no host or key is committed. The
+# server was installed with the huddlecafe command, which finds its own install
+# directory, so no path is needed here.
 -include Makefile.local
 PROD_HOST ?=
 PROD_KEY ?=
-PROD_DIR ?=
 
 # Every prod target needs a host and key; fail with instructions, not a
 # confusing ssh error.
 define require_prod_target
-	@if [ -z "$(PROD_HOST)" ] || [ -z "$(PROD_KEY)" ] || [ -z "$(PROD_DIR)" ]; then \
-		echo "error[DEPLOY_TARGET_UNSET]: PROD_HOST, PROD_KEY and PROD_DIR are not all set, so there is no server and directory to reach; nothing was run." >&2; \
-		echo "Fix: cp Makefile.local.example Makefile.local, then fill in PROD_HOST, PROD_KEY and PROD_DIR there." >&2; \
-		echo "See docs/MANUAL-INSTALL.md#deploy-from-a-workstation." >&2; \
+	@if [ -z "$(PROD_HOST)" ] || [ -z "$(PROD_KEY)" ]; then \
+		echo "error[PROD_TARGET_UNSET]: PROD_HOST and PROD_KEY are not both set, so there is no server to reach; nothing was run." >&2; \
+		echo "Fix: cp Makefile.local.example Makefile.local, then fill in PROD_HOST and PROD_KEY there." >&2; \
+		echo "See docs/OPERATIONS.md#from-your-workstation." >&2; \
 		exit 1; \
 	fi
 endef
-PROD_SSH = ssh -o IdentitiesOnly=yes -i $(PROD_KEY) $(PROD_HOST)
-PROD_COMPOSE = cd $(PROD_DIR) && docker compose --env-file .env.production -f docker-compose.production.yml
+PROD_SSH = ssh -o IdentitiesOnly=yes -i $(PROD_KEY)
+# Run as root on the server: directly when PROD_HOST logs in as root, else
+# through sudo. A terminal (-t) so the command can ask before it changes the
+# install, sudo can ask for a password, and Ctrl-C stops a followed log.
+PROD_ROOT = $(PROD_SSH) -t $(PROD_HOST) 'S=; [ "$$(id -u)" = 0 ] || S=sudo;'
+PROD_HUDDLECAFE = $(PROD_ROOT) 'exec $$S huddlecafe'
+# The app container of the huddlecafe Compose project, found by its labels, so
+# it works whatever directory the install is in.
+PROD_APP_EXEC = $(PROD_ROOT) 'c=$$($$S docker ps -q --filter label=com.docker.compose.project=huddlecafe --filter label=com.docker.compose.service=app);' \
+	'[ -n "$$c" ] || { echo "error[PROD_APP_NOT_RUNNING]: no running app container in the Compose project huddlecafe." >&2; echo "Fix: make prod-status" >&2; exit 1; };' \
+	'exec $$S docker exec -i "$$c"'
 
-# Not silenced with @: make echoes the invocation so the target, key and
-# VERBOSE level are visible before the script starts narrating its steps.
-VERBOSE ?= 0
-deploy:
-	$(require_prod_target)
-	PROD_HOST=$(PROD_HOST) PROD_KEY=$(PROD_KEY) PROD_DIR=$(PROD_DIR) VERBOSE=$(VERBOSE) scripts/deploy.sh
+# A value that goes into the server's shell: letters, digits and . _ @ + - only.
+prod_word = $(if $(and $(if $(findstring ',$(1)),,ok),$(shell printf '%s\n' '$(1)' | LC_ALL=C grep -q '^[A-Za-z0-9._@+-]*$$' && echo ok)),,$(error $(2)))
 
 prod-status:
 	$(require_prod_target)
-	@$(PROD_SSH) "$(PROD_COMPOSE) ps --format '{{.Name}}\t{{.Status}}' && printf 'Deployed commit: ' && cat $(PROD_DIR)/REVISION"
+	@$(PROD_HUDDLECAFE) status
 
 prod-logs:
 	$(require_prod_target)
-	$(PROD_SSH) "$(PROD_COMPOSE) logs --follow --tail=100 app livekit caddy"
+	$(if $(filter-out app livekit caddy redis,$(SERVICE)),$(error Set SERVICE to app, livekit, caddy or redis, or leave it out for all of them))
+	@$(PROD_HUDDLECAFE) logs --follow $(SERVICE)
 
-# Who may create workspaces on the install, and the instance admins counted.
+# make prod-update, or make prod-update TO=v0.2.1. The command shows what changes and asks first.
+prod-update:
+	$(require_prod_target)
+	$(call prod_word,$(TO),Set TO to a release tag such as v0.2.1)
+	@$(PROD_HUDDLECAFE) update $(if $(TO),--to $(TO))
+
+prod-backup:
+	$(require_prod_target)
+	@$(PROD_HUDDLECAFE) backup
+
+# After editing .env.production on the server (make prod-ssh). Asks before it restarts the app.
+prod-env-check:
+	$(require_prod_target)
+	$(call prod_word,$(EMAIL),Set EMAIL to one address)
+	@$(PROD_HUDDLECAFE) status --env-check $(if $(EMAIL),--email $(EMAIL))
+
+prod-login-link:
+	$(require_prod_target)
+	$(call prod_word,$(EMAIL),Set EMAIL to one address)
+	@$(PROD_HUDDLECAFE) login-link $(if $(EMAIL),--email $(EMAIL))
+
+# Who may sign up and create workspaces on the install, and the instance admins counted.
 prod-instance:
 	$(require_prod_target)
-	$(PROD_SSH) "$(PROD_COMPOSE) exec -T app node scripts/instance-settings.mjs"
+	@$(PROD_APP_EXEC) node scripts/instance-settings.mjs
 
 # Set who may create workspaces: make prod-workspace-creation CREATION=everyone (or admins).
 # Also clears a recreated settings row's degraded health.
 prod-workspace-creation:
 	$(require_prod_target)
 	$(if $(and $(filter 1,$(words $(CREATION))),$(filter everyone admins,$(CREATION))),,$(error Set CREATION=everyone or CREATION=admins))
-	$(PROD_SSH) "$(PROD_COMPOSE) exec -T app node scripts/instance-settings.mjs --workspace-creation $(CREATION)"
+	@$(PROD_APP_EXEC) node scripts/instance-settings.mjs --workspace-creation $(CREATION)
 
 # Set who may open an account: make prod-signup-policy POLICY=invite_only (or open).
 prod-signup-policy:
 	$(require_prod_target)
 	$(if $(and $(filter 1,$(words $(POLICY))),$(filter invite_only open,$(POLICY))),,$(error Set POLICY=invite_only or POLICY=open))
-	$(PROD_SSH) "$(PROD_COMPOSE) exec -T app node scripts/instance-settings.mjs --signup-policy $(POLICY)"
+	@$(PROD_APP_EXEC) node scripts/instance-settings.mjs --signup-policy $(POLICY)
 
 prod-top:
 	$(require_prod_target)
-	@$(PROD_SSH) "printf '\n=== Uptime and load average ===\n'; uptime; printf '\n=== Top processes by CPU ===\n'; ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 6; printf '\n=== Memory ===\n'; free -h; printf '\n=== Disk space ===\n'; df -h -x tmpfs -x devtmpfs"
+	@$(PROD_SSH) $(PROD_HOST) "printf '\n=== Uptime and load average ===\n'; uptime; printf '\n=== Top processes by CPU ===\n'; ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 6; printf '\n=== Memory ===\n'; free -h; printf '\n=== Disk space ===\n'; df -h -x tmpfs -x devtmpfs"
 
 prod-ssh:
 	$(require_prod_target)
-	$(PROD_SSH)
+	$(PROD_SSH) $(PROD_HOST)
 
 .PHONY: test-admin-api-edge
 test-admin-api-edge:
 	node scripts/test-admin-api-edge.mjs
 
-.PHONY: cli-docs
 cli-docs: ## Regenerate docs/CLI.md from the CLI's --help
 	node scripts/cli/gen-docs.mjs
