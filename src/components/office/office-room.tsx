@@ -639,6 +639,16 @@ function getGridColumns(itemCount: number): number {
   return 6; // Cap at 6 columns for very large groups
 }
 
+/** Narrowest a grid tile gets before the grid drops a column. */
+const MIN_TILE_PX = 220;
+
+function gridTemplate(maxColumns: number): string {
+  // Each column is at least 1/maxColumns of the row (so no more than
+  // maxColumns fit) and at least MIN_TILE_PX, but never wider than the row.
+  const share = `(100% - ${maxColumns - 1} * 0.75rem) / ${maxColumns}`;
+  return `repeat(auto-fill, minmax(min(100%, max(${MIN_TILE_PX}px, ${share})), 1fr))`;
+}
+
 /**
  * Grid layout for participants that fills available space
  */
@@ -656,7 +666,10 @@ function ParticipantGrid({ tracks, onThumbnailClick }: ParticipantGridProps) {
         data-call-grid
         className="grid gap-3 w-full max-w-[90%] p-2"
         style={{
-          gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
+          // At most `gridCols` columns, but never narrower than a readable
+          // tile: a phone drops to fewer columns and the tiles stack down the
+          // page, instead of the grid running off the side of the screen.
+          gridTemplateColumns: gridTemplate(gridCols),
         }}
       >
         {tracks.map((trackRef) => {
@@ -894,21 +907,23 @@ function RoomContent({
           // A screen has the stage: it fills what is left of the view and the
           // people sit in a strip along the bottom. Clicking the screen
           // returns to the equal grid above.
-          <div data-stage-layout="spotlight" className="flex h-full flex-col gap-3">
+          // On a phone the screen sits on top at full width and the people
+          // wrap below it, so the stage scrolls down, never sideways.
+          <div data-stage-layout="spotlight" className="flex flex-col gap-3 sm:h-full">
             <div
               data-stage-featured
               title={expandedShare ? undefined : "Click to show everyone the same size"}
-              className="min-h-0 flex-1"
+              className="aspect-video w-full shrink-0 sm:aspect-auto sm:min-h-0 sm:flex-1"
             >
               <FeaturedView trackRef={featuredTrack} onClick={expandedShare ? undefined : handleFeaturedViewClick} />
             </div>
             {stripTracks.length > 0 ? (
               <div
                 data-stage-strip="bottom"
-                className="flex h-28 shrink-0 gap-2 overflow-x-auto pb-1 sm:h-36"
+                className="grid grid-cols-2 gap-2 sm:flex sm:h-36 sm:shrink-0 sm:overflow-x-auto sm:pb-1"
               >
                 {stripTracks.map((trackRef) => (
-                  <div key={getTrackKey(trackRef)} className="relative aspect-video h-full shrink-0">
+                  <div key={getTrackKey(trackRef)} className="relative aspect-video sm:h-full sm:shrink-0">
                     {renderStripTile(trackRef)}
                   </div>
                 ))}
@@ -917,12 +932,13 @@ function RoomContent({
           </div>
         ) : (
           // A person is featured, with the thumbnail strip on the right.
-          <div data-stage-layout="featured" className="h-full flex gap-4">
-            <div className="flex-1 min-w-0">
+          // On a phone the person sits on top and the others wrap below.
+          <div data-stage-layout="featured" className="flex flex-col gap-3 sm:h-full sm:flex-row sm:gap-4">
+            <div className="aspect-video w-full shrink-0 sm:aspect-auto sm:min-w-0 sm:flex-1">
               <FeaturedView trackRef={featuredTrack} onClick={handleFeaturedViewClick} />
             </div>
-            <div data-featured-strip className="w-48 flex-shrink-0 overflow-y-auto">
-              <div className="flex flex-col gap-2">
+            <div data-featured-strip className="w-full sm:w-48 sm:flex-shrink-0 sm:overflow-y-auto">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
                 {stripTracks.map((trackRef) => (
                   <div key={getTrackKey(trackRef)} className="aspect-video flex-shrink-0">
                     {renderStripTile(trackRef)}
