@@ -19,6 +19,42 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.0 (2026-12-11)
+
+### Features
+
+- **rooms:** unmuting yourself lowers your raised hand (helpdesk-1953)
+- **rooms:** drop a dragged person anywhere on a room, people list included (helpdesk-1968)
+- **chat:** the installed app's icon shows the unread count (helpdesk-1975)
+- **rooms:** the meeting buttons fade while you are still (helpdesk-1959)
+- **rooms:** switch what you share without stopping the share (helpdesk-1970)
+- **rooms:** say so at once when you talk while muted (helpdesk-1960)
+
+### Fixes
+
+- **audio:** the first click or key press unlocks chat and knock sounds (helpdesk-1972)
+- **rooms:** address review: only a wanted, working unmute lowers the hand (helpdesk-1953)
+- **rooms:** address review: the faded bar holds for its menus and cannot be hit (helpdesk-1959)
+- **rooms:** address review: a superseded failure or a deafen keeps the unmute intent right (helpdesk-1953)
+- **rooms:** address review: only the bar's own menus hold it (helpdesk-1959)
+- **rooms:** address review: the unmute lower waits for a raise in flight and settles without a mic change (helpdesk-1953)
+- **rooms:** address review: the camera menu holds the bar too (helpdesk-1959)
+- **rooms:** address review: an unmute right after raising still lowers the hand (helpdesk-1953)
+- **rooms:** address review: hand changes and unmutes stay with their room (helpdesk-1953)
+- **rooms:** address review: each room keeps its own hand change in flight (helpdesk-1953)
+- **chat:** address review: windows share the app badge (helpdesk-1975)
+- **chat:** address review: the shared badge survives Back and forgets vanished windows (helpdesk-1975)
+- **rooms:** address review: a switch keeps its picture, cleans up after a stop, and explains a block (helpdesk-1970)
+- **rooms:** address review: no capture outlives a stopped share, and a lost sound is said (helpdesk-1970)
+- **rooms:** address review: the switch opens no picker for nothing and says what happened to the sound (helpdesk-1970)
+- **rooms:** address review: the muted alert works on Safari and on every page (helpdesk-1960)
+- **rooms:** address review: a failed swap says the share goes on, and a switch clears old errors (helpdesk-1970)
+- **rooms:** address review: a silent new screen is a clean switch (helpdesk-1970)
+
+### Upgrading
+
+Louder knock. Vertical user video scrolling on mobile instead of horizontal.
+
 ## 0.2.1 (2026-12-10)
 
 ### Fixes
