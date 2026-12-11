@@ -82,9 +82,9 @@ function renderNav(pathname, calls = [], props = {}) {
 }
 
 test("the user settings nav is Profile, Appearance, Chat sounds and Notifications, in that order", () => {
-  // The section links; the source link at the foot is external and tested below.
+  // The section links; the source link and the version at the foot are tested below.
   const links = nodes(expand(renderNav("/workspace/design-team/user-settings/sounds"))).filter(
-    (node) => node.type === "a" && !/^https?:/.test(node.props.href)
+    (node) => node.type === "a" && !/^https?:/.test(node.props.href) && node.props["data-build"] === undefined
   );
   assert.deepEqual(
     links.map((link) => link.props.href),
@@ -111,7 +111,7 @@ test("sign out sits at the bottom of the user settings nav and signs out", async
   const button = all.find((node) => node.type === "button" && textOf(node).join("") === "Sign out");
   assert.ok(button, "a Sign out button is rendered");
   // Below every section link, not among them, after the source link.
-  const lastLink = all.filter((node) => node.type === "a").at(-1);
+  const lastLink = all.filter((node) => node.type === "a" && node.props["data-build"] === undefined).at(-1);
   assert.equal(lastLink.props.href, "https://source.example/huddlecafe", "the source link comes last among the links");
   assert.ok(all.indexOf(button) > all.indexOf(lastLink), "sign out comes after the last link");
   // The source link and sign out share a group: its own row on a phone, pinned to the bottom of the column on wider screens.
@@ -125,6 +125,8 @@ test("sign out sits at the bottom of the user settings nav and signs out", async
   // The build this server runs is the last line, under Sign out, and in view with it.
   const build = all.find((node) => node.props?.["data-build"] !== undefined);
   assert.equal(textOf(build).join("").replace(/\s+/g, " ").trim(), "Version 0.2.0 · e023a13");
+  assert.equal(build.type, "a", "the version is a link");
+  assert.equal(build.props.href, "/changelog", "it leads to what changed in each release");
   assert.ok(all.indexOf(build) > all.indexOf(button) && nodes(group).includes(build), "the version is under Sign out, in the same group");
   await button.props.onClick();
   assert.deepEqual(calls, ["releasePush", "signOut"], "push is released, then the session ends");

@@ -65,6 +65,14 @@ test("the image takes the commit as a build argument and keeps it at run time", 
   assert.match(runner, /^ENV APP_COMMIT=\$\{?COMMIT\}?$/m);
 });
 
+// Value: protects=the version link's page lists the releases in the image, not an empty page;
+// fails_when=the runner stage stops copying CHANGELOG.md beside the app; why_new=the changelog page;
+// seam=the Dockerfile text; no_claim=a real image build
+test("the image carries CHANGELOG.md beside the app", () => {
+  assert.match(stage("runner"), /^COPY --from=builder \/app\/CHANGELOG\.md \.\/CHANGELOG\.md$/m);
+  assert.doesNotMatch(readFileSync(path.join(root, ".dockerignore"), "utf8"), /^CHANGELOG\.md$/m, "the build context keeps it");
+});
+
 // Value: protects=the entrypoint can import what it needs in the image, which copies
 // scripts/ but only single files from src/; fails_when=the entrypoint gains an import
 // the Dockerfile does not copy; why_new=the start check and the database rename add

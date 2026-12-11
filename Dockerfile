@@ -53,6 +53,8 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/drizzle ./drizzle
+# The release notes the version link leads to (src/lib/changelog.ts reads it).
+COPY --from=builder /app/CHANGELOG.md ./CHANGELOG.md
 # The production migration entrypoint and the shared helpers it imports.
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/src/lib/db/apply-migrations.mjs ./src/lib/db/apply-migrations.mjs
