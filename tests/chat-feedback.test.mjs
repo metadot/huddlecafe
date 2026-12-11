@@ -390,10 +390,11 @@ test("a knock is loud, in the range small speakers play, and repeats for the per
       currentTime = 0;
       destination = {};
       createOscillator() {
-        const note = { frequency: 0, wave: "sine", start: 0, peak: 0 };
+        const note = { frequency: 0, wave: "sine", start: 0, end: 0, peak: 0 };
         notes.push(note);
         return {
-          connect() {}, stop() {},
+          connect() {},
+          stop(at) { note.end = at; },
           set type(value) { note.wave = value; },
           frequency: { setValueAtTime(value) { note.frequency = value; } },
           start(at) { note.start = at; },
@@ -434,7 +435,8 @@ test("a knock is loud, in the range small speakers play, and repeats for the per
   assert.ok(Math.max(...body.map((n) => n.peak)) >= 0.4, "the knock is far louder than the old 0.14");
   const rounds = new Set(body.map((n) => (n.start < 0.5 ? 1 : 2)));
   assert.equal(rounds.size, 2, "the second round starts after a pause");
-  assert.ok(Math.max(...inside.notes.map((n) => n.start)) < 1.5, "the whole knock fits inside the gap between cues");
+  assert.ok(inside.notes.every((n) => n.end > n.start), "every note is stopped after it starts");
+  assert.ok(Math.max(...inside.notes.map((n) => n.end)) < 1.5, "the whole knock, last note included, ends inside the gap between cues");
   const message = recorder();
   const quiet = loadModule("src/lib/audio/chat-sounds.ts", message.globals);
   assert.equal(quiet.playChatSound("notify"), true);
