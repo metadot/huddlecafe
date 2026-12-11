@@ -104,10 +104,16 @@ export function UserSettingsNav({ workspaceSlug, ownOffice, canDeleteRoom = fals
           <LogOut aria-hidden className="h-4 w-4 shrink-0" />
           Sign out
         </button>
-        {/* Last and quiet: read it out, or copy it, when asking for help. */}
-        <p data-build className="annot flex min-h-10 items-center px-3 text-ink-3">
+        {/* Last and quiet: read it out, or copy it, when asking for help.
+            It leads to what changed in this release and the ones before. */}
+        <Link
+          data-build
+          href="/changelog"
+          title="What's new"
+          className="annot flex min-h-10 items-center rounded-sm px-3 text-ink-3 transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+        >
           Version {buildLabel}
-        </p>
+        </Link>
       </div>
     </nav>
   );

@@ -1198,6 +1198,7 @@ test("the Instance settings page is a 404 to anyone but an instance admin, and s
     assert.doesNotMatch(textOf(tree), /recreated closed/);
     const header = nodes(tree).find((n) => n.type === "header");
     assert.match(textOf(header).replace(/\s+/g, " "), /Version 0\.2\.0 · e023a13/, "the header names the running build");
+    assert.equal(nodes(header).find((n) => n.props?.["data-build"] !== undefined)?.props.href, "/changelog", "the version leads to the changelog");
   }
   stored.recreatedAt = NOW;
   assert.match(textOf(expand(await InstanceSettingsPage())), /recreated closed when the app started\. Save them to confirm them/);

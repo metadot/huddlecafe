@@ -47,10 +47,16 @@ export default async function InstanceSettingsPage() {
           <p className="annot annot-caps truncate text-ink-3">This install</p>
           <h1 className="truncate text-lg font-semibold tracking-tight text-ink">Instance settings</h1>
         </div>
-        {/* The build this server runs, where an admin looks first. */}
-        <p data-build className="annot ml-auto shrink-0 text-right text-ink-3">
+        {/* The build this server runs, where an admin looks first. It leads
+            to what changed, with each release's upgrade notes. */}
+        <Link
+          data-build
+          href="/changelog"
+          title="What's new"
+          className="annot ml-auto shrink-0 rounded-sm text-right text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+        >
           <span className="block sm:inline">Version </span>{buildLabel()}
-        </p>
+        </Link>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto">
