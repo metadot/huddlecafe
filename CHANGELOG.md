@@ -19,6 +19,31 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.0 (2026-12-11)
+
+### Features
+
+- **rooms:** unmuting yourself lowers your raised hand (helpdesk-1953)
+- **rooms:** drop a dragged person anywhere on a room, people list included (helpdesk-1968)
+- **chat:** the installed app's icon shows the unread count (helpdesk-1975)
+- **rooms:** the meeting buttons fade while you are still (helpdesk-1959)
+- **rooms:** switch what you share without stopping the share (helpdesk-1970)
+- **rooms:** say so at once when you talk while muted (helpdesk-1960)
+
+### Fixes
+
+- **audio:** the first click or key press unlocks chat and knock sounds (helpdesk-1972)
+
+### Changes
+
+- A knock is loud enough to notice, even on laptop speakers (#12)
+- On a phone, call videos stack down the screen instead of scrolling sideways (#13)
+- The version number opens what changed in each release (#15)
+
+### Upgrading
+
+From 0.1.x or 0.2.x: run `sudo huddlecafe update`. No configuration change. No schema change; the previous image still runs on the same database. Only the app and CLI images change: the update restarts the app container for a few seconds.
+
 ## 0.2.1 (2026-12-10)
 
 ### Fixes
