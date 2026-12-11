@@ -158,7 +158,17 @@ test("the repository's pins agree with release.base.json", () => {
   // bump leaves the hint on the old tag; why_new=rows above check the example and dev Compose only;
   // seam=the file as text; no_claim=none beyond protects
   assert.ok(readFileSync(path.join(root, "scripts/check-production-env.mjs"), "utf8").includes(`"a pinned tag, e.g. livekit/livekit-server:${livekitTag}"`));
-  assert.deepEqual(base.upgrade_from, ["0.1"]);
+});
+
+// Value: protects=a release updates installs of the two minor releases before it (docs/RELEASING.md),
+// and the release PR that bumps the version passes without editing this test; fails_when=upgrade_from
+// lags behind package.json's version or lists another minor; why_new=a fixed ["0.1"] here failed CI on
+// the 0.3.0 release PR; seam=the files as text; no_claim=those versions were published
+test("upgrade_from lists the two minor versions before package.json's", () => {
+  const [major, minor] = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version.split(".").map(Number);
+  // 0.1 is the oldest minor anyone runs: there are no 0.0 installs to update.
+  const expected = [minor - 2, minor - 1].filter((value) => major > 0 ? value >= 0 : value >= 1).map((value) => `${major}.${value}`);
+  assert.deepEqual(readBase(root).upgrade_from, expected);
 });
 
 // Added by a coverage audit.
