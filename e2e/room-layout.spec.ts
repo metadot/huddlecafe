@@ -22,6 +22,46 @@ async function enterRoom(page: Page, user = "Admin") {
   await expect(page.locator("[data-office-controls]")).toBeVisible({ timeout: 60_000 });
 }
 
+// Send real touch input through Chromium so pointer capture, cancellation
+// and the browser's own scrolling rules participate in the gesture.
+async function checkTouchGestures(page: Page) {
+  const viewport = page.viewportSize()!;
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  const stage = page.locator("[data-stage-featured]");
+  const frame = stage.getByRole("group", { name: /^Shared screen\./ });
+  const box = (await frame.boundingBox())!;
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height / 2);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...offsets: number[]) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: offsets.map((dx, id) => ({ x: x + dx, y, id })),
+    });
+  const pan = () => stage.locator("video").evaluate((video) => new DOMMatrix(getComputedStyle(video).transform).m41);
+
+  await touch("touchStart", -25, 25);
+  await touch("touchMove", -50, 50);
+  await touch("touchEnd");
+  await expect(stage.locator("output")).toHaveText("200%");
+
+  // Each new drag must start with only the new finger, even after a pinch.
+  for (const delta of [40, -60]) {
+    const before = await pan();
+    await touch("touchStart", 0);
+    await touch("touchMove", delta);
+    await touch("touchEnd");
+    await expect.poll(pan).toBeCloseTo(before + delta);
+    await expect(stage.locator("output")).toHaveText("200%");
+  }
+  await stage.getByRole("button", { name: "Fit to screen" }).click();
+  await expect(stage.locator("output")).toHaveText("100%");
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await session.detach();
+  await page.setViewportSize(viewport);
+}
+
 test("a viewer can inspect a shared screen without leaving the stage or changing the presenter's view", async ({ page, browser, baseURL }) => {
   const presenter = await browser.newPage({ baseURL });
   try {
@@ -78,6 +118,7 @@ test("a viewer can inspect a shared screen without leaving the stage or changing
     await expect(percent).toHaveText("125%");
     await frame.press("0");
     await expect(percent).toHaveText("100%");
+    await checkTouchGestures(page);
     await frame.click();
     await expect(page.locator("[data-call-grid]")).toBeVisible();
     await page.locator("[data-call-grid]").getByText("Admin", { exact: true }).click();
