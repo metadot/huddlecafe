@@ -487,7 +487,7 @@ function OfficeCard({
             </span>
           ) : null}
           {visiblePeople.some((person) => isHandRaised(person.handRaisedAt)) ? (
-            <Hand aria-label="Someone has a hand up" className="h-4 w-4 text-ask" />
+            <Hand aria-label="Someone has a hand up" className="size-8 text-ask" />
           ) : null}
           {visiblePeople.some((person) => person.isScreenSharing) ? (
             <MonitorUp aria-label="Someone is sharing a screen" className="h-4 w-4 text-open" />
