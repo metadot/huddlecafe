@@ -830,6 +830,7 @@ function RoomContent({
       variant="ghost"
       size="icon"
       className="max-sm:size-11"
+      data-thumbnail-toggle
       aria-label={toggleLabel}
       title={toggleLabel}
       aria-expanded={!hideStrip}

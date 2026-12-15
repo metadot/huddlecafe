@@ -74,6 +74,10 @@ test("a viewer can inspect a shared screen without leaving the stage or changing
     await stage.getByRole("button", { name: "Fit to screen" }).click();
     await expect(percent).toHaveText("100%");
     await expect.poll(y).toBe(0);
+    await frame.press("=");
+    await expect(percent).toHaveText("125%");
+    await frame.press("0");
+    await expect(percent).toHaveText("100%");
     await frame.click();
     await expect(page.locator("[data-call-grid]")).toBeVisible();
     await page.locator("[data-call-grid]").getByText("Admin", { exact: true }).click();
@@ -83,6 +87,16 @@ test("a viewer can inspect a shared screen without leaving the stage or changing
     await expect(side).toBeHidden();
     await page.getByRole("button", { name: "Show thumbnails" }).press("Enter");
     await expect(side).toBeVisible();
+
+    // Exercise the compact layout without adding a room extra to the shared fixture.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.locator("[data-office-view]").evaluate((view) => {
+      const extra = document.createElement("section");
+      extra.setAttribute("data-room-extras", "");
+      view.append(extra);
+    });
+    await expect(side).toBeHidden();
+    await expect(page.getByRole("button", { name: "Hide thumbnails" })).toBeHidden();
   } finally {
     await presenter.close();
   }
