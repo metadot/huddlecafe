@@ -141,3 +141,20 @@ In a room:
 
 Room shortcuts ignore editable fields, IME composition, held-key repeats, and
 Command/Ctrl/Alt key combinations. In chat, Enter sends and Shift+Enter adds a newline.
+
+When someone else’s shared screen or window is on the main stage, focus the picture
+or its controls to use these keys. Zoom and pan affect only your view.
+
+| Key | Action |
+| --- | --- |
+| `+` or `=` | Zoom in, up to 600% |
+| `-` | Zoom out |
+| Arrow keys | Pan while zoomed in |
+| `0` | Fit the entire picture to the stage |
+
+You can also scroll or pinch to zoom and drag to pan. **Hide thumbnails** gives the
+stage more room for a shared screen or someone else’s camera. **Show thumbnails**
+brings the other tiles back.
+
+The presenter hears a chime when a shared screen starts playing on someone else’s
+main stage in a visible tab. Several viewers starting together produce one chime.
