@@ -10,7 +10,7 @@ import ts from "typescript";
 // exactly which cue each room event makes.
 const livekit = {
   ConnectionState: { Connected: "connected", Reconnecting: "reconnecting", Disconnected: "disconnected" },
-  RoomEvent: { ParticipantConnected: "participantConnected", ParticipantDisconnected: "participantDisconnected", TrackPublished: "trackPublished",
+  RoomEvent: { DataReceived: "dataReceived", ParticipantConnected: "participantConnected", ParticipantDisconnected: "participantDisconnected", TrackPublished: "trackPublished",
     ConnectionStateChanged: "connectionStateChanged", Reconnected: "reconnected" },
   Track: { Source: { ScreenShare: "screen_share", Camera: "camera", Microphone: "microphone" } },
 };
@@ -112,4 +112,44 @@ test("someone else starting a screen share plays the screen share chime, and not
   detach();
   room.emit("trackPublished", { source: "screen_share" }, peer);
   assert.deepEqual(played, ["screenShareOn"]);
+});
+
+test("watching a share sends only its SID to its presenter, whose room plays a single cue for a burst", () => {
+  const { announceScreenView } = loadRoomSounds();
+  const { room, played } = setup();
+  room.localParticipant = {
+    identity: "presenter",
+    getTrackPublication: (source) => source === "screen_share" ? { trackSid: "current" } : undefined,
+  };
+  const packets = [];
+  const viewer = { identity: "viewer", publishData: async (...args) => { packets.push(args); } };
+  announceScreenView(viewer, "viewer", "self");
+  announceScreenView(viewer, "presenter", "current");
+  assert.equal(packets.length, 1);
+  const [[payload, options]] = packets;
+  assert.deepEqual(options.destinationIdentities, ["presenter"]);
+  assert.equal(new TextDecoder().decode(payload), "current");
+
+  room.emit("dataReceived", payload, viewer, 0, "unrelated");
+  room.emit("dataReceived", payload, undefined, 0, options.topic);
+  room.emit("dataReceived", new TextEncoder().encode("old"), viewer, 0, options.topic);
+  assert.deepEqual(played, []);
+  room.emit("dataReceived", payload, viewer, 0, options.topic);
+  room.emit("dataReceived", payload, peer, 0, options.topic);
+  assert.deepEqual(played, ["screenViewed"]);
+});
+
+test("a screen view is silent when deafened, reconnecting or no longer sharing", () => {
+  const { room, played, deafen } = setup();
+  const payload = new TextEncoder().encode("current");
+  const watch = () => room.emit("dataReceived", payload, peer, 0, "huddlecafe.screen-viewed");
+  room.localParticipant = { identity: "me", getTrackPublication: () => undefined };
+  watch();
+  room.localParticipant.getTrackPublication = () => ({ trackSid: "current" });
+  deafen(true);
+  watch();
+  deafen(false);
+  room.state = "reconnecting";
+  watch();
+  assert.deepEqual(played, []);
 });

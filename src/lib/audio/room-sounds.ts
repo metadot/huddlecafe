@@ -8,8 +8,20 @@
  * which is not anyone coming or going.
  */
 import { ConnectionState, RoomEvent, Track } from "livekit-client";
-import type { Room, TrackPublication } from "livekit-client";
+import type { LocalParticipant, RemoteParticipant, Room, TrackPublication } from "livekit-client";
 import { playSound, type SoundType } from "./sounds";
+
+const VIEW_TOPIC = "huddlecafe.screen-viewed";
+
+/** A best-effort cue for just the presenter. The share SID expires with that share. */
+export function announceScreenView(viewer: LocalParticipant, presenter: string, trackSid: string) {
+  if (!presenter || viewer.identity === presenter || !trackSid) return;
+  void viewer.publishData(new TextEncoder().encode(trackSid), {
+    topic: VIEW_TOPIC,
+    destinationIdentities: [presenter],
+    reliable: true,
+  }).catch(() => {}); // Losing a cue must never interrupt the video.
+}
 
 export interface RoomSoundOptions {
   /** Read at the moment of the event, so a deafen in between counts. */
@@ -43,12 +55,26 @@ export function attachRoomSounds(room: Room, { deafened, play = playSound }: Roo
   const published = (publication: TrackPublication) => {
     if (publication.source === Track.Source.ScreenShare) cue("screenShareOn");
   };
+  // Peers can send arbitrary data. Only ring for our current share, and
+  // coalesce a burst when several people see the first frame together.
+  let lastView = -Infinity;
+  const viewed = (payload: Uint8Array, sender?: RemoteParticipant, _kind?: unknown, topic?: string) => {
+    if (topic !== VIEW_TOPIC || !sender || payload.length > 128 || sender.identity === room.localParticipant.identity) return;
+    const share = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+    if (!share || share.isMuted || share.trackSid !== new TextDecoder().decode(payload)) return;
+    const now = performance.now();
+    if (now - lastView < 1500) return;
+    lastView = now;
+    cue("screenViewed");
+  };
+  room.on(RoomEvent.DataReceived, viewed);
   room.on(RoomEvent.ConnectionStateChanged, stateChanged);
   room.on(RoomEvent.ParticipantConnected, arrived);
   room.on(RoomEvent.ParticipantDisconnected, departed);
   room.on(RoomEvent.TrackPublished, published);
   return () => {
     listening = false;
+    room.off(RoomEvent.DataReceived, viewed);
     room.off(RoomEvent.ConnectionStateChanged, stateChanged);
     room.off(RoomEvent.ParticipantConnected, arrived);
     room.off(RoomEvent.ParticipantDisconnected, departed);
