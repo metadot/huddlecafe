@@ -142,6 +142,8 @@ In a room:
 Room shortcuts ignore editable fields, IME composition, held-key repeats, and
 Command/Ctrl/Alt key combinations. In chat, Enter sends and Shift+Enter adds a newline.
 
+## Viewing a shared screen
+
 When someone else’s shared screen or window is on the main stage, focus the picture
 or its controls to use these keys. Zoom and pan affect only your view.
 
