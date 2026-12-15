@@ -3,6 +3,7 @@
 import { RoomExtras } from "./extensions/room-extras";
 import { InviteRoomPreview } from "./invite-room-preview";
 import { MicrophoneRecovery } from "./microphone-recovery";
+import { SharedScreenViewer } from "./shared-screen-viewer";
 
 import { createContext, useContext, useState, useEffect, useMemo } from "react";
 import {
@@ -41,7 +42,12 @@ import {
   LogOut,
   Hand,
   HeadphoneOff,
+  PanelBottomClose,
+  PanelBottomOpen,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { avatarTint } from "@/lib/avatar";
@@ -477,7 +483,7 @@ function RaisedHandBadge({ name, large = false }: { name: string; large?: boolea
         large ? "px-2.5 py-1 text-sm" : "px-1.5 py-0.5 text-xs"
       )}
     >
-      <Hand aria-hidden className={large ? "h-4 w-4" : "h-3 w-3"} />
+      <Hand aria-hidden className={large ? "size-8" : "size-6"} />
       <span className="sr-only">{name} has a hand up</span>
     </div>
   );
@@ -552,11 +558,12 @@ function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbn
  * Featured view for the main content area
  */
 interface FeaturedViewProps {
+  thumbnailToggle?: React.ReactNode;
   trackRef: TrackReferenceOrPlaceholder;
   onClick?: () => void;
 }
 
-function FeaturedView({ trackRef, onClick }: FeaturedViewProps) {
+function FeaturedView({ trackRef, onClick, thumbnailToggle }: FeaturedViewProps) {
   const isScreenShare = trackRef.source === Track.Source.ScreenShare;
   const participant = trackRef.participant;
   const hasTrack = isTrackReference(trackRef);
@@ -567,9 +574,12 @@ function FeaturedView({ trackRef, onClick }: FeaturedViewProps) {
   const deafened = useDeafenedBy(participant.identity);
 
   if (isScreenShare) {
+    if (hasTrack && !participant.isLocal) {
+      return <SharedScreenViewer key={shareSessionKey(trackRef)} trackRef={trackRef} onDismiss={onClick} thumbnailToggle={thumbnailToggle} />;
+    }
     return (
       <TrackRefContext.Provider value={trackRef}>
-        <div onClick={onClick} className={cn("h-full w-full", onClick && "cursor-pointer")}>
+        <div onClick={onClick} title={onClick && "Click to show everyone the same size"} className={cn("h-full w-full", onClick && "cursor-pointer")}>
           <ScreenShareTile isThumbnail={false} />
         </div>
       </TrackRefContext.Provider>
@@ -579,6 +589,7 @@ function FeaturedView({ trackRef, onClick }: FeaturedViewProps) {
   return (
     <TrackRefContext.Provider value={trackRef}>
       <div className="relative h-full w-full">
+        {thumbnailToggle && <div className="absolute right-2 top-2 z-20 rounded-sm bg-surface">{thumbnailToggle}</div>}
         {/* Speaking indicator ring - subtle pulsing animation */}
         {isSpeaking && (
           <div className="absolute inset-0 rounded-lg animate-speaking-ring pointer-events-none z-10" />
@@ -754,6 +765,7 @@ function RoomContent({
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
+  const [thumbnailsHidden, setThumbnailsHidden] = useState(false);
   const [expandedShare, setExpandedShare] = useState(false);
   // The share sessions the person clicked back to the grid from; a new share
   // session takes the stage again on its own.
@@ -807,6 +819,27 @@ function RoomContent({
           .map((key) => allDisplayTracks.find((track) => getTrackKey(track) === key))
           .filter((track): track is TrackReferenceOrPlaceholder => !!track);
 
+  const canToggle = featuredTrack && !featuredTrack.participant.isLocal && stripTracks.length > 0 && !expandedShare;
+  const hideStrip = canToggle && thumbnailsHidden;
+  const toggleLabel = hideStrip ? "Show thumbnails" : "Hide thumbnails";
+  const BottomIcon = hideStrip ? PanelBottomOpen : PanelBottomClose;
+  const SideIcon = hideStrip ? PanelRightOpen : PanelRightClose;
+  const thumbnailToggle = canToggle && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="max-sm:size-11"
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      aria-expanded={!hideStrip}
+      onClick={() => setThumbnailsHidden(!hideStrip)}
+    >
+      <BottomIcon className={stageLayout.mode === "featured" ? "sm:hidden" : undefined} />
+      {stageLayout.mode === "featured" && <SideIcon className="hidden sm:block" />}
+    </Button>
+  );
+
   const handleThumbnailClick = (trackRef: TrackReferenceOrPlaceholder) => {
     if (trackRef.source === Track.Source.ScreenShare) {
       const session = shareSessionKey(trackRef);
@@ -828,6 +861,7 @@ function RoomContent({
       const session = shareSessionKey(featuredTrack);
       setDismissedShareSessionKeys((prev) => (prev.has(session) ? prev : new Set(prev).add(session)));
     }
+    setThumbnailsHidden(false);
     setSelectedTrackKey(null);
   };
 
@@ -880,7 +914,7 @@ function RoomContent({
       <WorkspaceStateNotice workspaceId={workspaceId} />
 
       {/* Video Layout */}
-      <div data-office-stage className="flex-1 p-4 overflow-auto min-h-[400px]">
+      <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className="flex-1 p-4 overflow-auto min-h-[400px]">
         {allDisplayTracks.length === 0 ? (
           // No participants with camera tracks
           <div className="flex items-center justify-center h-full">
@@ -905,22 +939,23 @@ function RoomContent({
           />
         ) : stageLayout.mode === "spotlight" ? (
           // A screen has the stage: it fills what is left of the view and the
-          // people sit in a strip along the bottom. Clicking the screen
-          // returns to the equal grid above.
+          // people sit in a strip along the bottom. Clicking a fitted screen
+          // returns to the equal grid. A remote screen takes the zoom toolbar's
+          // height from the strip so the picture stays as large as before.
           // On a phone the screen sits on top at full width and the people
           // wrap below it, so the stage scrolls down, never sideways.
           <div data-stage-layout="spotlight" className="flex flex-col gap-3 sm:h-full">
             <div
               data-stage-featured
-              title={expandedShare ? undefined : "Click to show everyone the same size"}
-              className="aspect-video w-full shrink-0 sm:aspect-auto sm:min-h-0 sm:flex-1"
+              className={cn("w-full shrink-0 sm:aspect-auto sm:min-h-0 sm:flex-1", featuredTrack.participant.isLocal && "aspect-video")}
             >
-              <FeaturedView trackRef={featuredTrack} onClick={expandedShare ? undefined : handleFeaturedViewClick} />
+              <FeaturedView trackRef={featuredTrack} thumbnailToggle={thumbnailToggle} onClick={expandedShare ? undefined : handleFeaturedViewClick} />
             </div>
-            {stripTracks.length > 0 ? (
+            {stripTracks.length > 0 && !hideStrip ? (
               <div
+                data-local={featuredTrack.participant.isLocal}
                 data-stage-strip="bottom"
-                className="grid grid-cols-2 gap-2 sm:flex sm:h-36 sm:shrink-0 sm:overflow-x-auto sm:pb-1"
+                className="grid grid-cols-2 gap-2 sm:flex sm:h-27 sm:data-[local=true]:h-36 sm:shrink-0 sm:overflow-x-auto sm:pb-1"
               >
                 {stripTracks.map((trackRef) => (
                   <div key={getTrackKey(trackRef)} className="relative aspect-video sm:h-full sm:shrink-0">
@@ -937,17 +972,19 @@ function RoomContent({
           // camera is often portrait, and the camera-off card needs the room.
           <div data-stage-layout="featured" className="flex flex-col gap-3 sm:h-full sm:flex-row sm:gap-4">
             <div data-stage-featured-person className="h-[60dvh] max-h-[36rem] min-h-56 w-full shrink-0 sm:h-auto sm:max-h-none sm:min-h-0 sm:min-w-0 sm:flex-1">
-              <FeaturedView trackRef={featuredTrack} onClick={handleFeaturedViewClick} />
+              <FeaturedView trackRef={featuredTrack} thumbnailToggle={thumbnailToggle} onClick={handleFeaturedViewClick} />
             </div>
-            <div data-featured-strip className="w-full sm:w-48 sm:flex-shrink-0 sm:overflow-y-auto">
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
-                {stripTracks.map((trackRef) => (
-                  <div key={getTrackKey(trackRef)} className="aspect-video flex-shrink-0">
-                    {renderStripTile(trackRef)}
-                  </div>
-                ))}
+            {!hideStrip && (
+              <div data-featured-strip className="w-full sm:w-48 sm:flex-shrink-0 sm:overflow-y-auto">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
+                  {stripTracks.map((trackRef) => (
+                    <div key={getTrackKey(trackRef)} className="aspect-video flex-shrink-0">
+                      {renderStripTile(trackRef)}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -1012,8 +1049,8 @@ function RoomContent({
           on={handRaised}
           onLabel="Lower your hand"
           offLabel="Raise your hand"
-          onIcon={<Hand className="h-4 w-4" />}
-          offIcon={<Hand className="h-4 w-4" />}
+          onIcon={<Hand className="size-8" />}
+          offIcon={<Hand className="size-8" />}
           onTone={CONTROL_BAR_TONE.raised}
           onClick={toggleHand}
         />
@@ -1067,7 +1104,12 @@ function ControlBarToggle({
           onClick={onClick}
           aria-label={label}
           aria-describedby={descriptionId}
-          className={cn("lk-button", on ? onTone : offTone)}
+          className={cn(
+            "lk-button",
+            // Keep the larger hand inside the same button footprint.
+            controlId === "raise-hand" && "px-2! py-0.5! max-[359px]:px-1!",
+            on ? onTone : offTone
+          )}
         >
           {on ? onIcon : offIcon}
         </button>
