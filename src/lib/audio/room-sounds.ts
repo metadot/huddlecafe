@@ -12,6 +12,7 @@ import type { LocalParticipant, RemoteParticipant, Room, TrackPublication } from
 import { playSound, type SoundType } from "./sounds";
 
 const VIEW_TOPIC = "huddlecafe.screen-viewed";
+const VIEW_BURST_MS = 1500;
 
 /** A best-effort cue for just the presenter. The share SID expires with that share. */
 export function announceScreenView(viewer: LocalParticipant, presenter: string, trackSid: string) {
@@ -38,8 +39,9 @@ export function attachRoomSounds(room: Room, { deafened, play = playSound }: Roo
   // that is anyone arriving.
   let settling = false;
   const cue = (sound: SoundType) => {
-    if (!listening || settling || room.state !== ConnectionState.Connected || deafened()) return;
+    if (!listening || settling || room.state !== ConnectionState.Connected || deafened()) return false;
     play(sound);
+    return true;
   };
   const stateChanged = (state: ConnectionState) => {
     if (state !== ConnectionState.Connected) return;
@@ -57,15 +59,14 @@ export function attachRoomSounds(room: Room, { deafened, play = playSound }: Roo
   };
   // Peers can send arbitrary data. Only ring for our current share, and
   // coalesce a burst when several people see the first frame together.
-  let lastView = -Infinity;
+  let lastView: { trackSid: string; time: number } | undefined;
   const viewed = (payload: Uint8Array, sender?: RemoteParticipant, _kind?: unknown, topic?: string) => {
     if (topic !== VIEW_TOPIC || !sender || payload.length > 128 || sender.identity === room.localParticipant.identity) return;
     const share = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
     if (!share || share.isMuted || share.trackSid !== new TextDecoder().decode(payload)) return;
     const now = performance.now();
-    if (now - lastView < 1500) return;
-    lastView = now;
-    cue("screenViewed");
+    if (lastView?.trackSid === share.trackSid && now - lastView.time < VIEW_BURST_MS) return;
+    if (cue("screenViewed")) lastView = { trackSid: share.trackSid, time: now };
   };
   room.on(RoomEvent.DataReceived, viewed);
   room.on(RoomEvent.ConnectionStateChanged, stateChanged);

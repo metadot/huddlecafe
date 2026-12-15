@@ -137,6 +137,9 @@ test("watching a share sends only its SID to its presenter, whose room plays a s
   room.emit("dataReceived", payload, viewer, 0, options.topic);
   room.emit("dataReceived", payload, peer, 0, options.topic);
   assert.deepEqual(played, ["screenViewed"]);
+  room.localParticipant.getTrackPublication = () => ({ trackSid: "next" });
+  room.emit("dataReceived", new TextEncoder().encode("next"), viewer, 0, options.topic);
+  assert.deepEqual(played, ["screenViewed", "screenViewed"], "a new share has its own burst window");
 });
 
 test("a screen view is silent when deafened, reconnecting or no longer sharing", () => {
@@ -152,4 +155,7 @@ test("a screen view is silent when deafened, reconnecting or no longer sharing",
   room.state = "reconnecting";
   watch();
   assert.deepEqual(played, []);
+  room.state = "connected";
+  watch();
+  assert.deepEqual(played, ["screenViewed"], "silent events cannot suppress the next audible cue");
 });
