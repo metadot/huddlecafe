@@ -32,23 +32,28 @@ function columnsAt(template, width) {
   return Math.max(1, Math.floor((width + 12) / (minTrack + 12)));
 }
 
-// Value: protects=participant videos stack down a phone screen instead of
-// running off its side; fails_when=the grid goes back to a fixed column count
-// (two 213 px tiles on a 358 px row) or the screen-share / featured strips
-// scroll sideways on a phone; why_new=helpdesk-1991; seam=the component's own
-// grid template, evaluated at real widths, and its layout classes;
-// no_claim=pixel rendering (checked in a phone-sized browser by hand)
-test("on a phone the call grid drops to one column, on a desktop it keeps its columns", () => {
+// Value: protects=participant videos on a phone sit two to a row and stack down
+// the screen instead of running off its side; fails_when=the grid goes back to a
+// fixed column count (two 213 px tiles on a 358 px row), drops to one face per
+// row on a phone, or the screen-share / featured strips scroll sideways on a
+// phone; why_new=helpdesk-1991, then one tile per row on a phone was too few;
+// seam=the component's own grid template, evaluated at real widths, and its
+// layout classes; no_claim=pixel rendering (checked in a phone-sized browser)
+test("on a phone the call grid keeps two columns, on a desktop it keeps its columns", () => {
   const { gridTemplate, getGridColumns } = gridHelpers();
   for (const people of [2, 3, 4, 6, 9, 12]) {
     const max = getGridColumns(people);
     const template = gridTemplate(max);
-    assert.equal(columnsAt(template, 322), 1, `${people} people on a phone: one column`);
+    for (const phone of [256, 322, 382]) {
+      assert.equal(columnsAt(template, phone), 2, `${people} people on a ${phone} px row: two columns`);
+    }
     assert.ok(columnsAt(template, 850) <= max, `${people} people on a desktop: never more than ${max} columns`);
     assert.equal(columnsAt(template, 1600), max, `${people} people on a wide screen: all ${max} columns`);
   }
   assert.equal(columnsAt(gridTemplate(3), 600), 2, "a tablet fits two readable columns");
-  assert.equal(columnsAt(gridTemplate(1), 200), 1, "a very narrow row still has one full-width column");
+  assert.equal(columnsAt(gridTemplate(3), 800), 3, "a desktop row of 800 px keeps three 220 px columns");
+  assert.equal(columnsAt(gridTemplate(1), 200), 1, "one person still has one full-width column");
+  assert.equal(columnsAt(gridTemplate(1), 382), 1, "one person on a phone: one full-width tile");
 });
 
 test("with a screen or a person featured, a phone stacks the stage and never scrolls sideways", () => {

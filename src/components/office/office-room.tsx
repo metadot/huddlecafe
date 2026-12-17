@@ -650,14 +650,20 @@ function getGridColumns(itemCount: number): number {
   return 6; // Cap at 6 columns for very large groups
 }
 
-/** Narrowest a grid tile gets before the grid drops a column. */
+/** Narrowest a grid tile gets before the grid drops a column, down to two. */
 const MIN_TILE_PX = 220;
 
 function gridTemplate(maxColumns: number): string {
   // Each column is at least 1/maxColumns of the row (so no more than
   // maxColumns fit) and at least MIN_TILE_PX, but never wider than the row.
+  //
+  // MIN_TILE_PX gives way before the second column does: with two or more
+  // people a narrow row still holds two tiles side by side, each half the row
+  // less the gap, so they fit inside it. One column on a phone showed a single
+  // face per screen and made you scroll to see who else was here.
   const share = `(100% - ${maxColumns - 1} * 0.75rem) / ${maxColumns}`;
-  return `repeat(auto-fill, minmax(min(100%, max(${MIN_TILE_PX}px, ${share})), 1fr))`;
+  const floor = maxColumns > 1 ? `min(${MIN_TILE_PX}px, (100% - 0.75rem) / 2)` : `${MIN_TILE_PX}px`;
+  return `repeat(auto-fill, minmax(min(100%, max(${floor}, ${share})), 1fr))`;
 }
 
 /**
@@ -675,10 +681,10 @@ function ParticipantGrid({ tracks, onThumbnailClick }: ParticipantGridProps) {
     <div className="h-full w-full flex items-start justify-center overflow-auto">
       <div
         data-call-grid
-        className="grid gap-3 w-full max-w-[90%] p-2"
+        className="grid gap-3 w-full sm:max-w-[90%] p-2"
         style={{
           // At most `gridCols` columns, but never narrower than a readable
-          // tile: a phone drops to fewer columns and the tiles stack down the
+          // tile: a phone drops to two columns and the tiles stack down the
           // page, instead of the grid running off the side of the screen.
           gridTemplateColumns: gridTemplate(gridCols),
         }}
