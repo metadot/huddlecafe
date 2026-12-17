@@ -22,6 +22,7 @@ const STATIC_FILES = new Set([
   "/icon-512.png",
   "/icon-maskable-192.png",
   "/icon-maskable-512.png",
+  "/radio-covers.webp",
 ]);
 
 // Room extras artwork and its licence: one level deep, no dots but the extension.

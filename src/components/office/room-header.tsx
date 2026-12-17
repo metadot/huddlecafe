@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
 import { DoorControl } from "./door-control";
 import { RoomSetupMenu, type RoomSetup } from "./room-setup-menu";
+import { RadioDial } from "./room-radio";
 import { RoomHeadcount } from "./room-headcount";
 import { InviteMemberToRoomDialog } from "./invite-member-to-room-dialog";
 
@@ -150,6 +151,7 @@ export function RoomHeader({
         </p>
         {/* Your own office: change your door without leaving the call. The sign changes in room settings. */}
         {liveOwnDoor ? <DoorControl officeId={officeId} doorState={liveOwnDoor} size="md" /> : null}
+        <RadioDial officeId={officeId} />
         {/* `aria-controls` only while the panel it names is actually mounted. */}
         <button type="button" data-chat-office
           aria-controls={chatOpenHere ? "huddlecafe-chat-panel" : undefined}

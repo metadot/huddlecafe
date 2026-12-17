@@ -100,6 +100,18 @@
 
 ## Presence and calls
 
+### More sources for room radio
+
+**What:** After the five-station pilot, evaluate sharing audio from a browser tab and opening supported music-service links as separate options.
+
+**Why:** Some rooms will want a particular program. Tab audio needs a clear boundary with screen sharing. Service links need a playback and permission model for each provider.
+
+**Context:** Keep the personal office and shared room rules in [Room radio](docs/designs/room-radio.md). Check whether listeners can still opt out and whether playback ends when the source leaves.
+
+**Effort:** L
+**Priority:** P3
+**Depends on:** Room radio pilot
+
 ### Presence polling that scales with offices
 
 **What:** One aggregated, server-cached occupancy query instead of every visible tab asking LiveKit about every office every 5 seconds.

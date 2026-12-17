@@ -102,6 +102,27 @@ accounts and workspace edits are preserved. Use one in a normal window and the o
 be two people: sign in as Alex and knock on Admin's door. To sign in as Sam, ask for a magic
 link and open it in Mailpit. Magic links are also printed in the Next.js terminal.
 
+### Try room radio
+
+Run `ROOM_RADIO_LIVE=true make dev` for the development pilot. Join Common Room, open **Radio**
+beside **Chat** and choose **Tune & listen** to start Only Hits Gold. Choose any other cover
+to change your selection. **Tune only** changes the room station without starting audio for you.
+In a second browser, join as Alex and choose **Listen** to follow the same broadcast.
+Everyone controls their own volume, mute and **Stop listening**. Only the tenant tunes a personal office.
+
+Five moving bars beside a room in the left sidebar and on its home card mean its radio is on.
+The same bars appear on **Radio** inside the room. They stay visible when you mute or stop listening
+and disappear when someone turns off the room station. With reduced motion, the bars stay still.
+
+Listening connects your browser directly to the [station providers](docs/designs/room-radio.md#listening-sources).
+They see your IP address, including when others retune while you are muted. Stop listening or leave
+to disconnect. The room keeps its station until someone turns it off or the dev server restarts.
+Restart without the flag to remove the controls. Production rejects this setting.
+
+With the pilot running, run `ROOM_RADIO_LIVE=true pnpm exec playwright test e2e/room-radio.spec.ts`.
+The tests use the seeded Admin office and Theater. They intercept broadcasts with local test audio.
+Set `E2E_BASE_URL` to your development URL if using a different port.
+
 ### Running setup again
 
 The seed only adds what is missing. It keeps existing accounts, names, room edits, invite codes

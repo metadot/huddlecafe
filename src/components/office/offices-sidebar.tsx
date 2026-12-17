@@ -19,6 +19,7 @@ import { VoicePanel } from "./voice-panel";
 import { useRoomOccupancy } from "./use-room-participants";
 import { useVoicePanel } from "./voice-panel-context";
 import { useOfficeDoors } from "./use-office-doors";
+import { OfficeRadioIndicator } from "./radio-indicator";
 import { UserProfilePopup } from "@/components/chat/user-profile-popup";
 import { TypingDots, useChatPanel } from "@/components/chat/chat-panel";
 import { useDrawerHidden } from "@/components/layout/nav-drawer";
@@ -126,7 +127,7 @@ export function OfficesSidebar({
   }, [moveNote]);
   const canMovePerson = (office: Office, userId: string, fromOfficeId: string) =>
     canManageOffices && userId !== currentUserId && office.id !== fromOfficeId
-    && canMoveInto({ ownerId: office.ownerId, doorState: liveDoors[office.id] ?? office.doorState }, userId);
+    && canMoveInto({ ownerId: office.ownerId, doorState: liveDoors[office.id]?.doorState ?? office.doorState }, userId);
   const movePerson = async (person: { userId: string; name: string }, office: Office) => {
     const title = officeTitle(office);
     setMoveNote(`Sending ${person.name} to ${title}…`);
@@ -141,7 +142,7 @@ export function OfficesSidebar({
   const occupantsHiddenIn = (office: Office) => {
     const roomName = getOfficeRoomName(office.id);
     return !canSeeOccupants(
-      { ownerId: office.ownerId, doorState: liveDoors[office.id] ?? office.doorState, occupancyVisibility: visibility[roomName] ?? office.occupancyVisibility },
+      { ownerId: office.ownerId, doorState: liveDoors[office.id]?.doorState ?? office.doorState, occupancyVisibility: visibility[roomName] ?? office.occupancyVisibility },
       currentUserId,
       {
         isInside: (participantsByRoom[roomName] ?? []).some((person) => person.identity === currentUserId),
@@ -277,7 +278,7 @@ export function OfficesSidebar({
               const roomName = getOfficeRoomName(office.id);
               // A person's office has a door and goes by their current name
               // plus the sign on it; a shared room has neither.
-              const door = office.ownerId ? liveDoors[office.id] ?? office.doorState : null;
+              const door = office.ownerId ? liveDoors[office.id]?.doorState ?? office.doorState : null;
               const title = officeTitle(office);
               // Restricted room views contain no participant identities.
               const occupantsHidden = occupantsHiddenIn(office);
@@ -368,6 +369,7 @@ export function OfficesSidebar({
                         <span className="sr-only">, {door === "ask" ? "knock first" : "door closed"}</span>
                       ) : null}
                       <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        <OfficeRadioIndicator officeId={office.id} radioOn={liveDoors[office.id]?.radioOn} />
                         {typing ? <TypingDots className="text-accent-text" /> : null}
                         {presenceOnly ? (
                           <span className="text-[10px] text-ink-3">{office.ownerId && presence.loaded ? PRESENCE_LABEL[presence.statusOf(office.ownerId)] : "Presence only"}</span>

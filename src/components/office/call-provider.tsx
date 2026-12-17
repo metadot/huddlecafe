@@ -46,6 +46,7 @@ import { useVoicePanel } from "./voice-panel-context";
 import { useRaisedHand, type RaisedHand } from "./use-raised-hand";
 import { createUnmuteIntent } from "@/lib/livekit/hands";
 import { useDeafenBroadcast } from "./use-deafened";
+import { RadioContext, useRadioRuntime } from "./radio-runtime";
 import { MiniCall } from "./mini-call";
 import { workspacePath } from "@/lib/slug";
 import { refreshWorkspaceState } from "@/components/workspace/workspace-state-store";
@@ -200,7 +201,7 @@ const OFFICE_PAGE = /^\/workspace\/[^/]+\/office\/[^/]+/;
 /** How long "Ada moved you to Focus" stays up. */
 const MOVED_NOTICE_MS = 6 * 1000;
 
-export function CallProvider({ children, liveKitUrl }: { children: ReactNode; liveKitUrl: string }) {
+export function CallProvider({ children, liveKitUrl, radioPilot }: { children: ReactNode; liveKitUrl: string; radioPilot: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const chat = useChatPanel();
@@ -741,7 +742,7 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
   return (
     <CallContext.Provider value={value}>
       <RoomContext.Provider value={room}>
-        <CallRuntime office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}>
+        <CallRuntime radioPilot={radioPilot} office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}>
           {children}
           {moved ? (
             <p
@@ -769,7 +770,8 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
  * It wraps the app rather than sitting beside it so the hands it reads are in
  * context for every surface that shows them.
  */
-function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
+function CallRuntime({ office, callEnds, onSuperseded, onMoved, children, radioPilot }: {
+  radioPilot: boolean;
   office: CallOffice | null;
   callEnds: number;
   onSuperseded: () => void;
@@ -790,6 +792,10 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   // and nothing asks it to change a hand that has nowhere to be raised.
   const officeId = office?.id ?? "";
   const officeName = office?.name ?? "";
+  const { session: radio, beginPicker } = useRadioRuntime(
+    room, radioPilot && connectionState === ConnectionState.Connected ? officeId : "",
+    localParticipant.sid, deafened, localParticipant.isScreenShareEnabled,
+  );
   const deafenedRef = useRef(deafened);
   const micSyncRef = useRef<MicrophoneSync | null>(null);
   const callHands = useRaisedHand(officeId);
@@ -957,13 +963,18 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
         get isEnabled() {
           return localParticipant.isScreenShareEnabled;
         },
-        setEnabled: (enabled) =>
-          localParticipant.setScreenShareEnabled(enabled, {
-            audio: true,
-            selfBrowserSurface: "include",
-            // Chrome's own "share this tab instead", for a tab being shared.
-            surfaceSwitching: "include",
-          }),
+        setEnabled: async (enabled) => {
+          const finish = enabled ? beginPicker() : undefined;
+          try {
+            return await localParticipant.setScreenShareEnabled(enabled, {
+              audio: true,
+              selfBrowserSurface: "include",
+              surfaceSwitching: "include",
+            });
+          } finally {
+            finish?.();
+          }
+        },
       },
       {
         label: "screen share",
@@ -989,6 +1000,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
         // One switch at a time: a second press while the picker is open waits.
         if (switching) return;
         switching = true;
+        const finish = beginPicker();
         void switchScreen(
           () => {
             const screen = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track;
@@ -1024,7 +1036,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
           // switch is explained, as when starting a share.
           const message = describeMediaError("screen", error);
           if (active && message) reportMediaError(message);
-        }).finally(() => { switching = false; });
+        }).finally(() => { switching = false; finish(); });
       },
       // Read through a ref: the hand is an attribute, so this closure would
       // otherwise keep whichever toggle existed when the controls registered.
@@ -1041,7 +1053,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       unmuteIntent.requested(false);
       registerControls(null);
     };
-  }, [officeId, localParticipant, room, registerControls, reportMediaError, unmuteIntent]);
+  }, [officeId, localParticipant, room, registerControls, reportMediaError, unmuteIntent, beginPicker]);
 
   // Keep the published state in sync with the local participant. We subscribe
   // to the participant's own track events rather than depending on a
@@ -1144,7 +1156,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       <MediaSoundEffects />
       <RoomSoundEffects />
       <MutedTalkAlert />
-      {children}
+      <RadioContext.Provider value={radio}>{children}</RadioContext.Provider>
     </CallHandsContext.Provider>
   );
 }

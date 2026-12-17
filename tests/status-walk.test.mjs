@@ -20,7 +20,7 @@ const root = process.cwd();
 const schema = loader({})("src/lib/db/schema.ts");
 const { getOfficeRoomName } = loader({})("src/lib/livekit/index.ts");
 const { NextRequest } = createRequire(import.meta.url)("next/server");
-const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "chat/images/[id]", "viewer/onboarding"];
+const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "offices/[officeId]/radio", "chat/images/[id]", "viewer/onboarding"];
 
 // Chat pictures live beside the database file; give the walk its own.
 const scratch = mkdtempSync(path.join(tmpdir(), "status-walk-"));
@@ -49,6 +49,7 @@ function world(sqlite) {
   let sessionId;
   const stubs = {
     "@/lib/db": { db },
+    "@/lib/room-radio/config": { radioPilotEnabled: () => true },
     "@/lib/db/schema": schema,
     "next/cache": { revalidatePath: () => {}, revalidateTag: () => {} },
     "next/headers": {
@@ -61,11 +62,16 @@ function world(sqlite) {
     },
     "next/navigation": { redirect: (to) => { throw Object.assign(new Error(`redirect ${to}`), { redirectTo: to }); } },
     "livekit-server-sdk": {
+      ParticipantInfo_State: { ACTIVE: 2 },
       RoomServiceClient: class {
         // Bob is on a call in his own room, so there is someone to move.
         constructor() {
           return new Proxy({}, {
-            get: (_, method) => async (room) => (method === "listParticipants" && room?.endsWith(bobRoom()) ? [{ identity: `${people.bob.id}:tab` }] : []),
+            get: (_, method) => async (room) => {
+              if (method !== "listParticipants") return [];
+              if (room?.endsWith(bobRoom())) return [{ identity: `${people.bob.id}:tab` }];
+              return [{ identity: people.owner.id, sid: "PA_owner", state: 2 }];
+            },
           });
         }
       },
@@ -89,7 +95,7 @@ function world(sqlite) {
   const load = loader(stubs);
   const actions = {};
   for (const name of ["auth", "deafen", "hands", "invites", "knocks", "messages", "office-messages", "offices",
-    "presence", "push", "room-extensions", "typing", "workspaces", "onboarding", "entry-feedback"]) {
+    "presence", "push", "room-extensions", "room-radio", "typing", "workspaces", "onboarding", "entry-feedback"]) {
     Object.assign(actions, load(`src/actions/${name}.ts`));
   }
   const routes = {};
@@ -259,6 +265,13 @@ const calls = [
   { name: "GET livekit/token", need: "call", call: async (a, i, r) => answer(await r["livekit/token"].GET(get(`/api/livekit/token?room=${getOfficeRoomName(i.common)}`))) },
   { name: "GET livekit/participants", need: "read", call: async (a, i, r) => answer(await r["livekit/participants"].GET(get(`/api/livekit/participants?rooms=${getOfficeRoomName(i.bobOffice)}`))), allowed: (r, i) => Object.hasOwn(r?.data?.participants ?? {}, getOfficeRoomName(i.bobOffice)) },
   { name: "GET livekit/participants (callers)", need: "call", call: async (a, i, r) => answer(await r["livekit/participants"].GET(get(`/api/livekit/participants?rooms=${getOfficeRoomName(i.bobOffice)}`))), allowed: listed(people.bob.id) },
+  { name: "GET offices/[officeId]/radio", need: "call", call: (a, i, r) => readRadio(i, r) },
+  { name: "changeRoomRadio", need: "call", call: async (a, i, r) => {
+    const { data } = await readRadio(i, r);
+    return a.changeRoomRadio({ officeId: i.common, participantSid: "PA_owner" }, {
+      type: "tune", stationId: "radio-fish", generation: data.generation ?? "old", expectedRevision: data.revision ?? 0,
+    });
+  } },
   { name: "GET offices/[officeId]/extensions", need: "read", call: async (a, i, r) => answer(await r["offices/[officeId]/extensions"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })) },
   { name: "GET chat/images/[id]", need: "read", as: "bob", call: async (a, i, r) => answer(await r["chat/images/[id]"].GET(get("/"), { params: Promise.resolve({ id: i.picture }) })) },
   // typing.ts, presence.ts
@@ -269,6 +282,12 @@ const calls = [
   { name: "reportTyping (room)", need: "chatWrite", call: (a, i) => a.reportTyping("office", i.common, true) },
   { name: "reportTyping (direct)", need: "chatWrite", call: (a, i) => a.reportTyping("dm", i.conversation, true) },
 ];
+
+async function readRadio(i, routes) {
+  const request = get("/");
+  request.headers.set("X-Participant-Sid", "PA_owner");
+  return answer(await routes["offices/[officeId]/radio"].GET(request, { params: Promise.resolve({ officeId: i.common }) }));
+}
 
 // Exported actions the walk leaves out, each with why: none of them reads or
 // writes one workspace's data.

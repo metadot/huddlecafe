@@ -13,6 +13,7 @@ import { PresenceAvatar } from "@/components/presence/presence-avatar";
 import { usePresence } from "@/components/presence/presence-provider";
 import { useRoomOccupancy } from "./use-room-participants";
 import { useOfficeDoors } from "./use-office-doors";
+import { OfficeRadioIndicator } from "./radio-indicator";
 import { useKnock } from "./use-knock";
 import { DoorControl } from "./door-control";
 import { CreateOfficeDialog } from "./create-office-dialog";
@@ -59,7 +60,7 @@ export function RoomDirectory({
   const liveDoors = useOfficeDoors(workspaceId);
   const roomsClosed = useWorkspaceState(workspaceId)?.status === "closed";
   // The server render is the starting point; polled doors win once they arrive.
-  const withLiveDoor = (office: Office): Office => ({ ...office, doorState: liveDoors[office.id] ?? office.doorState });
+  const withLiveDoor = (office: Office): Office => ({ ...office, doorState: liveDoors[office.id]?.doorState ?? office.doorState });
   const peopleIn = (office: Office) => participantsByRoom[getOfficeRoomName(office.id)] ?? [];
   const headcountIn = (office: Office): number | null => headcounts[getOfficeRoomName(office.id)] ?? null;
   // The poll's visibility follows settings changes in other tabs.
@@ -144,6 +145,7 @@ export function RoomDirectory({
                     key={office.id}
                     index={index}
                     office={withLiveDoor(office)}
+                    radioOn={liveDoors[office.id]?.radioOn}
                     people={peopleIn(office)}
                     occupantsHidden={hiddenFrom(office)}
                     hiddenCount={headcountIn(office)}
@@ -173,6 +175,7 @@ export function RoomDirectory({
                     key={office.id}
                     index={index}
                     office={office}
+                    radioOn={liveDoors[office.id]?.radioOn}
                     people={peopleIn(office)}
                     occupantsHidden={hiddenFrom(office)}
                     hiddenCount={headcountIn(office)}
@@ -218,6 +221,7 @@ const HIDDEN_ROOM_COPY: Record<HiddenRoomState, { annotation: (count: number) =>
 
 function OfficeCard({
   office,
+  radioOn,
   people,
   occupantsHidden,
   hiddenCount,
@@ -228,6 +232,7 @@ function OfficeCard({
   index,
 }: {
   office: Office;
+  radioOn?: boolean;
   index: number;
   people: Participant[];
   /** A restricted view contains no faces. */
@@ -343,6 +348,7 @@ function OfficeCard({
         <h3 className={cn("min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em]", away ? "text-ink-3" : "text-ink")}>
           {title}
         </h3>
+        <OfficeRadioIndicator officeId={office.id} radioOn={radioOn} />
         <span
           data-annot={annotation}
           className={cn("annot annot-caps shrink-0", isMine ? "font-semibold text-accent-text" : "text-ink-3")}

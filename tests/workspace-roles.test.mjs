@@ -1032,7 +1032,7 @@ test("regenerating a missing workspace's code looks like any refusal", async (t)
 function officeActionsFor(
   db,
   currentUser,
-  { closeRooms = async () => true, scheduleRoomClosures = () => {}, askSessionsToMove = async () => [] } = {}
+  { closeRooms = async () => true, scheduleRoomClosures = () => {}, askSessionsToMove = async () => [], radioOnAir = () => false } = {}
 ) {
   const actions = loadSource("src/actions/offices.ts", {
     "@/lib/db": { db },
@@ -1043,6 +1043,7 @@ function officeActionsFor(
     "@/lib/auth": { getCurrentUser: async () => currentUser },
     "@/lib/livekit": loadSource("src/lib/livekit/index.ts"),
     "@/lib/livekit/eviction": { closeRooms, scheduleRoomClosures, askSessionsToMove },
+    "@/lib/room-radio/store": { radioOnAir },
     "next/cache": { revalidatePath: () => {} },
   });
   // Legacy behavior tests supply a fresh editor baseline. Concurrency/malformed-baseline
@@ -1719,10 +1720,29 @@ test("members can read every office's door, outsiders get nothing", async (t) =>
   await officeActionsFor(db, user).setDoorState(userOffice, "closed");
 
   const seen = await officeActionsFor(db, admin).getOfficeDoors("ws");
-  assert.equal(seen[userOffice], "closed", "another member sees the change");
-  assert.equal(seen.shared, "open");
+  assert.equal(seen[userOffice].doorState, "closed", "another member sees the change");
+  assert.equal(seen.shared.doorState, "open");
   assert.deepEqual(await officeActionsFor(db, outsider).getOfficeDoors("ws"), {});
   assert.deepEqual(await officeActionsFor(db, null).getOfficeDoors("ws"), {});
+});
+
+// Value: protects=only workspace callers see on-air flags, never station or listener details;
+// fails_when=flags survive workspace closure or leak across workspaces; seam=stubbed radio store.
+test("the door feed shares only a radio flag for rooms in an open workspace", async (t) => {
+  const db = workspaceDatabase(t);
+  db.insert(schema.offices).values({ id: "shared", workspaceId: "ws", name: "Common Room" }).run();
+  const onAir = new Set(["shared", "other-workspace-room"]);
+  const radio = { radioOnAir: (id) => onAir.has(id) };
+  const { getOfficeDoors } = officeActionsFor(db, user, radio);
+  const seen = await getOfficeDoors("ws");
+  assert.deepEqual(seen.shared, { doorState: "open", radioOn: true });
+  assert.equal(seen["other-workspace-room"], undefined);
+  assert.deepEqual(await officeActionsFor(db, outsider, radio).getOfficeDoors("ws"), {});
+  onAir.delete("shared");
+  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open" });
+  onAir.add("shared");
+  db.update(schema.workspaces).set({ roomsClosedAt: new Date() }).where(eq(schema.workspaces.id, "ws")).run();
+  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open" });
 });
 
 // Value: protects=a room and tenancy move together: deleting a tenant's room makes them a

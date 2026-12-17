@@ -100,6 +100,8 @@ pnpm 12.14.0, Docker with Compose 2.17 or later, and Make: `xcode-select --insta
 - [docs/WORKSPACE_HISTORY.md](docs/WORKSPACE_HISTORY.md): durable lifecycle/count evidence, replay checkpoints and conditional deletion
 - [docs/CONNECTIONS.md](docs/CONNECTIONS.md): every outbound connection, and how to turn each off
 - [docs/CHAT.md](docs/CHAT.md): office chat and private messages
+- [docs/designs/room-radio.md](docs/designs/room-radio.md) describes the five stations and who can tune them
+- [docs/proposals/room-radio.md](docs/proposals/room-radio.md) covers the development pilot and the checks before production use
 - [docs/ROOM_EXTENSIONS.md](docs/ROOM_EXTENSIONS.md): room extras (pets, decorations, the stopwatch) and room visibility
 - [docs/NOISE_SUPPRESSION.md](docs/NOISE_SUPPRESSION.md): noise suppression and what its status means
 - [docs/THEMES.md](docs/THEMES.md): colour themes, and how to add one
