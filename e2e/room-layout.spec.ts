@@ -172,7 +172,8 @@ for (const phone of PHONES) {
 
     test("every call button is on screen and uncovered", async ({ page }) => {
       await enterRoom(page);
-      await expect(page.locator('[data-call-control="raise-hand"] svg')).toHaveCSS("width", "32px");
+      // The call bar's hand is 1x like the other call buttons; only the badge on a video tile is 2x.
+      await expect(page.locator('[data-call-control="raise-hand"] svg')).toHaveCSS("width", "16px");
       await expect(page.locator("[data-chat-launcher]")).toBeVisible();
       // Every control is there and shown, so hiding one cannot pass the check below (found in review).
       const controls = page.locator("[data-office-controls]");
