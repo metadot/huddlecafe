@@ -115,7 +115,7 @@ function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
   }
   return (
     <DialogContent ref={panel} data-room-radio
-      className="max-h-[96dvh] w-[calc(100%-1rem)] max-w-[780px] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto border-line bg-surface p-3 text-ink sm:gap-5 sm:p-6">
+      className="max-h-[96dvh] w-[calc(100%-1rem)] max-w-[780px] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto border-line bg-surface p-3 text-ink sm:gap-5 sm:p-6 [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-8">
         <DialogTitle>Room radio</DialogTitle>
         <span className={cn("annot inline-flex items-center gap-2", live ? "text-open" : "text-ink-2")}>
@@ -127,18 +127,18 @@ function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
       <Presets selected={selected} disabled={!room?.canTune || busy || !view.ready} choose={choose} />
       <div className="space-y-3 border-t border-line pt-3">
         {conflict && <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <p className="text-sm">The room changed. {live ? `${live.name} is on air.` : "Radio is off."}</p>
+          <p className="text-sm">{live ? `${live.name} is now on air.` : "Radio is now off."} Select a station again to change it.</p>
           <Button variant="outline" size="lg" className="px-3" onClick={() => setDraft(undefined)}>Keep current choice</Button>
         </div>}
-        {changing && selected && (
+        {changing && selected && !conflict && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="w-full font-medium sm:w-auto sm:grow">Tune the room to {selected.name}</p>
             {canStart && <Button size="lg" className="grow px-4 sm:grow-0" disabled={busy || !view.ready}
-              onClick={() => tune(room, selected.id, true)}>
+              onClick={() => tune(draft?.base ?? room, selected.id, true)}>
               <Play fill="currentColor" /> Tune &amp; listen
             </Button>}
             <Button size="lg" variant={canStart ? "outline" : "default"} className="grow px-3 sm:grow-0"
-              disabled={busy || !view.ready} onClick={() => tune(room, selected.id)}>
+              disabled={busy || !view.ready} onClick={() => tune(draft?.base ?? room, selected.id)}>
               {busy ? "Tuning…" : canStart ? "Tune only" : "Tune for everyone"}
             </Button>
           </div>
@@ -152,12 +152,13 @@ function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
         <div className="flex flex-wrap items-center gap-x-4">
           <DialogDescription className="min-w-48 flex-1 text-sm text-ink-2">
             {view.following ? "You follow the room’s station. Muting keeps you connected." :
-              "Listening follows the room’s station. Each broadcaster you connect to can see your IP address."}
+              "Listening follows the room’s station. Each broadcaster can see your IP address, even while muted."}
           </DialogDescription>
           {live && room?.canTune && <Button size="lg" className="ml-auto px-2" variant="ghost"
             disabled={busy || !view.ready} onClick={() => tune(room, null)}>Turn off for everyone</Button>}
         </div>
-        {(message || view.notice) && <p role="alert" className="text-sm text-ink-2">{message || view.notice}</p>}
+        {message && <p role="alert" className="text-sm text-ink-2">{message}</p>}
+        {view.notice && <p role="alert" className="text-sm text-ink-2">{view.notice}</p>}
       </div>
       <div className="sr-only" role="status">{live?.name ?? "Off"} · {status(view)}</div>
     </DialogContent>

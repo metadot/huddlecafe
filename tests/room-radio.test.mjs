@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { ParticipantEvent, Track } from "livekit-client";
 import { loader } from "./support/source-loader.mjs";
 
 const setup = () => {
@@ -202,6 +204,71 @@ test("the optional radio budget cannot queue or displace call work", async (t) =
   await Promise.all(slow);
 });
 
+test("a shared audio track still blocks listening after the picture ends", (t) => {
+  const { radio, players } = playback();
+  const cleanup = [];
+  globalThis.window = new EventTarget();
+  globalThis.document = new EventTarget();
+  t.after(() => {
+    for (const fn of cleanup) fn();
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  t.mock.method(radio, "resume", () => {});
+  const { useRadioRuntime } = loader({
+    react: {
+      createContext: () => null, useCallback: fn => fn, useMemo: () => radio,
+      useRef: current => ({ current }),
+      useLayoutEffect(fn) { const dispose = fn(); if (dispose) cleanup.push(dispose); },
+    },
+  })("src/components/office/radio-runtime.tsx");
+  let sound = {};
+  const localParticipant = Object.assign(new EventEmitter(), {
+    isScreenShareEnabled: false,
+    getTrackPublication: source => source === Track.Source.ScreenShareAudio ? sound : undefined,
+  });
+  const room = Object.assign(new EventEmitter(), { localParticipant });
+  const { beginPicker } = useRadioRuntime(room, "office", "PA_1", false);
+  radio.listen();
+  assert.equal(players.length, 0);
+  const finish = beginPicker();
+  finish();
+  radio.listen();
+  assert.equal(players.length, 0);
+  sound = undefined;
+  localParticipant.emit(ParticipantEvent.LocalTrackUnpublished);
+  assert.equal(players.length, 0);
+  radio.listen();
+  assert.equal(players.length, 1);
+  localParticipant.isScreenShareEnabled = true;
+  localParticipant.emit(ParticipantEvent.LocalTrackPublished);
+  assert.equal(players[0].src, "");
+});
+
+test("a browser pause stops following, including across a retune", (t) => {
+  const { radio, players, accept } = playback();
+  t.after(() => radio.dispose());
+  radio.listen();
+  players[0].onplaying();
+  players[0].onpause?.();
+  assert.equal(radio.get().following, false);
+  accept({ revision: 2, stationId: "gold" });
+  assert.equal(players.length, 1);
+});
+
+test("a refusal with an empty response body still revokes listening consent", async (t) => {
+  const { radio, players } = playback();
+  t.after(() => radio.dispose());
+  const before = radio.get().room;
+  radio.listen();
+  const requests = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
+  await radio.refresh();
+  requests.mock.mockImplementation(async () => Response.json(before));
+  await radio.refresh();
+  assert.equal(radio.get().following, false);
+  assert.equal(players.length, 1);
+});
+
 test("only server hints for this office trigger fresh reads, and expiry is measured from request start", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100000 });
   const { radio, players } = playback();
@@ -210,6 +277,7 @@ test("only server hints for this office trigger fresh reads, and expiry is measu
   const payload = new TextEncoder().encode(JSON.stringify({ officeId: "office", revision: 2 }));
   const read = t.mock.method(radio, "refresh", async () => {});
   radio.hint(payload, { identity: "participant" }, 0, RADIO_TOPIC);
+  radio.hint(payload, undefined, 0, RADIO_TOPIC, 0, "departed-participant");
   radio.hint(payload, undefined, 0, "other");
   radio.hint(new Uint8Array([255]), undefined, 0, RADIO_TOPIC);
   assert.equal(read.mock.callCount(), 0);

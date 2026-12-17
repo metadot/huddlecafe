@@ -54,7 +54,7 @@ export class RadioSession {
     clearTimeout(this.buffering);
     this.buffering = undefined;
     if (!audio) return;
-    audio.onended = audio.onplaying = audio.onerror = audio.onwaiting = null;
+    audio.onended = audio.onplaying = audio.onerror = audio.onwaiting = audio.onpause = null;
     audio.muted = true;
     audio.pause();
     audio.removeAttribute("src");
@@ -109,6 +109,9 @@ export class RadioSession {
       audio.preload = "none";
       this.update({ following: true, playing: false, notice: "", deviceVolume: audio.volume !== volume / 100 });
       audio.onended = fail;
+      audio.onpause = () => {
+        if (this.audio === audio) this.stop("Playback paused. Tap Listen to resume.");
+      };
       audio.onplaying = () => {
         if (this.audio !== audio) return;
         if (!this.fresh()) return this.expire();
@@ -147,8 +150,9 @@ export class RadioSession {
   }
 
   // Server packets are hints only. Never accept a station or identity from peers.
-  hint = (bytes: Uint8Array, sender: unknown, _kind: unknown, topic?: string) => {
-    if (sender !== undefined || topic !== RADIO_TOPIC || bytes.length > 256) return;
+  hint = (bytes: Uint8Array, sender: unknown, _kind: unknown, topic?: string, _encryption?: unknown, identity?: string) => {
+    // LiveKit still provides the packet identity when the peer has left its local roster.
+    if (sender !== undefined || identity || topic !== RADIO_TOPIC || bytes.length > 256) return;
     try {
       const { officeId, revision } = JSON.parse(new TextDecoder().decode(bytes));
       if (officeId === this.caller.officeId && Number.isSafeInteger(revision) && revision > (this.view.room?.revision ?? -1)) {
@@ -179,9 +183,8 @@ export class RadioSession {
         headers: { "X-Participant-Sid": this.caller.participantSid },
         cache: "no-store", signal: request.signal,
       });
-      const result = await response.json();
       if (this.request !== request) return;
-      if (!response.ok || result.success !== true || age(started) > 8000) {
+      if (!response.ok) {
         if ([401, 403, 404].includes(response.status)) {
           this.stop("Radio unavailable. Check your call.");
           this.update({ room: null });
@@ -189,6 +192,9 @@ export class RadioSession {
         if (response.status === 404) return this.dispose();
         throw Error("Radio unavailable");
       }
+      const result = await response.json();
+      if (this.request !== request) return;
+      if (result.success !== true || age(started) > 8000) throw Error("Radio unavailable");
       this.accept(result, started);
       this.backoff = 2000;
     } catch {

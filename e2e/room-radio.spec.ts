@@ -114,11 +114,15 @@ test("room radio is opt-in, shared between callers and cleared by Off", async ({
     await expect(button(alex, "Listen to " + station)).toBeVisible({ timeout: 10_000 });
     const dialog = alex.locator("[data-room-radio]");
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect.soft(dialog).toHaveAccessibleDescription(/IP address.*muted/i);
+    const close = await button(alex, "Close").boundingBox();
+    expect.soft(Math.min(close?.width ?? 0, close?.height ?? 0)).toBeGreaterThanOrEqual(44);
     expect(requests).toHaveLength(0);
 
     await button(page, "Listen to " + station).click();
     await expect(page.getByText("Listening", { exact: true })).toBeVisible({ timeout: 15_000 });
     await button(page, "Mute").click();
+    await button(page, /^Radio\.Fish,/).click();
     await expect(button(alex, "Listen to " + station)).toBeVisible();
     const initialRequests = requests.length;
     expect(initialRequests).toBeGreaterThan(0);
@@ -128,6 +132,9 @@ test("room radio is opt-in, shared between callers and cleared by Off", async ({
     expect(requests).toHaveLength(initialRequests);
     await button(alex, "Tune & listen").click();
     await expect(page.getByText("On air · " + other, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(button(page, "Keep current choice")).toBeVisible();
+    await expect.soft(button(page, "Tune for everyone")).toHaveCount(0);
+    await button(page, "Keep current choice").click();
     await expect(button(page, "Unmute")).toBeVisible();
     await expect(alex.getByText("Listening", { exact: true })).toBeVisible();
     await button(page, "Stop listening").click();

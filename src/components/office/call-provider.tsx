@@ -794,7 +794,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children, radioP
   const officeName = office?.name ?? "";
   const { session: radio, beginPicker } = useRadioRuntime(
     room, radioPilot && connectionState === ConnectionState.Connected ? officeId : "",
-    localParticipant.sid, deafened, localParticipant.isScreenShareEnabled,
+    localParticipant.sid, deafened,
   );
   const deafenedRef = useRef(deafened);
   const micSyncRef = useRef<MicrophoneSync | null>(null);
