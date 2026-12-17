@@ -18,8 +18,10 @@ import { workspacePath } from "@/lib/slug";
 
 export function CreateWorkspaceDialog({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  // Dismissing the dialog would unmount the form while its request is still running.
+  const saving = useRef(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving.current) setOpen(next); }}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="bg-surface border-line">
         <DialogHeader>
@@ -28,14 +30,17 @@ export function CreateWorkspaceDialog({ children }: { children: React.ReactNode 
             Your workspace starts with a shared Common Room and your own office.
           </DialogDescription>
         </DialogHeader>
-        <CreateWorkspaceForm onClose={() => setOpen(false)} />
+        <CreateWorkspaceForm onClose={() => setOpen(false)} onSavingChange={(pending) => { saving.current = pending; }} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Inline for the first workspace, in the sidebar dialog for subsequent ones. */
-export function CreateWorkspaceForm({ onClose }: { onClose?: () => void }) {
+export function CreateWorkspaceForm({ onClose, onSavingChange }: {
+  onClose?: () => void;
+  onSavingChange?: (pending: boolean) => void;
+}) {
   const id = useId();
   const [name, setName] = useState("");
   const created = useRef(false);
@@ -44,6 +49,7 @@ export function CreateWorkspaceForm({ onClose }: { onClose?: () => void }) {
   const [error, handleSubmit, isLoading] = useActionState(async (_previous: string | null, formData: FormData) => {
     // React queues actions. Ignore any second submit queued before the button disabled.
     if (created.current) return null;
+    onSavingChange?.(true);
     try {
       const result = await createWorkspace(formData);
       if (!result.success || !result.data) {
@@ -55,6 +61,8 @@ export function CreateWorkspaceForm({ onClose }: { onClose?: () => void }) {
       return null;
     } catch {
       return "Couldn’t confirm whether the workspace was created. Reload the page to check before trying again.";
+    } finally {
+      onSavingChange?.(false);
     }
   }, null);
 

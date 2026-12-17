@@ -580,11 +580,13 @@ test("the interactive mail test can change the settings, retry and skip, and no 
   assert.match(plan.err, /FAIL No answer from the SMTP server within 30 seconds/);
   assert.ok(plan.err.includes("https://resend.com/api-keys"));
   const changed = plan.err.slice(plan.err.indexOf("FAIL"), plan.err.indexOf("Sending a test email", plan.err.indexOf("FAIL")));
+  assert.ok(changed.includes("https://resend.com/domains"), "a failed send links back to the current provider");
   assert.ok(changed.includes("https://console.aws.amazon.com/ses/home#/smtp"), "changing providers shows the new link before retrying");
   assert.ok(!plan.err.includes("\x1b"), "a plain output sink keeps the full URL without terminal escapes");
   assert.ok(asked.some((q) => q.startsWith("Mail provider (resend/postmark/sendgrid/mailgun/ses/other) [resend]")), "change offers the earlier preset");
   assert.ok(asked.some((q) => q.startsWith("Amazon SES region")), asked.join(" | "));
   assert.match(plan.err, /Wait a minute and look in spam\. SMTP credentials are not your IAM access key/, "not-yet gives the new provider's hint");
+  assert.match(plan.err, /Wait a minute[^\n]*\n  https:\/\/console\.aws\.amazon\.com\/ses\/home#\/smtp/, "missing mail links to the new provider");
   assert.ok(asked.some((q) => q.startsWith("Then (retry/change/skip)")), asked.join(" | "));
   const sent = d.calls.filter((call) => call.args.includes("scripts/mail-test.mjs")).map((call) => call.env);
   assert.equal(sent.length, 3, "sent, changed and sent, retried");

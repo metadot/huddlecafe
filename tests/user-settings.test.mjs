@@ -461,6 +461,47 @@ test("the sign-in, invite and magic-link pages render their source link in docum
   assert.doesNotMatch(SourceCodeFooter({}).props.className, /\bfixed\b/, "the footer scrolls above the software keyboard rather than covering controls");
 });
 
+// Value: protects=a slow workspace creation cannot be submitted twice by reopening the dialog;
+// fails_when=dismissal unmounts a pending form or a refused request prevents another try;
+// why_new=an inline form cannot exercise dialog dismissal; seam=workspace action and router
+test("workspace creation keeps the dialog open while saving and allows a retry after refusal", async () => {
+  const changes = [];
+  const routes = [];
+  const first = Promise.withResolvers();
+  let attempt = 0;
+  const { CreateWorkspaceDialog } = loadComponent("src/components/workspace/create-workspace-dialog.tsx", {
+    react: {
+      ...React, useId: () => "workspace", useState: (value) => [value, (next) => changes.push(next)],
+      useRef: (current) => ({ current }), useActionState: (action, initial) => [initial, (data) => action(initial, data), false],
+    },
+    "next/navigation": { useRouter: () => ({ push: (route) => routes.push(route) }) },
+    "@/actions/workspaces": { createWorkspace: async () => {
+      if (++attempt === 1) return first.promise;
+      if (attempt === 2) throw new Error("connection lost");
+      return { success: true, data: { slug: "studio" } };
+    } },
+    "@/components/ui/button": { Button: element("button") },
+    "@/components/ui/input": { Input: element("input") },
+    "@/components/ui/dialog": new Proxy({}, { get: (_, key) => element(key) }),
+    "@/lib/slug": slugLib,
+  });
+  const dialog = expand(CreateWorkspaceDialog({ children: "New workspace" }));
+  const submit = nodes(dialog).find((node) => node.type === "form").props.action;
+  const data = new FormData();
+  data.set("name", "Studio");
+  const saving = submit(data);
+  dialog.props.onOpenChange(false);
+  assert.deepEqual(changes, [], "Escape, outside click and the close button must not discard a pending submission");
+  first.resolve({ success: false, error: "Choose another name" });
+  assert.equal(await saving, "Choose another name");
+  assert.match(await submit(data), /Reload the page to check/);
+  assert.deepEqual(changes, []);
+  assert.deepEqual(routes, []);
+  assert.equal(await submit(data), null);
+  assert.deepEqual(changes, [false]);
+  assert.deepEqual(routes, ["/workspace/studio"]);
+});
+
 // Value: protects=the home of someone with no workspace still renders the source link;
 // fails_when=the page stops rendering it or hides it behind workspace creation permission;
 // why_new=direct render coverage; seam=session and workspace lookup; no_claim=layout
