@@ -451,8 +451,8 @@ EOF
 	local os_file=${HC_OS_RELEASE:-/etc/os-release} os_id os_version
 	os_id=$(conf_value "$os_file" ID); os_version=$(conf_value "$os_file" VERSION_ID)
 	case "$os_id $os_version" in
-		"ubuntu 22.04"|"ubuntu 24.04"|"debian 12") ;;
-		*) fail HC_SHIM_UNSUPPORTED_OS 3 "this server runs ${os_id:-an unknown system} ${os_version}; the installer supports Ubuntu 22.04 and 24.04 and Debian 12." "Use one of those, or install by hand (docs/MANUAL-INSTALL.md)." ;;
+		"ubuntu 22.04"|"ubuntu 24.04"|"ubuntu 26.04"|"debian 12") ;;
+		*) fail HC_SHIM_UNSUPPORTED_OS 3 "this server runs ${os_id:-an unknown system}${os_version:+ $os_version}." "Use Ubuntu 22.04, 24.04 or 26.04, or Debian 12. For other systems, install by hand (docs/MANUAL-INSTALL.md)." ;;
 	esac
 	local mem_kb
 	mem_kb=$(awk '/^MemTotal:/ {print $2}' "${HC_MEMINFO:-/proc/meminfo}" 2>/dev/null || true)
@@ -733,6 +733,10 @@ check_docker_run() {
 run_foreground() {
 	local interactive=$1; shift
 	base_run_args
+	# Docker's -t below can hide a pipe (install | tee) or a dumb terminal from the CLI.
+	if [ "$command_name" = install ] && { [ ! -t 1 ] || [ "${TERM:-}" = dumb ]; }; then
+		RUN_ARGS+=(-e TERM=dumb)
+	fi
 	RUN_ARGS+=(${SECRET_ARGS[@]+"${SECRET_ARGS[@]}"})
 	# A question needs a terminal in the container even when stdout is piped
 	# (install | tee): -t then too, since stdin comes from /dev/tty. Found in review: not with --json, whose one

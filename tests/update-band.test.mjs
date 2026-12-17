@@ -152,7 +152,8 @@ test("a build that names no commit is never watched", () => {
   assert.equal(band().leave(), 1, "leaving the page stops the checks");
   assert.deepEqual(band({ build: null }).watched, []);
   const layout = readFileSync("src/app/(main)/layout.tsx", "utf8");
-  assert.match(layout, /<UpdateBand build=\{buildCommit\(\)\}>\s*<InstallBand \/>\s*<\/UpdateBand>/);
+  assert.match(layout, /<UpdateBand build=\{buildCommit\(\)\}>\s*\{workspaces\.length > 0 && <InstallBand \/>\}\s*<\/UpdateBand>/,
+    "updates stay visible during setup, but the browser install prompt waits for a workspace");
 });
 
 test("the band knows about a call in this tab only", () => {

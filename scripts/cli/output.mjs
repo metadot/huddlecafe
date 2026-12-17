@@ -9,6 +9,7 @@ export function createOutput({ env = process.env, stderr = process.stderr, stdou
   const write = (line = "") => stderr.write(`${line}\n`);
   return {
     utf8,
+    hyperlinks: isTTY && env.TERM !== "dumb",
     mark,
     line: write,
     step: (index, total, text) => write(`[${index}/${total}] ${text}`),

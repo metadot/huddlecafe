@@ -145,7 +145,7 @@ test("the README leads with the install command and the server it needs, and no 
   const run = section(readme, "Run it for your team");
   assert.ok(readme.indexOf("## Run it for your team") < readme.indexOf("## Features"), "the install comes first");
   assert.ok(run.includes("curl -fsSL https://github.com/metadot/huddlecafe/releases/latest/download/install.sh | sudo bash"));
-  for (const need of ["Ubuntu 22.04 or 24.04, or Debian 12", "2 GB of memory", "20 GB of free disk", "public IPv4", "Two DNS names", "TCP 80, 443 and 7881, UDP 443 and 7882"]) {
+  for (const need of ["Ubuntu 22.04, 24.04 or 26.04, or Debian 12", "2 GB of memory", "20 GB of free disk", "public IPv4", "Two DNS names", "TCP 80, 443 and 7881, UDP 443 and 7882"]) {
     assert.ok(run.includes(need), need);
   }
   assert.match(run, /\[PRODUCTION\.md\]\(PRODUCTION\.md\)/);

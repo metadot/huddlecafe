@@ -166,8 +166,7 @@ test("Instance settings is offered to instance admins only, in the settings nav 
     "@/actions/workspaces": { getMyWorkspaces: async () => [] },
     "next/navigation": { redirect: () => { throw new Error("redirected"); } },
     "next/link": element("a"),
-    "lucide-react": new Proxy({}, { get: () => () => null }),
-    "@/components/workspace/create-workspace-dialog": { CreateWorkspaceDialog: element("create-workspace-dialog") },
+    "@/components/workspace/create-workspace-dialog": { CreateWorkspaceForm: element("form") },
     "@/lib/slug": slugLib,
     "@/components/source-code-link": { SourceCodeLink: () => null },
     "@/lib/db": { db: {} },
@@ -462,10 +461,51 @@ test("the sign-in, invite and magic-link pages render their source link in docum
   assert.doesNotMatch(SourceCodeFooter({}).props.className, /\bfixed\b/, "the footer scrolls above the software keyboard rather than covering controls");
 });
 
+// Value: protects=a slow workspace creation cannot be submitted twice by reopening the dialog;
+// fails_when=dismissal unmounts a pending form or a refused request prevents another try;
+// why_new=an inline form cannot exercise dialog dismissal; seam=workspace action and router
+test("workspace creation keeps the dialog open while saving and allows a retry after refusal", async () => {
+  const changes = [];
+  const routes = [];
+  const first = Promise.withResolvers();
+  let attempt = 0;
+  const { CreateWorkspaceDialog } = loadComponent("src/components/workspace/create-workspace-dialog.tsx", {
+    react: {
+      ...React, useId: () => "workspace", useState: (value) => [value, (next) => changes.push(next)],
+      useRef: (current) => ({ current }), useActionState: (action, initial) => [initial, (data) => action(initial, data), false],
+    },
+    "next/navigation": { useRouter: () => ({ push: (route) => routes.push(route) }) },
+    "@/actions/workspaces": { createWorkspace: async () => {
+      if (++attempt === 1) return first.promise;
+      if (attempt === 2) throw new Error("connection lost");
+      return { success: true, data: { slug: "studio" } };
+    } },
+    "@/components/ui/button": { Button: element("button") },
+    "@/components/ui/input": { Input: element("input") },
+    "@/components/ui/dialog": new Proxy({}, { get: (_, key) => element(key) }),
+    "@/lib/slug": slugLib,
+  });
+  const dialog = expand(CreateWorkspaceDialog({ children: "New workspace" }));
+  const submit = nodes(dialog).find((node) => node.type === "form").props.action;
+  const data = new FormData();
+  data.set("name", "Studio");
+  const saving = submit(data);
+  dialog.props.onOpenChange(false);
+  assert.deepEqual(changes, [], "Escape, outside click and the close button must not discard a pending submission");
+  first.resolve({ success: false, error: "Choose another name" });
+  assert.equal(await saving, "Choose another name");
+  assert.match(await submit(data), /Reload the page to check/);
+  assert.deepEqual(changes, []);
+  assert.deepEqual(routes, []);
+  assert.equal(await submit(data), null);
+  assert.deepEqual(changes, [false]);
+  assert.deepEqual(routes, ["/workspace/studio"]);
+});
+
 // Value: protects=the home of someone with no workspace still renders the source link;
 // fails_when=the page stops rendering it or hides it behind workspace creation permission;
 // why_new=direct render coverage; seam=session and workspace lookup; no_claim=layout
-test("the home with no workspace renders the source link", async () => {
+test("the home with no workspace explains the starter rooms, offers inline setup when allowed, and keeps the source link", async () => {
   const sourceModule = { sourceCodeUrl: () => "https://source.example/huddlecafe" };
   const links = loadComponent("src/components/source-code-link.tsx", { "@/lib/source-code": sourceModule });
   const sourceIn = (tree) => nodes(expand(tree)).find((node) => node.type === "a" && textOf(node).join("") === "Source code");
@@ -475,17 +515,34 @@ test("the home with no workspace renders the source link", async () => {
   // account create one, and otherwise says how to get in; fails_when=the admins-only branch shows the
   // button, drops the explanation or the source link, or the page asks about someone else;
   // why_new=the branch is new and only the rule was tested (tests/instance.test.mjs); seam=none;
-  // no_claim=the rule itself (stubbed here) and the dialog's submit (the action refuses on its own)
+  // no_claim=the rule itself (stubbed here) and server-side creation (tests/instance.test.mjs)
   const fakeDb = { name: "the app database" };
   const signedIn = { id: "u1", name: "Sam" };
   let offers = true;
   const asked = [];
+  const created = [];
+  const routes = [];
+  let pending = false;
+  const form = loadComponent("src/components/workspace/create-workspace-dialog.tsx", {
+    react: {
+      ...React, useId: () => "workspace", useState: (value) => [value, () => {}], useRef: (current) => ({ current }),
+      useActionState: (action, initial) => [initial, (data) => action(initial, data), pending],
+    },
+    "next/navigation": { useRouter: () => ({ push: (route) => routes.push(route) }) },
+    "@/actions/workspaces": { createWorkspace: async (data) => {
+      created.push(data.get("name"));
+      return { success: true, data: { slug: "studio-2" } };
+    } },
+    "@/components/ui/button": { Button: element("button") },
+    "@/components/ui/input": { Input: element("input") },
+    "@/components/ui/dialog": {},
+    "@/lib/slug": slugLib,
+  });
   const { default: HomePage } = loadComponent("src/app/(main)/page.tsx", {
     "@/lib/auth": { getCurrentUser: async () => signedIn },
     "@/actions/workspaces": { getMyWorkspaces: async () => [] },
     "next/navigation": { redirect: () => { throw new Error("redirected"); } },
-    "lucide-react": new Proxy({}, { get: () => () => null }),
-    "@/components/workspace/create-workspace-dialog": { CreateWorkspaceDialog: element("create-workspace-dialog") },
+    "@/components/workspace/create-workspace-dialog": form,
     "@/lib/slug": slugLib,
     "@/components/source-code-link": links,
     "@/lib/db": { db: fakeDb },
@@ -493,14 +550,35 @@ test("the home with no workspace renders the source link", async () => {
   });
   const open = expand(await HomePage());
   assert.equal(sourceIn(open)?.props.href, "https://source.example/huddlecafe", "the home with no workspace shows the source link");
-  assert.ok(nodes(open).some((node) => node.type === "create-workspace-dialog"), "an install that lets them create offers the button");
-  assert.ok(textOf(open).join("").includes("Create a workspace"));
+  const intro = textOf(open).join("");
+  assert.match(intro, /virtual office/);
+  assert.match(intro, /voice or video/);
+  assert.match(intro, /Sam’s Office/);
+  assert.match(intro, /Common Room/);
+  assert.match(intro, /link to invite/);
+  const input = nodes(open).find((node) => node.type === "input" && node.props.name === "name");
+  assert.ok(input?.props.required);
+  assert.equal(input.props.maxLength, 50);
+  assert.ok(nodes(open).some((node) => node.type === "label" && node.props.htmlFor === input.props.id && textOf(node).join("") === "Workspace name"));
+  assert.deepEqual(created, [], "opening setup never creates a workspace");
+  const data = new FormData();
+  data.set("name", "Studio");
+  const submit = nodes(open).find((node) => node.type === "form").props.action;
+  await submit(data);
+  await submit(data);
+  assert.deepEqual(created, ["Studio"], "a second queued submission does not create another workspace");
+  assert.deepEqual(routes, ["/workspace/studio-2"], "use the server's chosen slug");
   assert.deepEqual(asked, [[fakeDb, signedIn]], "the rule is asked about the signed-in account");
+
+  pending = true;
+  const saving = nodes(expand(form.CreateWorkspaceForm({})));
+  assert.equal(saving.find((node) => node.type === "input").props.disabled, true, "keep the name stable during creation");
+  assert.equal(saving.find((node) => node.type === "button" && node.props.type === "submit").props.disabled, true, "disable repeat submissions while pending");
 
   offers = false;
   const closed = expand(await HomePage());
-  assert.ok(!nodes(closed).some((node) => node.type === "create-workspace-dialog"), "admins-only: no create button");
-  assert.ok(!textOf(closed).join("").includes("Create a workspace"));
+  assert.ok(!nodes(closed).some((node) => node.type === "form"), "admins-only: no create form");
+  assert.doesNotMatch(textOf(closed).join(""), /Create a workspace|Common Room|Sam’s Office/);
   assert.match(textOf(closed).join(""), /Ask your administrator to add you to a workspace, or open an invite link\./);
   assert.equal(sourceIn(closed)?.props.href, "https://source.example/huddlecafe", "and the source link stays");
 });

@@ -215,6 +215,17 @@ export function existingStack(context, journal) {
   }
 }
 
+function interactiveMail({ prompt, flags }) {
+  return prompt.isTTY && !flags.json && !flags.yes;
+}
+
+// Only fixed provider URLs go into OSC 8. Keep the full address visible for
+// terminals that detect URLs themselves and for anyone copying it over SSH.
+function mailLink(context, url) {
+  if (!context.out.hyperlinks || !interactiveMail(context)) return url;
+  return `\x1b]8;;${url}\x1b\\${url}\x1b]8;;\x1b\\`;
+}
+
 /** The mail settings: a preset fills what it can, flags answer the rest, then questions. */
 async function mailSettings(context, { previous = {}, appDomain, useFlags = true }) {
   const { prompt, env } = context;
@@ -223,6 +234,16 @@ async function mailSettings(context, { previous = {}, appDomain, useFlags = true
     : await prompt.choose("Mail provider", Object.keys(SMTP_PRESETS), { flag: "--smtp-preset", fallback: previous.preset ?? "resend" }));
   let region = flags["smtp-region"] ?? null;
   let { preset, host, needsRegion } = presetSettings(name, { region });
+  if (interactiveMail(context) && preset.dashboard) {
+    const { out } = context;
+    out.line("Open a link with Ctrl+click or Cmd+click, or copy the URL.");
+    if (preset.apiKeys) {
+      out.line("  Create an API key");
+      out.line(`    ${mailLink(context, preset.apiKeys)}`);
+    }
+    out.line(`  ${preset.dashboardLabel}`);
+    out.line(`    ${mailLink(context, preset.dashboard)}`);
+  }
   if (needsRegion) {
     region = await prompt.text("Amazon SES region (for example us-east-1)", { flag: "--smtp-region", fallback: previous.region,
       check: (value) => (presetSettings(name, { region: value }), value) });
@@ -331,11 +352,13 @@ async function mailStep(context, release, { smtp, adminEmail, appDomain }) {
       const arrived = await prompt.choose(`Did it arrive at ${adminEmail}?`, ["yes", "not-yet", "change", "skip"], { flag: "--skip-mail-test" });
       if (arrived === "yes") return { smtp, mail: { status: "confirmed", code: codesOf(outcome) || null } };
       if (arrived === "not-yet") {
-        out.line(`  Wait a minute and look in spam. ${preset.hint}${preset.dashboard ? ` ${preset.dashboard}` : ""}`);
+        out.line(`  Wait a minute and look in spam. ${preset.hint}`);
+        if (preset.dashboard) out.line(`  ${mailLink(context, preset.dashboard)}`);
         next = await prompt.choose("Then", ["retry", "change", "skip"], { flag: "--skip-mail-test" });
       } else next = arrived;
     } else {
-      out.line(`  ${preset.hint}${preset.dashboard ? ` ${preset.dashboard}` : ""}`);
+      out.line(`  ${preset.hint}`);
+      if (preset.dashboard) out.line(`  ${mailLink(context, preset.dashboard)}`);
       if (!prompt.isTTY || flags.yes) throw new CliError("HC_MAIL_TEST_FAILED", `${describeOutcome(outcome)} Nothing was installed.`);
       next = await prompt.choose("Try again, change the settings, or skip (mail stays unconfirmed)", ["retry", "change", "skip"], { flag: "--skip-mail-test" });
     }

@@ -96,7 +96,7 @@ export const CODES = {
   HC_SHIM_NO_SYSTEMD: { exit: EXIT.preflight, fix: "Operations that change the install run as systemd units; use a host with systemd." },
   HC_SHIM_NO_CLI_IMAGE: { exit: EXIT.preflight, fix: "The install's VERSION file names no CLI image: install or update Huddle Cafe first." },
   HC_SHIM_IMAGE_MISSING: { exit: EXIT.preflight, fix: "The CLI image could not be pulled: check the server's network access to the registry." },
-  HC_SHIM_UNSUPPORTED_OS: { exit: EXIT.preflight, fix: "Use Ubuntu 22.04 or 24.04 or Debian 12, or install by hand (docs/MANUAL-INSTALL.md)." },
+  HC_SHIM_UNSUPPORTED_OS: { exit: EXIT.preflight, fix: "Use Ubuntu 22.04, 24.04 or 26.04, or Debian 12. For other systems, install by hand (docs/MANUAL-INSTALL.md)." },
   HC_SHIM_LOW_MEMORY: { exit: EXIT.preflight, fix: "Use a server with 2 GB of memory, or pass --allow-low-memory." },
   HC_SHIM_LOW_DISK: { exit: EXIT.preflight, fix: "Free some space or grow the disk to 20 GB free." },
   HC_SHIM_PORT_TAKEN: { exit: EXIT.preflight, fix: "Stop the program the message names, or install by hand behind it (docs/MANUAL-INSTALL.md)." },

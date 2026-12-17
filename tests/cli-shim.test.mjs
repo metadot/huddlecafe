@@ -386,13 +386,26 @@ function freshHost(t, options = {}) {
   return { ...h, os, meminfo, dockerDir, sysctlDir, env, install: (args, extra = {}) => h.run(["install", ...args, ...answers(args)], { HUDDLECAFE_SMTP_PASSWORD: "test-password", ...env, ...extra }) };
 }
 
+// Value: protects=every supported server release reaches the install plan; fails_when=the shim rejects a
+// supported VERSION_ID; why_new=Ubuntu 26.04 was refused; seam=stub os-release and host tools; no_claim=a real VPS
+test("install accepts the supported Ubuntu LTS releases and Debian 12", (t) => {
+  for (const [id, version] of [["ubuntu", "22.04"], ["ubuntu", "24.04"], ["ubuntu", "26.04"], ["debian", "12"]]) {
+    const h = freshHost(t);
+    writeFileSync(h.os, `ID=${id}\nVERSION_ID="${version}"\n`);
+    const result = h.install(["--yes"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.calls.some((line) => line.includes("--phase plan")));
+  }
+});
+
 // Value: protects=install refuses on an unsupported system, too little memory or disk, a port another program
 // holds (named), an existing install or no staged release, before Docker, daemon.json or anything else is touched;
 // fails_when=a check is skipped, moves after a change, or misnames its cause; why_new=install's preflight; seam=stub
 // host tools and files; no_claim=a real Ubuntu or Debian
 test("install refuses before any change when the host is not fit", (t) => {
   const cases = [
-    [(h) => writeFileSync(h.os, "ID=centos\nVERSION_ID=9\n"), {}, "HC_SHIM_UNSUPPORTED_OS", /runs centos 9; the installer supports Ubuntu 22\.04 and 24\.04 and Debian 12/],
+    [(h) => writeFileSync(h.os, "ID=centos\nVERSION_ID=9\n"), {}, "HC_SHIM_UNSUPPORTED_OS", /runs centos 9\.\nFix: Use Ubuntu 22\.04, 24\.04 or 26\.04, or Debian 12/],
+    [(h) => writeFileSync(h.os, "ID=ubuntu\nVERSION_ID=26.10\n"), {}, "HC_SHIM_UNSUPPORTED_OS", /runs ubuntu 26\.10/],
     [(h) => writeFileSync(h.meminfo, "MemTotal:        1009000 kB\n"), {}, "HC_SHIM_LOW_MEMORY", /985 MB of memory/],
     [() => {}, { DF_FREE: String(8 * 1024 * 1024) }, "HC_SHIM_LOW_DISK", /only 8 GB is free/],
     [() => {}, { SS_BUSY: "80" }, "HC_SHIM_PORT_TAKEN", /port 80\/tcp is in use by nginx\.\nFix: Stop and disable it \(sudo systemctl disable --now nginx\)/],
@@ -444,6 +457,7 @@ test("install prepares the host, then plans with the password and executes witho
   assert.ok(result.calls.some((line) => line.startsWith("sysctl -p ")));
   const plan = result.calls.find((line) => line.includes("--phase plan"));
   assert.ok(plan.includes(`-v ${passwordFile}:/run/huddlecafe/smtp-password:ro -e HUDDLECAFE_SMTP_PASSWORD`), plan);
+  assert.ok(plan.includes("-e TERM=dumb"), "redirected output gets plain URLs even if Docker allocates a terminal");
   assert.ok(plan.includes(`${CLI_IMAGE} install --yes --app-domain office.example.com --smtp-password-file /run/huddlecafe/smtp-password --admin-email ops@example.com --smtp-preset resend --smtp-from noreply@example.com --public-ip 203.0.113.7 --phase plan`), plan);
   assert.ok(!plan.includes("from-env") && !plan.includes("re_123"));
   const unit = result.calls.find((line) => line.startsWith("systemd-run"));
@@ -711,6 +725,7 @@ test("restore mounts the archive read-only, and refuses one that is not there", 
 // no_claim=a real host
 test("restore --install sets up the host like install, then restores into the new directory", (t) => {
   const h = freshHost(t);
+  writeFileSync(h.os, 'ID=ubuntu\nVERSION_ID="26.04"\n');
   writeFileSync(path.join(h.base, "huddlecafe-20261120T033000Z.tar.gz"), "x");
   const archive = path.join(realpathSync(h.base), "huddlecafe-20261120T033000Z.tar.gz");
   const target = path.join(h.base, "srv", "huddlecafe");
