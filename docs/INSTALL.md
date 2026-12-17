@@ -10,8 +10,9 @@ hand, [Install by hand](MANUAL-INSTALL.md).
 The installer runs from the 0.2.0 release on. Until that release is published, the download
 below fails: install by hand ([Install by hand](MANUAL-INSTALL.md)).
 
-On a fresh Ubuntu 22.04 or 24.04, or Debian 12, server with a public IPv4
-address, two DNS names you control and an account with a mail provider, as root:
+Start with a fresh server running Ubuntu 22.04, 24.04 or 26.04, or Debian 12.
+You need a public IPv4 address, two DNS names you control and an account with
+a mail provider. Run this command on the server with root privileges.
 
 ```bash
 curl -fsSL https://github.com/metadot/huddlecafe/releases/latest/download/install.sh | sudo bash
@@ -35,6 +36,10 @@ installs the `huddlecafe` command and runs `huddlecafe install`, which:
    over HTTPS, and prints a single-use sign-in link and the page that tests
    calls from your browser (`/admin#calls`).
 
+When you choose a mail provider, the terminal shows links to its setup pages
+before asking for credentials. Try Ctrl+click or Cmd+click, or copy the URL
+into your browser. For **other**, use your own provider’s SMTP settings.
+
 To set up a server from a `huddlecafe backup` archive instead, see
 [Onto a new server](RECOVERY.md#onto-a-new-server).
 
@@ -52,7 +57,7 @@ You need:
 
 | What | Details |
 | --- | --- |
-| One Linux server | Ubuntu 22.04 or 24.04, or Debian 12, with at least 2 GB of memory and 20 GB of free disk (the installer checks both). Building the app image yourself ([Install by hand](MANUAL-INSTALL.md)) needs more: 4 vCPU and 8 GB. |
+| One Linux server | Ubuntu 22.04, 24.04 or 26.04, or Debian 12, with at least 2 GB of memory and 20 GB of free disk (the installer checks both). Building the app image yourself ([Install by hand](MANUAL-INSTALL.md)) needs more: 4 vCPU and 8 GB. |
 | Docker Engine and Compose 2.17 or later | The installer installs them from Docker's own repository when they are missing. By hand: [Docker's instructions](https://docs.docker.com/engine/install/); `docker compose version` must show 2.17 or later. |
 | A public IPv4 address | Required. LiveKit advertises it to browsers for call media. |
 | Two DNS names | `A` records for the app (for example `office.example.com`) and for LiveKit (`livekit.office.example.com`), both pointing at the server. |
@@ -140,11 +145,12 @@ needs them.
 2. Enter your email address (one you listed in `INSTANCE_ADMINS`) and open the
    magic link that arrives. Instance admins can open an account even when
    ordinary sign-up is invite only.
-3. You land on "You are not in a workspace yet". Choose **Create a workspace**.
-   You are its owner. On a new install only instance admins create workspaces;
-   everyone else is asked to open an invite link.
-4. Invite someone: the link button beside the workspace name ("Invite link")
-   shows the invite link to copy, and **Invite by email** sends it for you.
+3. On **Set up your team’s office**, enter your company or team name and choose
+   **Create workspace**. You own the workspace. It starts with your personal
+   office and a Common Room where anyone on your team can drop in to talk.
+   On a new install, only instance admins can create workspaces.
+4. Copy the **Invite link** in your new workspace and send it to a teammate.
+   You can also use **Invite by email**.
 
 Who may open an account is the install's sign-up policy, set on the Instance
 settings page in the account menu ([Instance settings](OPERATIONS.md#instance-settings)).

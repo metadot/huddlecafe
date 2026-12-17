@@ -13,7 +13,7 @@ You need:
 
 | What | Details |
 | --- | --- |
-| A Linux server | Ubuntu 22.04 or 24.04, or Debian 12, with 2 GB of memory and 20 GB of free disk. A 2 vCPU, 2 GB cloud server runs it. |
+| A Linux server | Ubuntu 22.04, 24.04 or 26.04, or Debian 12, with 2 GB of memory and 20 GB of free disk. A 2 vCPU, 2 GB cloud server runs it. |
 | A public IPv4 address | Calls connect to it directly. |
 | Two DNS names | One for the app (`office.example.com`) and one for calls (`livekit.office.example.com`), both pointing at the server. |
 | A mail provider | Any SMTP service that sends mail for your domain: sign-in is by emailed link. |
@@ -53,8 +53,8 @@ Ask me, one question at a time, for what you need:
   its API key or SMTP password (I create that file myself; never ask me for the key)
 
 Then:
-1. Check the server: Ubuntu 22.04 or 24.04, or Debian 12, 2 GB of memory, 20 GB of free
-   disk and a public IPv4 address.
+1. Check that the server runs Ubuntu 22.04, 24.04 or 26.04, or Debian 12, and has 2 GB of
+   memory, 20 GB of free disk and a public IPv4 address.
 2. Tell me the DNS A records and firewall ports to add (TCP 80, 443 and 7881, UDP 443 and
    7882), or add them yourself if I give you access. Wait until both names point at the
    server.

@@ -2,8 +2,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { getMyWorkspaces } from "@/actions/workspaces";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Building2, Plus } from "lucide-react";
-import { CreateWorkspaceDialog } from "@/components/workspace/create-workspace-dialog";
+import { CreateWorkspaceForm } from "@/components/workspace/create-workspace-dialog";
+import { StarterRooms } from "@/components/workspace/starter-rooms";
 import { workspacePath } from "@/lib/slug";
 import { SourceCodeLink } from "@/components/source-code-link";
 import { db } from "@/lib/db";
@@ -12,68 +12,55 @@ import { isInstanceAdmin } from "@/lib/instance-admins";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  if (!user) redirect("/login");
 
   const workspaces = await getMyWorkspaces();
+  if (workspaces.length > 0) redirect(workspacePath(workspaces[0].slug));
 
-  // If user has workspaces, redirect to the first one
-  if (workspaces.length > 0) {
-    redirect(workspacePath(workspaces[0].slug));
-  }
-
-  // Otherwise, show empty state. An install that keeps workspace creation to
-  // its administrators shows everyone else how to get into one instead.
   const canCreate = offersWorkspaceCreation(db, user);
   return (
-    <div className="flex flex-1 items-center justify-center bg-canvas px-6">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-panel border border-line bg-surface shadow-panel">
-          <Building2 className="h-6 w-6 text-accent-text" aria-hidden />
-        </div>
-        <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-ink">
-          You are not in a workspace yet
-        </h1>
+    <div data-office-area className="mt-14 flex min-w-0 flex-1 flex-col overflow-y-auto bg-canvas px-5 pb-8 sm:px-10 md:mt-0 md:py-10">
+      <div className={`m-auto w-full ${canCreate ? "max-w-md lg:max-w-4xl" : "max-w-md"}`}>
         {canCreate ? (
-          <>
-            <p className="mx-auto mt-2 max-w-sm text-[14px] leading-6 text-ink-2">
-              A workspace is your team’s floor: rooms people drop into, and the
-              chat around them. Create one, or open the invite someone sent you.
-            </p>
-            <div className="mt-6 flex items-center justify-center gap-2">
-              <CreateWorkspaceDialog>
-                <button className="inline-flex h-10 items-center gap-2 rounded-row bg-accent px-4 text-[13px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
-                  <Plus className="h-4 w-4" aria-hidden />
-                  Create a workspace
-                </button>
-              </CreateWorkspaceDialog>
+          <div className="grid items-center gap-8 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                Set up your team’s office
+              </h1>
+              <p className="mt-3 text-pretty text-base leading-6 text-ink-2">
+                In Huddle Cafe, a workspace is your team’s virtual office.
+                See who’s around and join a room for voice or video.
+              </p>
+              <div className="mt-7">
+                <CreateWorkspaceForm />
+              </div>
+              <p className="mt-3 text-center text-sm text-ink-2">
+                Next, you’ll get a link to invite your team.
+              </p>
             </div>
-            <p className="mt-4 text-[12px] text-ink-3">
-              Got an invite link? Open it and you will land straight in the team.
+            <StarterRooms ownerId={user.id} name={user.name} />
+          </div>
+        ) : (
+          <>
+            <h1 className="text-xl font-semibold tracking-tight text-ink">Join your team’s workspace</h1>
+            <p className="mt-3 text-base leading-6 text-ink-2">
+              Ask your administrator to add you to a workspace, or open an invite link.
             </p>
           </>
-        ) : (
-          <p className="mx-auto mt-2 max-w-sm text-[14px] leading-6 text-ink-2">
-            Ask your administrator to add you to a workspace, or open an invite link.
-          </p>
         )}
-        {isInstanceAdmin(user) ? (
-          <p className="mt-6 text-[13px] text-ink-2">
-            You run this install.{" "}
-            <Link
-              href="/admin"
-              className="font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-            >
+        <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-3 text-sm text-ink-3">
+          {canCreate && (
+            <p className="mr-auto">
+              Already invited? Open the link your teammate sent you.
+            </p>
+          )}
+          {isInstanceAdmin(user) && (
+            <Link href="/admin" className="inline-flex min-h-11 items-center text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
               Instance settings
-            </Link>{" "}
-            decide who may sign up and create workspaces.
-          </p>
-        ) : null}
-        <p className="mt-8">
-          <SourceCodeLink />
-        </p>
+            </Link>
+          )}
+          <SourceCodeLink className="inline-flex min-h-11 items-center text-sm" />
+        </footer>
       </div>
     </div>
   );

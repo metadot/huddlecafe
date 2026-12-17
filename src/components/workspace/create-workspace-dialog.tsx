@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useId, useRef, useState } from "react";
 import { createWorkspace } from "@/actions/workspaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -17,87 +16,80 @@ import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { workspacePath } from "@/lib/slug";
 
-interface CreateWorkspaceDialogProps {
-  children: React.ReactNode;
-}
-
-export function CreateWorkspaceDialog({ children }: CreateWorkspaceDialogProps) {
+export function CreateWorkspaceDialog({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
-
-  async function handleSubmit(formData: FormData) {
-    setIsLoading(true);
-    setError(null);
-
-    const result = await createWorkspace(formData);
-
-    setIsLoading(false);
-
-    if (result.success && result.data) {
-      setOpen(false);
-      router.push(workspacePath(result.data.slug));
-    } else {
-      setError(result.error || "Failed to create workspace");
-    }
-  }
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="bg-surface border-line">
         <DialogHeader>
-          <DialogTitle className="text-ink">
-            Create a Workspace
-          </DialogTitle>
-          <DialogDescription className="text-ink-2">
-            A workspace is your virtual office where your team can meet.
+          <DialogTitle>Create a workspace</DialogTitle>
+          <DialogDescription>
+            Your workspace starts with a shared Common Room and your own office.
           </DialogDescription>
         </DialogHeader>
-        <form action={handleSubmit} className="space-y-4">
-          <div>
-            <Input
-              id="name"
-              name="name"
-              placeholder="e.g., Austin HQ, Remote Team..."
-              required
-              maxLength={50}
-              disabled={isLoading}
-              className="bg-raised border-line text-ink placeholder:text-ink-2"
-            />
-          </div>
-          {error && (
-            <p className="border-l-2 border-shut pl-3 text-sm text-shut">{error}</p>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setOpen(false)}
-              disabled={isLoading}
-              className="text-ink-2 hover:text-ink hover:bg-raised"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className=""
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                "Create Workspace"
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
+        <CreateWorkspaceForm onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
+/** Inline for the first workspace, in the sidebar dialog for subsequent ones. */
+export function CreateWorkspaceForm({ onClose }: { onClose?: () => void }) {
+  const id = useId();
+  const [name, setName] = useState("");
+  const created = useRef(false);
+  const router = useRouter();
+
+  const [error, handleSubmit, isLoading] = useActionState(async (_previous: string | null, formData: FormData) => {
+    // React queues actions. Ignore any second submit queued before the button disabled.
+    if (created.current) return null;
+    try {
+      const result = await createWorkspace(formData);
+      if (!result.success || !result.data) {
+        return result.error || "Couldn’t create the workspace. Try again.";
+      }
+      created.current = true;
+      onClose?.();
+      router.push(workspacePath(result.data.slug));
+      return null;
+    } catch {
+      return "Couldn’t confirm whether the workspace was created. Reload the page to check before trying again.";
+    }
+  }, null);
+
+  return (
+    <form action={handleSubmit} className="space-y-4">
+      <div>
+        <label htmlFor={id} className="text-base font-medium text-ink">Workspace name</label>
+        <Input
+          id={id}
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="e.g. Maple Studio"
+          autoComplete="organization"
+          required
+          maxLength={50}
+          disabled={isLoading}
+          aria-describedby={`${id}-hint`}
+          className="mt-2 h-11 border-line bg-raised text-ink placeholder:text-ink-3 focus-visible:ring-accent-text"
+        />
+        <p id={`${id}-hint`} className="mt-2 text-sm text-ink-2">
+          Use your team or company name. Rename it anytime.
+        </p>
+      </div>
+      {error && <p role="alert" className="border-l-2 border-shut pl-3 text-sm text-shut">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        {onClose && (
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading} className="min-h-11">
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" disabled={isLoading} className={onClose ? "min-h-11" : "min-h-11 w-full text-base"}>
+          {isLoading ? <><Loader2 aria-hidden className="animate-spin" />Creating…</> : "Create workspace"}
+        </Button>
+      </div>
+    </form>
+  );
+}

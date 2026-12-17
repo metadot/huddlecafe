@@ -591,7 +591,7 @@ command uses: install Docker Engine from Docker's repository instead.
 
 ### HC_SHIM_UNSUPPORTED_OS
 
-The installer supports Ubuntu 22.04 and 24.04 and Debian 12. On anything else, install by hand
+The installer supports Ubuntu 22.04, 24.04 or 26.04, or Debian 12. On other systems, install by hand
 ([docs/MANUAL-INSTALL.md](MANUAL-INSTALL.md)).
 
 ### HC_SHIM_LOW_MEMORY

@@ -51,7 +51,7 @@ export default async function MainLayout({
           which gives up the band's height (globals.css). A new build on the
           server takes its place, in the installed app too. */}
       <UpdateBand build={buildCommit()}>
-      <InstallBand />
+      {workspaces.length > 0 && <InstallBand />}
       </UpdateBand>
       <ChatPanelProvider
         key={user.id}

@@ -12,7 +12,7 @@ do not scale it out or put it behind a second server.
 
 | What | Details |
 | --- | --- |
-| One Linux server | Ubuntu 22.04 or 24.04, or Debian 12, with at least 2 GB of memory and 20 GB of free disk. The installer checks both. |
+| One Linux server | Ubuntu 22.04, 24.04 or 26.04, or Debian 12, with at least 2 GB of memory and 20 GB of free disk. The installer checks both. |
 | A public IPv4 address | LiveKit gives it to browsers for call media. |
 | Two DNS names | One for the app (for example `office.example.com`) and one for calls (`livekit.office.example.com`, the installer's default). The installer shows the records to create. |
 | An account with a mail provider | Resend, Postmark, SendGrid, Mailgun, Amazon SES or any SMTP server. People sign in by an emailed link, so without mail nobody can sign in. |

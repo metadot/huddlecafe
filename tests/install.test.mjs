@@ -13,6 +13,7 @@ import { lookupHosts, readiness, waitForDns } from "../scripts/cli/install.mjs";
 import { readJournal, recordStep } from "../scripts/cli/journal.mjs";
 import { main } from "../scripts/cli/main.mjs";
 import { newOpId, readPlan } from "../scripts/cli/ops.mjs";
+import { createOutput } from "../scripts/cli/output.mjs";
 import { createPrompter } from "../scripts/cli/prompt.mjs";
 import { COMMANDS } from "../scripts/cli/registry.mjs";
 import { parseKeyValue } from "../scripts/cli/state.mjs";
@@ -216,6 +217,64 @@ async function run(s, argv, { phase, op, d = docker(), h = hooks(), env = {}, pr
   return { exit, ...c.lines, d };
 }
 
+// Value: protects=the provider's own setup link is visible before the first mail answer, with the same URL
+// as its target; fails_when=links arrive only after a failed test, use another provider or leak into scripts;
+// why_new=interactive setup help; seam=real output and scripted replies; no_claim=the terminal's click binding
+test("install links to the selected mail provider before asking for credentials", async (t) => {
+  const cases = [
+    ["resend", [], ["https://resend.com/api-keys", "https://resend.com/domains"]],
+    ["postmark", [], ["https://account.postmarkapp.com/servers"]],
+    ["sendgrid", [], ["https://app.sendgrid.com/settings/api_keys", "https://app.sendgrid.com/settings/sender_auth"]],
+    ["mailgun", ["eu", "postmaster@mg.acme.io"], ["https://app.mailgun.com/mg/sending/domains"]],
+    ["ses", ["eu-west-1", "smtp-user"], ["https://console.aws.amazon.com/ses/home#/smtp"]],
+    ["other", ["relay.acme.io", "587", "starttls", "smtp-user"], []],
+  ];
+  for (const [provider, beforePassword, links] of cases) {
+    const s = server(t);
+    let text = "";
+    const stderr = { write: (part) => { text += part; } };
+    const out = createOutput({ isTTY: true, env: { TERM: "xterm" }, stderr });
+    const answers = [provider, ...beforePassword, PASSWORD, "", "yes", "yes"];
+    const prompts = [];
+    const prompter = (phase) => createPrompter({ phase, isTTY: true, output: stderr, read: async (question) => {
+      prompts.push({ question, text });
+      return answers.shift() ?? assert.fail(question);
+    } });
+    const argv = ["install", "--public-ip", IP, "--app-domain", "office.acme.io", "--livekit-domain", "livekit.office.acme.io",
+      "--admin-email", "ops@acme.io", "--phase", "plan", "--op", newOpId("install")];
+    assert.equal(await main(argv, { env: s.env, run: docker().run, hooks: hooks(), out, prompter }), 0, text);
+    assert.equal(answers.length, 0);
+    assert.match(prompts[0].question, /^Mail provider/);
+    const setup = prompts[1].text.slice(prompts[0].text.length);
+    for (const url of links) assert.ok(setup.includes(`\x1b]8;;${url}\x1b\\${url}\x1b]8;;\x1b\\`), setup);
+    assert.equal(setup.split("\x1b]8;;https://").length - 1, links.length, provider);
+    assert.ok(!text.includes(PASSWORD));
+  }
+});
+
+// Value: protects=the visible address survives when hyperlinks cannot be printed; fails_when=terminal escapes
+// reach pipes or JSON; why_new=Docker may allocate a terminal for tee; seam=CLI plan; no_claim=real Docker
+test("install keeps mail links plain when redirected and leaves scripted output alone", async (t) => {
+  for (const [isTTY, env, flags] of [
+    [false, {}, []], [true, { TERM: "dumb" }, []],
+    [true, {}, ["--json"]], [true, {}, ["--yes"]],
+  ]) {
+    const s = server(t);
+    const lines = { err: "", out: "" };
+    const stdout = { write: (part) => { lines.out += part; } };
+    const stderr = { write: (part) => { lines.err += part; } };
+    const out = createOutput({ isTTY, env, stderr, stdout });
+    const prompter = (phase) => createPrompter({ phase, isTTY: true, output: stderr, read: async () => "yes" });
+    const argv = [...FLAGS.filter((flag) => flag !== "--yes"), "--livekit-domain", "livekit.office.acme.io",
+      ...flags, "--phase", "plan", "--op", newOpId("install")];
+    const exit = await main(argv, { env: { ...s.env, ...env, HUDDLECAFE_SMTP_PASSWORD: PASSWORD }, run: docker().run, hooks: hooks(), out, stdout, prompter });
+    assert.equal(exit, 0, lines.err);
+    assert.equal(lines.out, "");
+    assert.ok(!lines.err.includes("\x1b"));
+    assert.equal(lines.err.includes("https://resend.com/api-keys"), flags.length === 0);
+  }
+});
+
 // Value: protects=an unattended install with every answer as a flag plans (DNS, images, volume guard, mail test with
 // the password only in docker's environment) and executes: release files, a private .env.production, install.conf,
 // VERSION last, the deploy check on Compose's output, the stack started, HTTPS readiness, the journal cleared;
@@ -227,6 +286,7 @@ test("an unattended install plans, then writes, checks, starts and verifies the 
   const d = docker();
   const plan = await run(s, FLAGS, { phase: "plan", op, d, env: { HUDDLECAFE_SMTP_PASSWORD: PASSWORD } });
   assert.equal(plan.exit, 0, plan.err);
+  assert.ok(!plan.err.includes("https://resend.com/"), "no setup prompt in an unattended run");
   assert.match(plan.err, /A {2}office\.acme\.io {2}-> {2}203\.0\.113\.7/);
   assert.match(plan.err, /A {2}livekit\.office\.acme\.io {2}-> {2}203\.0\.113\.7/, "LiveKit defaults to livekit.<app>");
   const saved = readPlan(s.configDir, op);
@@ -518,6 +578,10 @@ test("the interactive mail test can change the settings, retry and skip, and no 
   assert.equal(plan.exit, 2, plan.err);
   assert.equal(answers.length, 0, `every answer used: ${asked.join(" | ")}`);
   assert.match(plan.err, /FAIL No answer from the SMTP server within 30 seconds/);
+  assert.ok(plan.err.includes("https://resend.com/api-keys"));
+  const changed = plan.err.slice(plan.err.indexOf("FAIL"), plan.err.indexOf("Sending a test email", plan.err.indexOf("FAIL")));
+  assert.ok(changed.includes("https://console.aws.amazon.com/ses/home#/smtp"), "changing providers shows the new link before retrying");
+  assert.ok(!plan.err.includes("\x1b"), "a plain output sink keeps the full URL without terminal escapes");
   assert.ok(asked.some((q) => q.startsWith("Mail provider (resend/postmark/sendgrid/mailgun/ses/other) [resend]")), "change offers the earlier preset");
   assert.ok(asked.some((q) => q.startsWith("Amazon SES region")), asked.join(" | "));
   assert.match(plan.err, /Wait a minute and look in spam\. SMTP credentials are not your IAM access key/, "not-yet gives the new provider's hint");
