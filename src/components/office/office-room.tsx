@@ -1050,8 +1050,8 @@ function RoomContent({
           on={handRaised}
           onLabel="Lower your hand"
           offLabel="Raise your hand"
-          onIcon={<Hand className="size-8" />}
-          offIcon={<Hand className="size-8" />}
+          onIcon={<Hand className="size-4" />}
+          offIcon={<Hand className="size-4" />}
           onTone={CONTROL_BAR_TONE.raised}
           onClick={toggleHand}
         />

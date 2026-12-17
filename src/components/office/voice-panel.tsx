@@ -359,7 +359,7 @@ export function VoicePanel({
               active={handRaised}
               activeTone={MEDIA_TONE.raised}
               onClick={toggleHand}
-              icon={<Hand className="size-8" />}
+              icon={<Hand className="size-4" />}
             />
             <ControlButton
               className="flex-1"
