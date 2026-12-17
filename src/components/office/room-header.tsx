@@ -143,7 +143,7 @@ export function RoomHeader({
         <p role="status" aria-live="polite" className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ask empty:hidden">
           {handsLine && !handError ? (
             <>
-              <Hand aria-hidden className="size-8 shrink-0" />
+              <Hand aria-hidden className="size-4 shrink-0" />
               {/* Two lines fit the 46px row; the names are not cut off. */}
               <span className="line-clamp-2 leading-tight sm:max-w-64">{handsLine}</span>
             </>

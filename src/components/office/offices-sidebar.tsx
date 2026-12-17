@@ -467,7 +467,7 @@ export function OfficesSidebar({
                                   {isHandRaised(participant.handRaisedAt) && (
                                     <Tooltip>
                                       <TooltipTrigger asChild>
-                                        <Hand className="size-7 text-ask" />
+                                        <Hand className="size-3.5 text-ask" />
                                       </TooltipTrigger>
                                       <TooltipContent side="top">Hand up</TooltipContent>
                                     </Tooltip>

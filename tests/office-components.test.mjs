@@ -837,9 +837,15 @@ test("door control: one tab stop, arrow keys, and every door named in a wide hea
   const shutLabel = header.match(/<span[^>]*>Shut<\/span>/)[0];
   assert.match(shutLabel, /@4xl\/room-header:max-w-36/, "a wide header names the unchosen door at rest");
   assert.match(shutLabel, /@4xl\/room-header:opacity-100/);
+  // Below that, the word must not slide out in the row: the wider pill wrapped the
+  // header's controls out from under the pointer and the hover looped.
+  assert.doesNotMatch(shutLabel, /group-hover\/door:max-w/, "no in-flow reveal in the header");
+  assert.match(header, /<span aria-hidden="true" class="[^"]*absolute[^"]*group-hover\/door:opacity-100[^"]*@4xl\/room-header:hidden[^"]*">Shut<\/span>/,
+    "a narrow header names the door in a bubble out of the flow");
 
   const card = renderToStaticMarkup(React.createElement(DoorControl, { officeId: "o1", doorState: "ask" }));
   assert.ok(!card.includes("@4xl/room-header"), "the floor card keeps its hover reveal");
+  assert.match(card, /group-hover\/door:max-w-36/, "the floor card still slides the word out");
 
   const source = activeSource("src/components/office/door-control.tsx");
   for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"]) {
