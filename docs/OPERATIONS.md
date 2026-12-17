@@ -320,11 +320,11 @@ recovery and the maintainer contract.
 
 ## Instance settings
 
-Instance admins run the install: the addresses in `INSTANCE_ADMINS`, plus any
-account another admin has made one. Sign in as one and open **Instance
-settings** from the account menu (or the foot of Your settings, or the "You are
-not in a workspace yet" screen), at `https://office.example.com/admin`. Anyone
-else gets a 404 there. The page has four sections:
+Instance admins are the people listed in `INSTANCE_ADMINS` and anyone another
+admin has granted access. Sign in as an instance admin and open **Instance
+settings** from the account menu, the foot of Your settings or the **Set up
+your team’s office** screen. You can also go directly to
+`https://office.example.com/admin`. Anyone else gets a 404 there.
 
 - **Calls from your network** (`/admin#calls`): **Test my connection** checks,
   from this browser, the call service and media over UDP 7882 and TCP 7881, in
