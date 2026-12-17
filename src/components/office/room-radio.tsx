@@ -5,7 +5,7 @@ import { Headphones, Play, Radio, Volume2, VolumeX } from "lucide-react";
 import { changeRoomRadio } from "@/actions/room-radio";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { stations, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
+import { stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
 import type { RadioSession } from "@/lib/room-radio/session";
 import { cn } from "@/lib/utils";
 import { RadioContext } from "./radio-runtime";
@@ -82,15 +82,14 @@ function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
   async function tune(base: Snapshot, stationId: StationId | null, listen = false) {
     if (busy || !view.ready) return;
     setBusy(true);
-    let confirmed: Snapshot | undefined;
+    let result: Snapshot | Refusal | undefined;
     setMessage("");
     try {
-      const result = await changeRoomRadio(radio.caller, {
+      result = await changeRoomRadio(radio.caller, {
         generation: base.generation, expectedRevision: base.revision,
         ...(stationId ? { type: "tune", stationId } : { type: "off" }),
       });
       if (result.success) {
-        confirmed = result;
         setDraft(undefined);
         if (result.warning) setMessage("Saved. Other callers may take a moment to catch up.");
       } else if (result.retryAfterMs) {
@@ -103,12 +102,12 @@ function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
     } catch {
       setMessage("Couldn’t confirm the change. Check what’s on air before trying again.");
     } finally {
-      await radio.refreshAfterChange();
+      await radio.refreshAfterChange(result);
       // Wait for an authoritative read. Closing, switching calls or a newer
       // station change must never turn a delayed click into a new connection.
       const latest = radio.get();
-      if (listen && confirmed && panel.current && latest.ready && !latest.following &&
-          latest.room?.generation === confirmed.generation && latest.room.revision === confirmed.revision &&
+      if (listen && result?.success && panel.current && latest.ready && !latest.following &&
+          latest.room?.generation === result.generation && latest.room.revision === result.revision &&
           latest.room.stationId === stationId) radio.listen();
       setBusy(false);
     }

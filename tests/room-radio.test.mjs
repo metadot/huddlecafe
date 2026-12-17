@@ -269,6 +269,26 @@ test("a refusal with an empty response body still revokes listening consent", as
   assert.equal(players.length, 1);
 });
 
+test("a denied tune disconnects before the next read and a later recovery stays silent", async (t) => {
+  const { radio, players } = playback();
+  t.after(() => radio.dispose());
+  const before = radio.get().room;
+  const pending = Promise.withResolvers();
+  const requests = t.mock.method(globalThis, "fetch", () => pending.promise);
+  radio.listen();
+  players[0].onplaying();
+  const read = radio.refreshAfterChange({ success: false, code: "RADIO_FORBIDDEN" });
+  assert.equal(players[0].src, "");
+  assert.equal(radio.get().following, false);
+  assert.equal(radio.get().room, null);
+  pending.resolve(new Response(null, { status: 503 }));
+  await read;
+  requests.mock.mockImplementation(async () => Response.json(before));
+  await radio.refresh();
+  assert.equal(radio.get().ready, true);
+  assert.equal(players.length, 1);
+});
+
 test("only server hints for this office trigger fresh reads, and expiry is measured from request start", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100000 });
   const { radio, players } = playback();

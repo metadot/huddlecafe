@@ -1,4 +1,4 @@
-import { isStation, stations, RADIO_TOPIC, type Caller, type Snapshot } from "./catalog";
+import { isStation, stations, RADIO_TOPIC, type Caller, type Refusal, type Snapshot } from "./catalog";
 
 const clock = () => ({ wall: Date.now(), monotonic: performance.now() });
 type Clock = ReturnType<typeof clock>;
@@ -161,12 +161,22 @@ export class RadioSession {
     } catch { /* Ignore unrelated or malformed packets. */ }
   };
 
+  private revokeAccess() {
+    this.stop("Radio unavailable. Check your call.");
+    this.update({ room: null, ready: false });
+  }
+
   // A hint or poll may be in flight when the server acknowledges a change.
   // Its early return must not let the caller check playback against stale state.
-  refreshAfterChange() {
+  refreshAfterChange(result?: Snapshot | Refusal) {
     this.request?.abort();
     this.request = undefined;
     this.trailing = false;
+    // The action can prove loss of access even when the follow-up read fails.
+    if (result && !result.success &&
+        ["RADIO_SIGNED_OUT", "RADIO_FORBIDDEN", "RADIO_NOT_JOINED", "RADIO_DISABLED"].includes(result.code)) {
+      this.revokeAccess();
+    }
     return this.refresh();
   }
 
@@ -185,10 +195,7 @@ export class RadioSession {
       });
       if (this.request !== request) return;
       if (!response.ok) {
-        if ([401, 403, 404].includes(response.status)) {
-          this.stop("Radio unavailable. Check your call.");
-          this.update({ room: null });
-        }
+        if ([401, 403, 404].includes(response.status)) this.revokeAccess();
         if (response.status === 404) return this.dispose();
         throw Error("Radio unavailable");
       }
