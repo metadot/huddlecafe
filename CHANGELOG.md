@@ -19,6 +19,16 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.2 (2026-12-17)
+
+### Changes
+
+- Add a five-station room radio pilot with opt-in listening
+
+### Upgrading
+
+From 0.3.x: run `sudo huddlecafe update`. No configuration change. No schema change; the previous image still runs on the same database. Only the app and CLI images change: the update restarts the app container for a few seconds.
+
 ## 0.3.1 (2026-12-16)
 
 ### Changes
