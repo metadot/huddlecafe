@@ -11,6 +11,7 @@ export type SoundType =
   | "cameraOff"
   | "cameraOn"
   | "screenShareOn"
+  | "screenViewed"
   | "screenShareOff";
 
 // Audio context singleton
@@ -152,6 +153,14 @@ const sounds: Record<SoundType, () => void> = {
       { frequency: 440, duration: 0.06, delay: 0 },
       { frequency: 554.37, duration: 0.08, delay: 0.05 },
     ], 0.15);
+  },
+
+  // A lighter, higher reply when someone opens the shared screen.
+  screenViewed: () => {
+    playToneSequence([
+      { frequency: 659.25, duration: 0.08, delay: 0 },
+      { frequency: 987.77, duration: 0.14, delay: 0.07 },
+    ], 0.12);
   },
 
   // Screen share off - subtle descending

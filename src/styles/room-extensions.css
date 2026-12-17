@@ -373,10 +373,7 @@
     white-space: nowrap;
     border: 0;
   }
-  [data-office-view]:has([data-room-extras]) [data-featured-strip] {
-    display: none;
-  }
-  [data-office-view]:has([data-room-extras]) [data-stage-strip] {
+  [data-office-view]:has([data-room-extras]) :is([data-featured-strip], [data-stage-strip], [data-thumbnail-toggle]) {
     display: none;
   }
   .room-extras {

@@ -612,6 +612,18 @@ html:has([data-mini-call][data-corner="bottom-right"]) [data-chat-launcher] {
 html:has([data-office-controls]) [data-chat-launcher] {
   bottom: 5rem;
 }
+/* Give the picture the height of the collapsed phone strip, leaving the
+ * restore button above the floating chat launcher. */
+@media (max-width: 767px) {
+  [data-office-stage][data-thumbnails-hidden] {
+    min-height: 0;
+    padding-bottom: 4.5rem;
+  }
+  [data-thumbnails-hidden] :is([data-stage-layout], [data-stage-featured], [data-stage-featured-person]) {
+    height: 100%;
+    max-height: none;
+  }
+}
 /* The call's buttons stay on screen however tall the room is: on a short
  * phone the room scrolls, and they were below the bottom edge. */
 [data-office-controls] {
