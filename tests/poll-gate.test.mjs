@@ -100,7 +100,9 @@ test("the doors feed recovers from a read that never settles", async () => {
   Date.now = () => now;
   try {
     let calls = 0;
-    let impl = async () => ({ o1: "open" });
+    const tuned = { o1: { doorState: "open", radioOn: true } };
+    const off = { o1: { doorState: "closed" } };
+    let impl = async () => tuned;
     let releaseHung = null;
     const timers = [];
     let snapshot = null;
@@ -130,7 +132,7 @@ test("the doors feed recovers from a read that never settles", async () => {
     assert.deepEqual(useOfficeDoors("ws-gate-feed"), {}, "nothing until the first read");
     const tick = timers[0].fn;
     await tick(); await settle();
-    assert.deepEqual(snapshot(), { o1: "open" }, "the first read lands");
+    assert.deepEqual(snapshot(), tuned, "the first read lands");
     assert.equal(calls, 1);
 
     impl = () => new Promise((resolve) => { releaseHung = resolve; });
@@ -139,15 +141,15 @@ test("the doors feed recovers from a read that never settles", async () => {
     await tick(); await settle();
     assert.equal(calls, 2, "a fresh in-flight read still blocks the next");
 
-    impl = async () => ({ o1: "closed" });
+    impl = async () => off;
     now += pollGate.REQUEST_STALE_MS + 1_000;
     await tick(); await settle();
     assert.equal(calls, 3, "a later read ran despite the hung one");
-    assert.deepEqual(snapshot(), { o1: "closed" }, "the recovery read is applied");
+    assert.deepEqual(snapshot(), off, "the recovery read is applied");
 
-    releaseHung({ o1: "open" });
+    releaseHung(tuned);
     await settle();
-    assert.deepEqual(snapshot(), { o1: "closed" }, "the lost read's late answer is ignored");
+    assert.deepEqual(snapshot(), off, "the lost read's late answer cannot revive a radio or open a door");
     unsubscribe();
   } finally {
     Date.now = realNow;

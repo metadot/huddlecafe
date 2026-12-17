@@ -2,7 +2,8 @@
 
 import { db } from "@/lib/db";
 import { knocks, offices, users, workspaceMembers } from "@/lib/db/schema";
-import { activeMemberships, hasAccess, membershipRow } from "@/lib/access";
+import { activeMemberships, hasAccess, membershipRow, workspaceAccess } from "@/lib/access";
+import { radioOnAir } from "@/lib/room-radio/store";
 import { eq, and, asc, getTableColumns, gt } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
@@ -539,22 +540,24 @@ export async function setDoorState(officeId: string, doorState: string): Promise
   }
 }
 
-/**
- * Every office's door in a workspace, keyed by office id, for the floor to
- * poll. The floor is rendered once on the server, so without this a door
- * changed in another tab would read wrong until a reload. Members only.
- */
-export async function getOfficeDoors(workspaceId: string): Promise<Record<string, Office["doorState"]>> {
+/** The signs visible outside each room. Tuning persists even in an empty room. */
+export async function getOfficeDoors(workspaceId: string): Promise<Record<string, {
+  doorState: Office["doorState"];
+  radioOn?: true;
+}>> {
   const user = await getCurrentUser();
   if (!user) return {};
-  if (!(await isWorkspaceMember(user.id, workspaceId))) return {};
+  const { can } = workspaceAccess(db, user.id, workspaceId);
+  if (!can.read) return {};
 
   const rows = db
     .select({ id: offices.id, doorState: offices.doorState })
     .from(offices)
     .where(eq(offices.workspaceId, workspaceId))
     .all();
-  return Object.fromEntries(rows.map((row) => [row.id, row.doorState]));
+  return Object.fromEntries(rows.map(({ id, doorState }) => [
+    id, { doorState, ...(can.call && radioOnAir(id) && { radioOn: true as const }) },
+  ]));
 }
 
 /** How many moves one person may make in a minute. */

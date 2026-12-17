@@ -746,8 +746,8 @@ function RoomContent({
   // The door as it is now, not as the page was rendered: changed from another
   // tab or the floor, it should read right here too.
   const liveDoors = useOfficeDoors(workspaceId);
-  const liveDoor = doorState ? liveDoors[officeId] ?? doorState : undefined;
-  const liveOwnDoor = ownDoorState ? liveDoors[officeId] ?? ownDoorState : undefined;
+  const liveDoor = doorState ? liveDoors[officeId]?.doorState ?? doorState : undefined;
+  const liveOwnDoor = ownDoorState ? liveDoors[officeId]?.doorState ?? ownDoorState : undefined;
   // Unread for *this* room, polled the way the sidebar polls every room. The
   // badge used to read `chat.officeUnread`, which the panel zeroes unless its
   // own office is the one open — so the only room whose unread you could not

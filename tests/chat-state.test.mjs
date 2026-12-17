@@ -71,6 +71,7 @@ function load(relativePath, react, dependencies = {}, globals = {}) {
   });
   // __esModule, or esModuleInterop wraps the stub and `Link` becomes an object.
   const defaults = { react,
+    "./radio-runtime": { RadioContext: { Provider: element("div") }, useRadioRuntime: () => ({ session: null }) },
     "@/components/workspace/workspace-state-store": { useWorkspaceState: () => null, useWorkspaceUnavailable: () => false, refreshWorkspaceState: async () => null },
     "@/components/workspace/workspace-state-notice": { WorkspaceStateNotice: () => null },
     "@/components/workspace/workspace-state-provider": { WorkspaceRecovery: () => null }, "next/link": { __esModule: true, default: element("a") },

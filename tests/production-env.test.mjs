@@ -656,3 +656,11 @@ test("the deploy check refuses a candidate flag left behind", () => {
   assert.deepEqual(checkComposeConfig(composeConfig({ ...real, HUDDLECAFE_CANDIDATE: "" })).invalid, []);
 });
 
+
+test("production rejects the live radio pilot before starting", () => {
+  const messages = [];
+  const env = { ROOM_RADIO_LIVE: "true" };
+  assert.equal(startCheck(env, message => messages.push(message)), false);
+  assert.match(messages.join("\n"), /PROD_ENV_RADIO_LIVE/);
+  assert.ok(checkComposeConfig(composeConfig(env)).invalid.some(p => p.code === "PROD_ENV_RADIO_LIVE"));
+});

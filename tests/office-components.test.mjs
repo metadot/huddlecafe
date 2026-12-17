@@ -48,6 +48,9 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
   new Function("require", "module", "exports", ...Object.keys(globals), outputText)(
     (name) => {
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
+      if (name === "./radio-indicator") return loadComponent("src/components/office/radio-indicator.tsx", React, {}, {
+        "./radio-runtime": { RadioContext: React.createContext(null) },
+      });
       if (name === "@/lib/presence") return loadComponent("src/lib/presence.ts", React, {}, { "./poll-gate": loadComponent("src/lib/poll-gate.ts") });
       if (name === "@/lib/office-name") return loadComponent("src/lib/office-name.ts");
       if (name === "@/lib/place-words") return loadComponent("src/lib/place-words.ts");
@@ -139,6 +142,11 @@ const liveUi = {
 // no_claim=layout, hover, real hooks and live polling (stubbed), and the room header or other pages that show a title
 test("room list and floor show a personal office's sign, 'Office' when unset, and a shared room's name", () => {
   const presenceReports = [];
+  const doors = { useOfficeDoors: () => ({
+    o1: { doorState: "open", radioOn: true },
+    o2: { doorState: "ask" },
+    o3: { doorState: "open", radioOn: true },
+  }) };
   const sidebarStubs = {
     ...liveUi,
     "next/navigation": { usePathname: () => "/w/office/o1" },
@@ -149,7 +157,7 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
     "./voice-panel": { VoicePanel: () => null },
     "./use-room-participants": occupancyStub({ useRoomParticipants: () => Object.fromEntries(offices.map((o) => [`room-${o.id}`, [{ identity: `visitor-of-${o.id}`, name: "Visitor" }]])) }),
     "./voice-panel-context": { useVoicePanel: () => ({ state: { connected: false } }) },
-    "./use-office-doors": { useOfficeDoors: () => ({}) },
+    "./use-office-doors": doors,
     "@/components/chat/user-profile-popup": { UserProfilePopup: ({ children }) => children },
     "@/components/chat/chat-panel": { TypingDots: () => null, useChatPanel: () => ({ typistsFor: () => [], navigationError: null, open: false }) },
     "@/components/layout/nav-drawer": { useDrawerHidden: () => false },
@@ -166,6 +174,8 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
     // match the text and the settings label rather than the markup around them.
     assert.match(sidebar, new RegExp(`>${title}<`), `row for ${office.id}`);
     assert.ok(sidebar.includes(`aria-label="Settings for ${title}"`), `settings label for ${office.id}`);
+    const row = sidebar.split(`data-office-drop="${office.id}"`)[1].split("</a>")[0];
+    assert.equal(row.includes('aria-label="Room radio is on"'), office.id !== "o2", `radio on row ${office.id}`);
   }
   // The ask-first room (o2) hides its occupant, so presence does not report them as in a call either.
   assert.deepEqual(presenceReports.at(-1), { "visitor-of-o1": titles.o1, "visitor-of-o3": titles.o3 });
@@ -175,7 +185,7 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/presence/presence-provider": { usePresence: () => ({ statusOf: () => "online" }) },
     "./use-room-participants": occupancyStub({ useRoomParticipants: () => ({}) }),
-    "./use-office-doors": { useOfficeDoors: () => ({}) },
+    "./use-office-doors": doors,
     "./use-knock": { useKnock: () => ({ state: { phase: "idle" }, knock() {}, withdraw() {} }) },
     "./door-control": { DoorControl: () => null },
     "./create-office-dialog": { CreateOfficeDialog: ({ children }) => children },
@@ -199,6 +209,7 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
   // Each room is its own panel, standing apart from its neighbours: a full
   // hairline border and a surface fill of its own, never a shared wall.
   for (const [id, card] of Object.entries(cards)) {
+    assert.equal(card.includes('aria-label="Room radio is on"'), id !== "o2", `radio on card ${id}`);
     assert.ok(card.includes("rounded-panel border border-line bg-surface"), `room ${id} is its own panel`);
     assert.ok(card.includes("has-[[data-primary]:hover]:bg-raised"), `room ${id} steps up on hover`);
     assert.ok(!card.includes("border-b border-r"), `room ${id} shares no wall`);
@@ -2014,6 +2025,7 @@ function renderHeader(props = {}) {
   const glyphs = [];
   const stubs = {
     "./room-setup-menu": {RoomSetupMenu: () => null},
+    "./room-radio": { RadioDial: () => null },
     "./door-glyph": {
       DOOR_LOOK: realDoorLook,
       DoorGlyph: ({ door, titled }) => { glyphs.push({ door, titled }); return React.createElement("i", { "data-glyph": door }); },

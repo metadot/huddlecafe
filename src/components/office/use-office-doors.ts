@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { getOfficeDoors, type Office } from "@/actions/offices";
+import { getOfficeDoors } from "@/actions/offices";
 import { createWorkspaceFeed } from "./workspace-feed";
 
 /** How often doors are re-read; matches unread and room occupancy. */
 const DOOR_POLL_MS = 5000;
 
-type Doors = Record<string, Office["doorState"]>;
+type Doors = Awaited<ReturnType<typeof getOfficeDoors>>;
 
 const EMPTY: Doors = {};
 
@@ -19,14 +19,14 @@ const feed = createWorkspaceFeed<Doors>({
   // read keeps the doors we have. Its refusal is not that it cannot be
   // refused: a lost session and a non-member both come back as `{}`, which is
   // indistinguishable from a workspace with no doors, and every consumer then
-  // falls back to `?? office.doorState`. The unread feed beside it does go
+  // falls back to the rendered door and no radio flag. The unread feed beside it does go
   // stopped on UNAUTHENTICATED; worth reconciling if doors ever need to say
   // "I no longer know" rather than "nothing to report".
   read: async (workspaceId) => ({ kind: "value", value: await getOfficeDoors(workspaceId) }),
 });
 
 /**
- * Every office's door in a workspace as it is now, keyed by office id. The
+ * Every office's door and on-air indicator, keyed by office id. The
  * floor and the room list are rendered once on the server, so without this a
  * door changed in another browser would read wrong until a reload. Empty until
  * the first poll answers; callers fall back to the server-rendered door.

@@ -18,6 +18,7 @@ export function useKeyboardShortcuts({
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest?.("[data-room-radio]")) return;
       // Ignore if user is typing in an input
       if (
         event.target instanceof HTMLInputElement ||

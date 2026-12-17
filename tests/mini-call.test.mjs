@@ -110,6 +110,7 @@ function renderMiniCall() {
       TooltipContent: () => null,
     },
     "./media-tones": { MEDIA_TONE: { idle: "", on: "", off: "" } },
+    "./room-radio": { MiniRadio: () => null },
     "./call-provider": {
       useCall: () => ({
         joined: { id: "o1", name: "joanna's Office", workspaceSlug: "design" },

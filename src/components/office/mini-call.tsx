@@ -21,6 +21,7 @@ import {
   type MiniCallPoint,
 } from "@/lib/mini-call-position";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { MiniRadio } from "./room-radio";
 import { useCall } from "./call-provider";
 import { shouldMirrorVideo } from "@/lib/livekit/video-mirror";
 import { useVoicePanel } from "./voice-panel-context";
@@ -303,7 +304,7 @@ export function MiniCall() {
         </div>
       ) : null}
 
-      {/* Hang up is the one control down here; mic and camera live on the floor. */}
+      <MiniRadio />
       <div className="flex items-center gap-1 border-t border-line p-1.5">
         <Tooltip>
           <TooltipTrigger asChild>

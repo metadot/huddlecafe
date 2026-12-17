@@ -238,6 +238,9 @@ export function smtpProblems(values) {
 
 export function configProblems(values) {
   const problems = [];
+  if (values.ROOM_RADIO_LIVE === "true") {
+    problems.push({ name: "ROOM_RADIO_LIVE", code: "PROD_ENV_RADIO_LIVE", problem: "must be off outside development and tests" });
+  }
   const admins = parseInstanceAdmins(values.INSTANCE_ADMINS);
   if (admins.length === 0) {
     problems.push({ name: "INSTANCE_ADMINS", code: "PROD_ENV_INSTANCE_ADMINS", problem: "names nobody, so nobody could run this install" });
