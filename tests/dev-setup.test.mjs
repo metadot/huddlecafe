@@ -786,7 +786,7 @@ test("a CI smoke job sets up, starts the app and checks the seeded quick start",
 });
 
 // Value: protects=the line make setup ends on tells a newcomer the real address and the three
-// quick-start steps that end in a knock; fails_when=it hard-codes port 3000 or stops at "log in as
+// quick-start steps that end in a knock; fails_when=it hard-codes port 3000 or stops at "sign in as
 // admin", so the second person and the knock-first door go unused; why_new=the knock-first seed
 // door is new; seam=none; no_claim=that the knock works in a browser
 test("make setup ends with the real port and the three quick-start steps", () => {
@@ -794,8 +794,8 @@ test("make setup ends with the real port and the three quick-start steps", () =>
   const ready = run.stdout.split("\n").find((line) => line.includes("Ready")) ?? "";
   assert.match(ready, /http:\/\/localhost:4123/, "the address uses PORT");
   assert.match(ready, /make dev/);
-  assert.match(ready, /Log in as Admin/);
-  assert.match(ready, /private window.*Log in as Alex.*knock on Admin/s);
+  assert.match(ready, /Sign in as Admin/);
+  assert.match(ready, /private window.*Sign in as Alex.*knock on Admin/s);
 });
 
 // Value: protects=development login can reseed after deletion without reusing durable history IDs;

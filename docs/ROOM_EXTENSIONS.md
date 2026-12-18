@@ -64,7 +64,7 @@ One actor-scoped feed coordinates each active room's same-origin, noncached GET.
 
 Use the Node, pnpm and Docker prerequisites in [README.md](../README.md), then run `make dev` from the checkout. This installs dependencies, starts or shares the development services, migrates and seeds the local database, and serves the app at `http://localhost:3000`.
 
-1. Choose **Log in as Admin** and open the seeded development workspace.
+1. Choose **Sign in as Admin** and open the seeded development workspace.
 2. On a desktop with a window at least 1024px wide, open the cog beside **Admin’s Office**.
 3. Choose **Choose extensions → Add Potted plant → Save Changes**.
 4. Enter Admin’s Office and reload. The plant should remain selected and visible. Open the chooser again, remove it and Cancel to verify that a preview change does not change the saved room.

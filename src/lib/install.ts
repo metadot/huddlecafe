@@ -186,7 +186,7 @@ function rememberInstalled(now = Date.now()): void {
   }
 }
 
-function runningAsApp(): boolean {
+export function runningAsApp(): boolean {
   return isInstalledApp({ matchMedia: (query) => window.matchMedia(query), navigator: navigator as Navigator & { standalone?: boolean }, referrer: document.referrer });
 }
 

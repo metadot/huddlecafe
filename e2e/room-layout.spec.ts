@@ -11,11 +11,14 @@ const PHONES = [
   { width: 414, height: 896 },
 ];
 
+async function signIn(page: Page, destination: string, user = "Admin") {
+  await page.goto(`/login?redirect=${encodeURIComponent(destination)}`);
+  await page.getByRole("button", { name: `Sign in as ${user}` }).click();
+  await page.waitForURL(destination, { timeout: 60_000 });
+}
+
 async function enterRoom(page: Page, user = "Admin") {
-  await page.goto("/login");
-  await page.getByRole("button", { name: `Log in as ${user}` }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
-  await page.goto("/workspace/dev-workspace");
+  await signIn(page, "/workspace/dev-workspace", user);
   const room = page.locator('a[href*="/office/"]').first();
   await expect(room).toBeAttached({ timeout: 60_000 });
   await page.goto((await room.getAttribute("href")) ?? "/");

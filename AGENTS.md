@@ -47,7 +47,7 @@ node --import tsx --test --test-name-pattern="magic link" tests/auth.test.mjs   
 
 The connection test and the `/admin` layout also have Playwright browser tests (`e2e/connection-test.spec.ts`, `e2e/admin-layout.spec.ts`: 320 px, 200% zoom, keyboard only), which `pnpm test` does not run: after `make setup`, start `pnpm dev`, then `pnpm exec playwright install chromium` once and `pnpm exec playwright test`. CI's **Connection test in a real browser** job (`.github/workflows/ci.yml`) runs them against LiveKit on the host network with production's ports, and blocks UDP with iptables for one case (`CONNECTION_TEST_IPTABLES=1`, `LIVEKIT_NODE_IP`); see CONTRIBUTING.md for why the development LiveKit can fail the UDP check.
 
-Local endpoints: app at <http://localhost:3000> (click **Log in as Admin** or **Log in as Alex**), seeded workspace at `/workspace/dev-workspace`, Mailpit UI at <http://localhost:18025> (SMTP on 11025), and LiveKit at ws://localhost:7880. Magic links are also printed in the Next.js terminal. The seeded users are `admin@` (owner), `alex@` (admin), and `sam@huddlecafe.local` (user), each with a personal office beside the shared Common Room, Theater, and Focus.
+Local endpoints: app at <http://localhost:3000> (click **Sign in as Admin** or **Sign in as Alex**), seeded workspace at `/workspace/dev-workspace`, Mailpit UI at <http://localhost:18025> (SMTP on 11025), and LiveKit at ws://localhost:7880. Magic links are also printed in the Next.js terminal. The seeded users are `admin@` (owner), `alex@` (admin), and `sam@huddlecafe.local` (user), each with a personal office beside the shared Common Room, Theater, and Focus.
 
 ## Make and env plumbing
 

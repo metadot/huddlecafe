@@ -32,12 +32,15 @@ what they do.
 The package contains other models (DTLN, Silero VAD) and an ONNX runtime. Huddle Cafe does
 not import them, and the build does not serve them.
 
-## Room extras artwork
+## Room extras and sign-in artwork
 
 | Files | Origin | License |
 | --- | --- | --- |
 | `public/room-extensions/romeo-belly.svg`, `romeo-sit.svg`, `romeo-sleep.svg`, and the SVG in `src/components/office/extensions/modules/romeo-art.ts` | Adapted from [term-llm-romeo](https://github.com/SamSaffron/term-llm-romeo), revision `f09b6323a72a13cc73453f71cb91e3d6b6dfdbfa` | MIT, Copyright (c) 2026 Sam Saffron. Full text: [`public/room-extensions/ROMEO-LICENSE.txt`](public/room-extensions/ROMEO-LICENSE.txt) |
 | `public/room-extensions/plant.svg`, `mouse.svg`, `ants.svg`, `stopwatch.svg` | Drawn for Huddle Cafe | Huddle Cafe's AGPL-3.0 license |
+
+The sign-in illustration in `src/app/login/cafe.webp` uses the seated Romeo
+artwork above as a reference. The same attribution applies to Romeo in that scene.
 
 [docs/ROOM_EXTENSIONS.md](docs/ROOM_EXTENSIONS.md#attribution) has the full attribution.
 

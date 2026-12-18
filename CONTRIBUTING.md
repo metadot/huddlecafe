@@ -60,8 +60,8 @@ starting Next.js.
 pnpm may offer to update itself during the install; stay on 12.14.0, because `make dev` checks
 for exactly the version the lockfile was made with.
 
-To see a knock: open <http://localhost:3000> and choose **Log in as Admin**. In a private
-window choose **Log in as Alex**, and press **Knock to enter** on Admin’s office; back in the
+To see a knock: open <http://localhost:3000> and choose **Sign in as Admin**. In a private
+window choose **Sign in as Alex**, and press **Knock to enter** on Admin’s office; back in the
 first window, press **Let in**.
 
 Everything listens on this machine only. `DEV_HOST=0.0.0.0 make dev` opens Next.js and the
@@ -95,7 +95,7 @@ stored grant refreshed on every seed, even after a local revocation. An empty de
 install starts with open sign-up and everyone able to create workspaces. Later seeds keep
 existing sign-up and workspace-creation settings. Alex and Sam receive no instance-admin grant.
 
-The **Log in as Admin** and **Log in as Alex** buttons on the login page sign in without email,
+The **Sign in as Admin** and **Sign in as Alex** buttons on the login page sign in without email,
 and work in development only. Each button adds missing seed data before creating the session,
 so a fresh database also has a usable workspace when started with `pnpm dev` alone. Existing
 accounts and workspace edits are preserved. Use one in a normal window and the other in a private window to
@@ -219,7 +219,7 @@ src/
 drizzle/                 Committed SQL migrations
 scripts/                 What the Make targets run
 tests/                   tests/*.test.mjs
-e2e/                     Browser tests (Playwright): the connection test, the /admin layout
+e2e/                     Playwright tests for sign-in, calls, chat, radio and the admin layout
 docs/                    Feature guides
 public/                  Icons, the service worker and room-extras artwork
 ```

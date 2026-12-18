@@ -10,12 +10,8 @@ export function ExpiredInvite() {
 }
 
 /**
- * The shell every signed-out page sits in: login, invite, magic-link verify.
- *
- * One column on the plain canvas. These four pages used to be four copies of the same
- * purple gradient wash with an icon in a tinted circle on top, which is the most
- * recognizable generated-interface pattern there is, and the icon never said anything
- * the heading had not already said.
+ * The single column for invite and verification pages. The sign-in page
+ * places its form beside the cafe in its own layout.
  */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (

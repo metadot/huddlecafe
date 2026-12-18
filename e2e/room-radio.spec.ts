@@ -27,7 +27,7 @@ const button = (p: Page, name: string | RegExp) =>
 
 async function login(page: Page, account: string) {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Log in as " + account }).click();
+  await page.getByRole("button", { name: "Sign in as " + account }).click();
   await page.waitForURL(url => !url.pathname.startsWith("/login"), { timeout: 60_000 });
 }
 
