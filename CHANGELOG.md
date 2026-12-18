@@ -19,6 +19,17 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.3 (2026-12-18)
+
+### Changes
+
+- Support Ubuntu 26.04 and simplify mail and workspace setup
+- 1x hands outside video tiles, steady door pill, two tiles per row on phones
+
+### Upgrading
+
+2 commits: Other 2
+
 ## 0.3.2 (2026-12-17)
 
 ### Changes
