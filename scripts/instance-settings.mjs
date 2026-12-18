@@ -8,7 +8,7 @@
 //
 // Setting a value also clears the mark a settings row recreated at start
 // carries, so /api/health stops answering degraded. In production run it inside
-// the app container (make prod-instance, make prod-workspace-creation).
+// the app container through the operator tools.
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";

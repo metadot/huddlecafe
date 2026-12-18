@@ -20,10 +20,6 @@ do not scale it out or put it behind a second server.
 
 ## Install
 
-The installer needs a published release: it runs from 0.2.0 on. Until that release is out,
-install by hand ([docs/MANUAL-INSTALL.md](docs/MANUAL-INSTALL.md)); the download below fails
-until then.
-
 As root on the server:
 
 ```bash
@@ -42,6 +38,16 @@ sudo huddlecafe login-link    # a new sign-in link, when mail is not working yet
 sudo huddlecafe backup        # an archive now (a nightly one runs on its own)
 sudo huddlecafe update        # the latest release, rolled back on its own if it fails
 ```
+
+## Operating an existing server
+
+Use the [server CLI](docs/CLI.md) over SSH for routine administration.
+The installer and CLI ship together. The operations and recovery indexes
+below link to the archived public procedures.
+
+Operators with access to the private `huddlecafe-devops` repository can find
+the maintained runbooks and workstation commands in its README. With sibling
+checkouts, run `make -C ../huddlecafe-devops help`.
 
 ## Task guides
 
@@ -67,8 +73,7 @@ sudo huddlecafe update        # the latest release, rolled back on its own if it
 | Every command and flag | [docs/CLI.md](docs/CLI.md) |
 | Report a security problem | [SECURITY.md](SECURITY.md) |
 
-Keep your own server's details out of the repository. `.env.production`, `Makefile.local` and
-`PRODUCTION.local.md` are gitignored for that reason.
+Keep server details, credentials and `.env.production` out of Git.
 
 ## Moved sections
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -12,7 +12,6 @@ const root = process.cwd();
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 // The self-hosting guides read as one runbook: a section is found by its title in whichever guide holds it.
 const runbook = readGuides(root);
-const makefile = read("Makefile");
 
 /** The lines of a Markdown section, from its heading to the next heading of the same or a higher level. */
 function section(markdown, title) {
@@ -76,67 +75,6 @@ test("the configuration reference lists exactly the variables the example env fi
     `the table must list every variable .env.production.example and docker-compose.production.yml use, and no other; missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}`);
 });
 
-/** The variables the Makefile takes from Makefile.local: the `NAME ?=` lines right after its -include. */
-function deployTargetVariables() {
-  const after = makefile.slice(makefile.indexOf("-include Makefile.local"));
-  const block = after.slice(0, after.indexOf("\n\n"));
-  const names = [...block.matchAll(/^([A-Z_]+) \?=/gm)].map(([, name]) => name);
-  assert.ok(names.length > 0, "the Makefile reads its production server after -include Makefile.local");
-  return names;
-}
-
-/** The variables require_prod_target refuses to run without. */
-function requiredDeployVariables() {
-  const body = makefile.match(/define require_prod_target\n([\s\S]*?)\nendef/)?.[1];
-  assert.ok(body, "the Makefile defines require_prod_target");
-  const names = [...body.matchAll(/-z "\$\(([A-Z_]+)\)"/g)].map(([, name]) => name);
-  assert.ok(names.length > 0, "require_prod_target checks at least one variable");
-  return names;
-}
-
-// Value: protects=the public template `cp Makefile.local.example Makefile.local` starts from;
-// fails_when=require_prod_target or the Makefile's deploy-target block gains a variable the template
-// does not name, so a copied template can never satisfy the check; why_new=the template is new and
-// the errors now send people to it; seam=Makefile and template read as text; no_claim=that the values
-// a person fills in reach their server
-test("Makefile.local.example names every variable the prod targets read from Makefile.local", () => {
-  const template = read("Makefile.local.example");
-  const named = new Set([...template.matchAll(/^([A-Z_]+)\s*[:?]?=/gm)].map(([, name]) => name));
-  const needed = new Set([...deployTargetVariables(), ...requiredDeployVariables()]);
-  const missing = difference(needed, named);
-  assert.deepEqual(missing, [], `Makefile.local.example must name ${missing.join(", ")}`);
-});
-
-// Value: protects=a copied but unedited template stops every prod target with the
-// fix, instead of ssh-ing to a placeholder host; fails_when=the template gains placeholder values
-// that pass require_prod_target, or the error stops pointing at the template; why_new=DX12 sends
-// people to `cp Makefile.local.example Makefile.local`; seam=the real Makefile run by make in a
-// scratch directory; no_claim=what ssh does with a filled-in value
-test("an unedited copy of Makefile.local.example stops the prod targets and says how to fix it", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-makefile-local-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
-  copyFileSync(path.join(root, "Makefile.local.example"), path.join(dir, "Makefile.local"));
-  for (const target of ["prod-status", "prod-update", "prod-instance"]) {
-    const result = spawnSync("make", ["--no-print-directory", target], { cwd: dir, encoding: "utf8" });
-    assert.notEqual(result.status, 0, `make ${target} must refuse: ${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /error\[PROD_TARGET_UNSET\]/);
-    assert.match(result.stderr, /cp Makefile\.local\.example Makefile\.local/);
-    assert.doesNotMatch(result.stdout + result.stderr, /\bssh\b|huddlecafe /, `make ${target} ran nothing`);
-  }
-});
-
-// Value: protects=the runbook section the Makefile and its template send people to; fails_when=they go back to
-// quoting a section by its title or number, which the docs restructure (10d) moved; why_new=10d; seam=both files
-// read as text (tests/doc-references.test.mjs checks that each reference resolves); no_claim=that the section
-// answers the error
-test("the Makefile and its template send people to the workstation section by its exact place", () => {
-  for (const [file, text] of [["Makefile", makefile], ["Makefile.local.example", read("Makefile.local.example")]]) {
-    assert.match(text, /docs\/OPERATIONS\.md#from-your-workstation/, file);
-    assert.doesNotMatch(text, /" in PRODUCTION\.md|PRODUCTION\.md section \d/, `${file}: a section quoted by title or number`);
-  }
-});
-
 // Value: protects=a hand install runs the environment check on the pinned Node image the app is built
 // from, with no network; fails_when=the Dockerfile moves its Node image and the runbook keeps the old
 // one, or the check loses its isolation; why_new=the runbook tells people to run the check themselves;
@@ -153,48 +91,6 @@ test("the runbook's environment check runs on the app's pinned Node image", () =
   // Found in review of 0.2.0: the upgrade command runs on the same pinned image as the start command.
   assert.equal(runbook.split(`-v "$PWD:$PWD:ro" ${nodeImage} node "$PWD/scripts/check-production-env.mjs"`).length - 1, 2, "both commands run on the app's Node image");
   assert.match(startSection, /COMMIT=\$\(git rev-parse HEAD\) docker compose --env-file \.env\.production -f docker-compose\.production\.yml up -d --wait\n/);
-});
-
-// Value: protects=each prod target runs the huddlecafe command it names on the server, as root or through
-// sudo, and a value typed on the command line cannot add a second command to the server's shell;
-// fails_when=a target runs another command, loses the terminal an update needs to ask first, or passes TO,
-// EMAIL or SERVICE through unchecked; why_new=the targets moved from Compose over SSH to the huddlecafe
-// command; seam=the real Makefile under make -n in a scratch directory; no_claim=what ssh and the server do
-test("the prod targets run the huddlecafe command over SSH, and refuse values that are not one word", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-makefile-cli-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  copyFileSync(path.join(root, "Makefile"), path.join(dir, "Makefile"));
-  const target = ["PROD_HOST=root@203.0.113.7", "PROD_KEY=/nonexistent/key"];
-  const dry = (...args) => spawnSync("make", ["--no-print-directory", "-n", ...args, ...target], { cwd: dir, encoding: "utf8" });
-  for (const [args, command] of [
-    [["prod-status"], "status"],
-    [["prod-logs"], "logs --follow"],
-    [["prod-logs", "SERVICE=caddy"], "logs --follow caddy"],
-    [["prod-update"], "update"],
-    [["prod-update", "TO=v0.2.1"], "update --to v0.2.1"],
-    [["prod-backup"], "backup"],
-    [["prod-env-check", "EMAIL=you@acme.io"], "status --env-check --email you@acme.io"],
-    [["prod-login-link"], "login-link"],
-  ]) {
-    const result = dry(...args);
-    assert.equal(result.status, 0, result.stderr);
-    const ssh = result.stdout.split("\n").find((line) => line.startsWith("ssh "));
-    assert.ok(ssh, `make ${args.join(" ")} runs ssh: ${result.stdout}`);
-    assert.ok(ssh.includes("-i /nonexistent/key -t root@203.0.113.7 "), `a terminal, so the command can ask first: ${ssh}`);
-    assert.ok(ssh.trimEnd().endsWith(`'exec $S huddlecafe' ${command}`.trimEnd()), `make ${args.join(" ")} runs huddlecafe ${command}: ${ssh}`);
-    assert.ok(ssh.includes(`[ "$(id -u)" = 0 ] || S=sudo;`), "as root, or through sudo");
-  }
-  for (const args of [["prod-update", "TO=v1;reboot"], ["prod-update", "TO=v1'x"], ["prod-login-link", "EMAIL=a@b.co b"],
-    ["prod-logs", "SERVICE=app;reboot"], ["prod-signup-policy", "POLICY=open;reboot"]]) {
-    const result = dry(...args);
-    assert.notEqual(result.status, 0, `make ${args.join(" ")} must refuse`);
-    assert.doesNotMatch(result.stdout, /^ssh /m, `make ${args.join(" ")} ran nothing`);
-  }
-  const settings = dry("prod-signup-policy", "POLICY=open");
-  assert.equal(settings.status, 0, settings.stderr);
-  assert.match(settings.stdout, /label=com\.docker\.compose\.project=huddlecafe --filter label=com\.docker\.compose\.service=app/,
-    "the app container is found by the installer's Compose project, wherever the install is");
-  assert.match(settings.stdout, /'exec \$S docker exec -i "\$c"' node scripts\/instance-settings\.mjs --signup-policy open$/m);
 });
 
 /** The bash blocks of a runbook section (or of the whole runbook), each as one string; a list item's block is indented. */

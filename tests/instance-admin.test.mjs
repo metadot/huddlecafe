@@ -328,7 +328,7 @@ test("the sign-up save's log line names no address and stays under 16 KB", async
 test("a save over someone else's change is refused, and a save from an up-to-date form goes through", async (t) => {
   const f = fixture(t);
   const opened = { signupPolicy: "invite_only", allowedDomains: [], allowedEmails: [], blockedDomains: [], signupContact: null, waitlistUrl: null };
-  // Another admin (or `make prod-signup-policy`) closes nothing but blocks a domain after this page opened.
+  // Another admin (or the operator CLI) closes nothing but blocks a domain after this page opened.
   f.db.update(schema.instanceSettings).set({ blockedDomains: JSON.stringify(["spam.example"]) }).run();
   const stale = await f.actions.saveSignupAccess(access({ signupPolicy: "open" }), opened);
   assert.equal(stale.code, "STALE_SETTINGS", JSON.stringify(stale));

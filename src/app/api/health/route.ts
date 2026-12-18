@@ -13,7 +13,7 @@ import { DEGRADED_FIX, degradedReason } from "@/lib/health.mjs";
  * gone missing since) still answers 200, since restarting would not help, but
  * says `"status":"degraded"` until an operator saves the settings. Anyone can
  * ask, so the reason is not in the answer: it goes to the server log once per
- * change, beside the start log's error line and `make prod-instance`, and
+ * change, beside the start log's error line and the instance settings script, and
  * scripts/health-detail.mjs prints it in the container.
  */
 let loggedReason: string | null = null;

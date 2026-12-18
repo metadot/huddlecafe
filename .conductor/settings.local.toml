@@ -1,19 +1,12 @@
 "$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
 
-# Gitignored files every new workspace needs. Listing anything here REPLACES
-# Conductor's built-in `.env*` default rather than adding to it, so `.env*`
-# stays listed: dropping it would leave each workspace without its dev env.
-#
-# `Makefile.local` carries PROD_HOST and PROD_KEY, which every `make prod-*`
-# target refuses to run without. It is gitignored, so a fresh workspace had no
-# copy and could not reach the server until somebody noticed and copied it by
-# hand.
-#
-# Deliberately not copied: `data/vapid.json*` is a push key pair, and
-# `data/*.db` is seeded per workspace by `make setup`.
+# Copy only the settings Next.js can load for development. Production SSH
+# settings and production env files stay out of development workspaces.
 file_include_globs = """
-.env*
-Makefile.local
+.env
+.env.local
+.env.development
+.env.development.local
 """
 
 [scripts]

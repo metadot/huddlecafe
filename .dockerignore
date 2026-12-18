@@ -19,6 +19,8 @@ data/vapid.json*
 .gitignore
 .env*.local
 .env*
+Makefile.local
+PRODUCTION.local.md
 *.log
 
 # IDE

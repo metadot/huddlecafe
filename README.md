@@ -29,7 +29,7 @@ It installs Docker if needed, asks for your two names and your mail provider, ge
 HTTPS certificates and prints a link to sign in as the first admin. From then on the
 `huddlecafe` command updates it, backs it up every night and restores it.
 
-Everything else: [PRODUCTION.md](PRODUCTION.md).
+See [PRODUCTION.md](PRODUCTION.md) for self-hosting and the [server CLI](docs/CLI.md) for day-to-day operations.
 
 ## Install it with your AI agent
 

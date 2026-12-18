@@ -9,4 +9,4 @@ export function degradedReason(settings) {
   return settings.recreated_at ? "INSTANCE_SETTINGS_RECREATED" : null;
 }
 
-export const DEGRADED_FIX = "save them on the Instance settings page (/admin) or with make prod-workspace-creation; docs/OPERATIONS.md#instance-settings";
+export const DEGRADED_FIX = "save them on the Instance settings page at /admin (see docs/OPERATIONS.md#instance-settings)";
