@@ -174,7 +174,7 @@ export class RadioSession {
     this.trailing = false;
     // The action can prove loss of access even when the follow-up read fails.
     if (result && !result.success &&
-        ["RADIO_SIGNED_OUT", "RADIO_FORBIDDEN", "RADIO_NOT_JOINED", "RADIO_DISABLED"].includes(result.code)) {
+        ["RADIO_SIGNED_OUT", "RADIO_FORBIDDEN", "RADIO_NOT_JOINED"].includes(result.code)) {
       this.revokeAccess();
     }
     return this.refresh();

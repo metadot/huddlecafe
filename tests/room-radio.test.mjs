@@ -19,7 +19,6 @@ const setup = () => {
     "@/lib/db": { db: {} },
     "@/lib/livekit/server": { getLiveKitServerConfig: () => ({}) },
     "@/lib/livekit/eviction": { createRoomService: () => service },
-    "@/lib/room-radio/config": { radioPilotEnabled: () => true },
   });
   const { roomRadio } = load("src/lib/room-radio/server.ts");
   const caller = { officeId: "room", participantSid: live.sid };
@@ -48,8 +47,6 @@ test("concurrent first tunes, Off marker, cooldown boundaries and no-op changes"
   const tuned = await read();
   assert.equal(radioOnAir("room"), true);
   assert.equal(radioOnAir("other"), false);
-  const disabled = loader({ "@/lib/room-radio/config": { radioPilotEnabled: () => false } });
-  assert.equal(disabled("src/lib/room-radio/store.ts").radioOnAir("room"), false);
   assert.equal(tuned.revision, 1);
   assert.equal((await change(tuned, tuned.stationId)).revision, 1);
   const stopped = await change(tuned, null);
@@ -98,11 +95,17 @@ test("failed notice leaves the commit intact, and repeated changes are bounded",
   assert.equal((await change(after,"9128")).code,"RADIO_RATE_LIMIT");
 });
 
-test("the pilot stays off in production even with an explicit live flag", () => {
-  const { radioPilotEnabled } = loader({})("src/lib/room-radio/config.ts");
-  assert.equal(radioPilotEnabled("development","true"),true);
-  assert.equal(radioPilotEnabled("production","true"),false);
-  assert.equal(radioPilotEnabled("test","1"),false);
+test("production callers can tune and see the station without a feature flag", async (t) => {
+  const env = process.env;
+  t.after(() => { process.env = env; });
+  process.env = { ...env, NODE_ENV: "production" };
+  delete process.env.ROOM_RADIO_LIVE;
+  const { read, change, radioOnAir } = setup();
+  const off = await read();
+  assert.equal(off.success, true);
+  assert.equal((await change(off, "gold")).success, true);
+  assert.equal((await read()).stationId, "gold");
+  assert.equal(radioOnAir("room"), true);
 });
 
 test("the dial has five unique broadcasts and no URL provided by a caller is playable", (t) => {

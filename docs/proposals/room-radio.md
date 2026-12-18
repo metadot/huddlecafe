@@ -1,6 +1,6 @@
 # Room radio implementation plan
 
-The [five-station design](../designs/room-radio.md) is approved. This proposal covers the pilot, how the room remembers a station and what to verify before production use. The development pilot uses [live radio](../designs/room-radio.md#listening-sources).
+The [five-station radio](../designs/room-radio.md) is available in every connected call. The app currently keeps room selections in memory. This proposal also describes future work on persistence and provider checks.
 
 ## What a teammate sees
 
@@ -18,7 +18,7 @@ Before Listen, explain that each broadcaster the room tunes to can see the liste
 
 ## 1. Prove the call experience
 
-Use direct HTTPS broadcasts and a disposable development store. Use the same access checks and station transitions planned for the permanent store. Run `ROOM_RADIO_LIVE=true make dev` to [try the pilot](../../CONTRIBUTING.md#try-room-radio). Production rejects this setting.
+Run `make dev` to [try room radio](../../CONTRIBUTING.md#try-room-radio) locally.
 
 1. Join Common Room from three independent sessions, including a phone on a secure origin. Two people tap Listen. The third should hear every spoken test word and no music. Try headphones and speakers. Check the actual audio heard by the third caller during screen sharing.
 2. Ask one listener to mute. Have another person retune. Verify mute survives the change and the phone can follow it. Stop, retune again and verify the stopped browser makes no stream request.
@@ -29,7 +29,7 @@ Revisit the design before investing in storage if nobody repeats the experience,
 
 ## 2. Save and synchronize one station
 
-Use `src/lib/room-radio/` for the catalog, validation and state transitions. After the pilot, replace the disposable store with an additive Drizzle migration generated from `src/lib/db/schema.ts`. Keep simulated audio inside browser tests.
+Use `src/lib/room-radio/` for the catalog, validation and state transitions. To keep stations across restarts, replace the in-memory store with an additive Drizzle migration generated from `src/lib/db/schema.ts`. Keep simulated audio inside browser tests.
 
 - **State.** One `office_radio` row per office, deleted by cascade. Store nullable station ID, revision, last Off revision and last successful tune time. A missing row means Off at revision zero. Every actual change advances the revision once. Off also sets the Off marker to that revision. Repeating the current selection changes nothing.
 - **Authority.** A private, uncached `GET /api/offices/[officeId]/radio` and a `changeRoomRadio` action check the session, `officeAccess` call capability and active LiveKit identity and participant SID in that office. Recheck after waits. Derive identity and ownership on the server. Accept only catalog IDs. Keep provider calls outside SQLite transactions.
@@ -46,14 +46,12 @@ Start at 25% volume where supported. Explain device volume elsewhere. Show Liste
 
 Use the existing room header, dialog and mini call. On wide screens put five illustrated presets in a row. Use five stacked rows on narrow screens. Test keyboard focus, 44px touch targets, reduced motion, both palettes and 200% zoom. Escape closes the dialog and returns focus. Prevent call shortcuts while the dialog is active.
 
-## 4. Verify and roll back
+## 4. Verify playback and call quality
 
 Write failing Node tests for access changes during a lookup, simultaneous writes, timing boundaries, a missed Off, old playback promises and denied room switches. Add browser coverage in `e2e/room-radio.spec.ts` with independent callers and controlled media. Run `pnpm test`, `pnpm lint`, `pnpm exec tsc --noEmit` and the Playwright suite. Check actual phone playback, screen capture and speaker bleed separately.
 
-Compare calls with radio off and on under normal and overloaded conditions. Measure station change delay, busy responses and delays in removing callers who lost access. Keep radio disabled if it interferes with eviction or healthy listeners repeatedly lose playback.
+Compare calls with radio off and on under normal and overloaded conditions. Measure station change delay, busy responses and delays in removing callers who lost access. Check that radio traffic leaves capacity for eviction and healthy listeners keep playback.
 
-Propose `ROOM_RADIO_ENABLED=false` by default. Require five reviewed feeds to enable it. Restrict media destinations to reviewed origins and test redirects. Never replace a broadcaster behind an existing ID. Report failures with safe operation codes and request IDs. Keep URLs, identities and listening history out of logs.
+Restrict media destinations to reviewed origins and test redirects. Never replace a broadcaster behind an existing ID. Report failures with safe operation codes and request IDs. Keep URLs, identities and listening history out of logs.
 
-Document enablement, errors and rollback in the [configuration](../CONFIGURATION.md) and [operations](../OPERATIONS.md) guides. To withdraw radio, restore the disabled setting, apply the documented restart procedure and verify that old tabs stop and calls still work. Leave the additive table in place.
-
-Browser-tab audio, music-service links, speech ducking and playback outside a joined call remain outside this pilot.
+Browser-tab audio, music-service links, speech ducking and playback outside a joined call remain outside this proposal.

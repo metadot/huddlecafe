@@ -1,4 +1,4 @@
-// Fixed personal-listening presets for the local pilot. Never take a URL from
+// Fixed personal-listening presets. Never take a URL from
 // a room update. A different broadcaster needs a new ID and a fresh review.
 export const stations = [
   {
@@ -41,7 +41,7 @@ export type Snapshot = {
 };
 export type Refusal = {
   success: false;
-  code: `RADIO_${"DISABLED" | "INVALID_COMMAND" | "SIGNED_OUT" | "FORBIDDEN" | "NOT_JOINED" | "TENANT_ONLY" |
+  code: `RADIO_${"INVALID_COMMAND" | "SIGNED_OUT" | "FORBIDDEN" | "NOT_JOINED" | "TENANT_ONLY" |
     "CONFLICT" | "GENERATION_CHANGED" | "COOLDOWN" | "RATE_LIMIT" | "BUSY" | "PROOF_TIMEOUT"}`;
   retryAfterMs?: number;
 };

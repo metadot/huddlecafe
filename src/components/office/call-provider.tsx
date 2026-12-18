@@ -201,7 +201,7 @@ const OFFICE_PAGE = /^\/workspace\/[^/]+\/office\/[^/]+/;
 /** How long "Ada moved you to Focus" stays up. */
 const MOVED_NOTICE_MS = 6 * 1000;
 
-export function CallProvider({ children, liveKitUrl, radioPilot }: { children: ReactNode; liveKitUrl: string; radioPilot: boolean }) {
+export function CallProvider({ children, liveKitUrl }: { children: ReactNode; liveKitUrl: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const chat = useChatPanel();
@@ -742,7 +742,7 @@ export function CallProvider({ children, liveKitUrl, radioPilot }: { children: R
   return (
     <CallContext.Provider value={value}>
       <RoomContext.Provider value={room}>
-        <CallRuntime radioPilot={radioPilot} office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}>
+        <CallRuntime office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}>
           {children}
           {moved ? (
             <p
@@ -770,8 +770,7 @@ export function CallProvider({ children, liveKitUrl, radioPilot }: { children: R
  * It wraps the app rather than sitting beside it so the hands it reads are in
  * context for every surface that shows them.
  */
-function CallRuntime({ office, callEnds, onSuperseded, onMoved, children, radioPilot }: {
-  radioPilot: boolean;
+function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
   office: CallOffice | null;
   callEnds: number;
   onSuperseded: () => void;
@@ -793,7 +792,7 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children, radioP
   const officeId = office?.id ?? "";
   const officeName = office?.name ?? "";
   const { session: radio, beginPicker } = useRadioRuntime(
-    room, radioPilot && connectionState === ConnectionState.Connected ? officeId : "",
+    room, connectionState === ConnectionState.Connected ? officeId : "",
     localParticipant.sid, deafened,
   );
   const deafenedRef = useRef(deafened);

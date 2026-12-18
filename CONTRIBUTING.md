@@ -104,9 +104,9 @@ link and open it in Mailpit. Magic links are also printed in the Next.js termina
 
 ### Try room radio
 
-Run `ROOM_RADIO_LIVE=true make dev` for the development pilot. Join Common Room, open **Radio**
-beside **Chat** and choose **Tune & listen** to start Only Hits Gold. Choose any other cover
-to change your selection. **Tune only** changes the room station without starting audio for you.
+Radio is available in every connected call, including in production. With `make dev` running,
+join Common Room, open **Radio** beside **Chat** and choose **Tune & listen** to start Only Hits Gold.
+Choose another cover to change your selection. **Tune only** changes the room station silently.
 In a second browser, join as Alex and choose **Listen** to follow the same broadcast.
 Everyone controls their own volume, mute and **Stop listening**. Only the tenant tunes a personal office.
 
@@ -116,10 +116,9 @@ and disappear when someone turns off the room station. With reduced motion, the 
 
 Listening connects your browser directly to the [station providers](docs/designs/room-radio.md#listening-sources).
 They see your IP address, including when others retune while you are muted. Stop listening or leave
-to disconnect. The room keeps its station until someone turns it off or the dev server restarts.
-Restart without the flag to remove the controls. Production rejects this setting.
+to disconnect. The room keeps its station until someone turns it off or the app server restarts.
 
-With the pilot running, run `ROOM_RADIO_LIVE=true pnpm exec playwright test e2e/room-radio.spec.ts`.
+Run `pnpm exec playwright test e2e/room-radio.spec.ts` against the development app.
 The tests use the seeded Admin office and Theater. They intercept broadcasts with local test audio.
 Set `E2E_BASE_URL` to your development URL if using a different port.
 

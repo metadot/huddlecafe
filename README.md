@@ -73,6 +73,7 @@ error code, and look it up in docs/TROUBLESHOOTING.md.
 
 - **Offices with doors.** Everyone has a room with a door: Come in anytime, Knock first, or Shut.
 - **Calls.** Audio, video and screen sharing in every room, through your own LiveKit server.
+- **Room radio.** Open **Radio** beside **Chat** during a call. The room shares one station and each caller chooses whether to listen.
 - **Chat.** A chat in every room, and direct messages with push notifications.
 - **Private.** Your server, your data. No analytics, no telemetry ([details](docs/CONNECTIONS.md)).
 
@@ -101,7 +102,7 @@ pnpm 12.14.0, Docker with Compose 2.17 or later, and Make: `xcode-select --insta
 - [docs/CONNECTIONS.md](docs/CONNECTIONS.md): every outbound connection, and how to turn each off
 - [docs/CHAT.md](docs/CHAT.md): office chat and private messages
 - [docs/designs/room-radio.md](docs/designs/room-radio.md) describes the five stations and who can tune them
-- [docs/proposals/room-radio.md](docs/proposals/room-radio.md) covers the development pilot and the checks before production use
+- [docs/proposals/room-radio.md](docs/proposals/room-radio.md) covers synchronization and browser checks
 - [docs/ROOM_EXTENSIONS.md](docs/ROOM_EXTENSIONS.md): room extras (pets, decorations, the stopwatch) and room visibility
 - [docs/NOISE_SUPPRESSION.md](docs/NOISE_SUPPRESSION.md): noise suppression and what its status means
 - [docs/THEMES.md](docs/THEMES.md): colour themes, and how to add one

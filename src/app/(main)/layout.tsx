@@ -1,6 +1,5 @@
 import { WorkspaceStateIdentity } from "@/components/workspace/workspace-state-provider";
 import { RoomExtensionsProvider } from "@/components/office/extensions/provider";
-import { radioPilotEnabled } from "@/lib/room-radio/config";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyWorkspaces } from "@/actions/workspaces";
@@ -66,7 +65,7 @@ export default async function MainLayout({
               private conversation or into settings no longer ends it. */}
           <VoicePanelProvider>
           {/* Runtime, not build time: one image serves every domain. */}
-          <CallProvider liveKitUrl={liveKitUrl()} radioPilot={radioPilotEnabled()}>
+          <CallProvider liveKitUrl={liveKitUrl()}>
             <SessionWatcher userId={user.id} />
             {/* A call is being here: talking in a meeting never reads as Away. */}
             <CallPresence />
