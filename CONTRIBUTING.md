@@ -151,13 +151,11 @@ the same `.env*` files, in the same order, as Next.js does, including a custom `
 | `make cli-docs` | Regenerate `docs/CLI.md` from the `huddlecafe` command's `--help`; a test fails when the two differ |
 | `make logs` | Follow the LiveKit and Mailpit logs |
 | `make down` | Stop LiveKit and Mailpit; keeps the containers and the database |
-| `make vapid-keys` | Print a web push key pair, only to override the one the server generates |
 | `make maintainer-guard PRIVATE_ROOT=<sha>` | Maintainers only: install the pre-push guard for the public repository |
 
-The `make prod-*` targets run the `huddlecafe` command on a production server over SSH and are
-described in [docs/OPERATIONS.md](docs/OPERATIONS.md#from-your-workstation); every variable is in the
-[configuration reference](docs/CONFIGURATION.md). `make help` lists
-every target.
+Run workstation commands for production from the separate `huddlecafe-devops`
+repository. Its README covers SSH setup and the operator runbooks. This checkout
+builds the [server CLI](docs/CLI.md) and [release assets](docs/RELEASING.md).
 
 ### Day to day
 

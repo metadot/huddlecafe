@@ -7,9 +7,6 @@ hand, [Install by hand](MANUAL-INSTALL.md).
 
 ## Install with one command
 
-The installer runs from the 0.2.0 release on. Until that release is published, the download
-below fails: install by hand ([Install by hand](MANUAL-INSTALL.md)).
-
 Start with a fresh server running Ubuntu 22.04, 24.04 or 26.04, or Debian 12.
 You need a public IPv4 address, two DNS names you control and an account with
 a mail provider. Run this command on the server with root privileges.
@@ -48,8 +45,7 @@ release, check them with `sha256sum -c SHA256SUMS --ignore-missing`, then run
 `sudo bash install.sh`. Every error the installer prints has an entry in
 [docs/TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-Keep your own server's details out of the repository. `.env.production`,
-`Makefile.local` and `PRODUCTION.local.md` are gitignored for that reason.
+Keep server details, credentials and `.env.production` out of Git.
 
 ## Before you start
 

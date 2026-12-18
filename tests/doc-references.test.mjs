@@ -114,22 +114,7 @@ const TASKS = [
   // Found in review: downloaded to a file first, never piped into bash, so a failed download cannot pass for an install.
   // Found in review: into a directory only root can write, and the status caught on the command (set -e).
   ["install unattended", "docs/UNATTENDED-INSTALL.md", "", /dir=\$\(mktemp -d\)[\s\S]*curl -fsSL -o "\$dir\/install\.sh" \S+ \|\| exit 1\nstatus=0\nbash "\$dir\/install\.sh" install --yes[\s\S]*\|\| status=\$\?[\s\S]*0\|7\)/],
-  ["update", "docs/OPERATIONS.md", "update-with-the-huddlecafe-command", /sudo huddlecafe update/],
-  ["back up, or fix a failed backup", "docs/OPERATIONS.md", "back-up-with-the-huddlecafe-command", /When a backup fails[\s\S]*TROUBLESHOOTING\.md/],
-  ["restore", "docs/OPERATIONS.md", "restore-with-the-huddlecafe-command", /sudo huddlecafe restore \//],
-  ["undo a restore", "docs/RECOVERY.md", "undo-a-restore", /restore --undo pre-restore-/],
-  // Found in review: a planned move stops the old server's writes before its last archive, or they are lost.
-  ["move servers", "docs/RECOVERY.md", "onto-a-new-server", /restore --install[\s\S]*### A planned move[\s\S]*touch maintenance\/active\nsudo docker compose -p huddlecafe [^\n]* stop app\nsudo docker compose -p huddlecafe [^\n]* ps app\nsudo huddlecafe backup[\s\S]*before the new server starts/],
-  // Found in 10d: an install that had finished has its record closed by the rerun; no record is deleted by hand.
-  ["recover after exit 11", "docs/RECOVERY.md", "a-command-stopped-part-way-exit-11", /the rerun only closes its record[\s\S]*Never delete a record by hand[\s\S]*HC_JOURNAL_UNFINISHED/],
-  // Found in review: an installer install rolls back by restoring the pre-update archive, not by the by-hand steps.
-  ["roll back an update", "docs/RECOVERY.md", "roll-back-an-upgrade", /^On an install made with the installer[\s\S]*^Exit 6 is different[\s\S]*sudo huddlecafe restore \/opt\/huddlecafe\/backups\/huddlecafe-\S+-pre-v[\s\S]*### On an install made by hand/m],
-  ["read the status and the logs", "docs/OPERATIONS.md", "logs-and-status", /sudo huddlecafe status[\s\S]*sudo huddlecafe logs app[\s\S]*-p huddlecafe/],
-  ["repair mail", "docs/OPERATIONS.md", "mail", /sudo huddlecafe status --env-check/],
-  ["diagnose a failure", "docs/OPERATIONS.md", "diagnostics", /certificate/],
   ["look up an error code", "docs/TROUBLESHOOTING.md", "", /HC_BACKUP_NO_SPACE/],
-  // Found in review: an installer install applies an edit with --env-check, not the by-hand start command.
-  ["rotate a secret", "docs/OPERATIONS.md", "rotate-secrets", /sudo huddlecafe status --env-check[\s\S]*made by\s+hand/],
 ];
 
 /** The text of `file` from the heading `anchor` names to the next heading of its level or higher (all of it for ""). */
@@ -147,11 +132,8 @@ function sectionText(file, anchor) {
   return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
-// Value: protects=from PRODUCTION.md, each task a newcomer comes to do is one link away, and that link lands on the
-// section that does it: mail repair, a failed backup and recovery after exit 11 included; fails_when=a task's link is
-// dropped from the entry point, or its section moves or stops saying what to run; why_new=10d (spec: a newcomer
-// finds each procedure within two minutes); seam=PRODUCTION.md's links and the sections' text; no_claim=that a
-// person reads it in two minutes
+// The operations checkout tests procedure text and links from its own README.
+// Keep the public self-hosting entry point and messages navigable here.
 test("PRODUCTION.md links each task a newcomer comes to do straight to its section", () => {
   const entry = withoutFences(read("PRODUCTION.md"));
   const links = new Set([...entry.matchAll(/\]\(([^)\s]+)\)/g)].map(([, target]) => target));
@@ -159,6 +141,12 @@ test("PRODUCTION.md links each task a newcomer comes to do straight to its secti
     const target = anchor ? `${file}#${anchor}` : file;
     assert.ok(links.has(target), `PRODUCTION.md links ${task}: ${target}`);
     assert.match(sectionText(file, anchor), says, `${target} says how to ${task}`);
+  }
+  for (const file of ["docs/OPERATIONS.md", "docs/RECOVERY.md"]) {
+    assert.ok(read(file).includes(`huddlecafe-devops/${file}`));
+    const targets = [...links].filter((link) => link.startsWith(`${file}#`));
+    assert.ok(targets.length > 0, `public index links to ${file}`);
+    for (const target of targets) assert.ok(anchors(file).has(target.split("#")[1]), target);
   }
   assert.ok(entry.split("\n").length < 150, "the entry point stays short");
   assert.match(read("PRODUCTION.md"), /curl -fsSL https:\/\/github\.com\/metadot\/huddlecafe\/releases\/latest\/download\/install\.sh \| sudo bash/,

@@ -95,7 +95,7 @@ test("everything the container entrypoint imports is copied into the image", () 
   visit("scripts/migrate-production.mjs");
   assert.ok(seen.has("scripts/check-production-env.mjs"));
   // Added by a coverage audit.
-  // Value: protects=make prod-instance and prod-workspace-creation can run the settings script in the container;
+  // Value: protects=operators can run the settings script in the container;
   // fails_when=instance-settings.mjs gains an import from src/ the Dockerfile does not copy; why_new=the walk
   // started at the entrypoint only; seam=the Dockerfile text; no_claim=a real image build
   visit("scripts/instance-settings.mjs");

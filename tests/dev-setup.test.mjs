@@ -593,17 +593,16 @@ test("production Compose retires the gate setting and retains required service i
   }
 });
 
-// Value: protects=the gitignored files a new Conductor workspace is given — `Makefile.local`,
-// without which every `make prod-*` target refuses, and `.env*`, without which
-// it has no dev env; fails_when=`file_include_globs` drifts below `[scripts]`, where TOML folds
-// a bare key into the table above it and Conductor never reads it, or `.env*` is dropped on the
-// assumption that listing globs adds to the built-in default when it replaces it;
-// why_new=both failure modes are silent — the file still parses, the app still builds, and you
-// find out when a workspace you make next week cannot reach the server or has no environment;
-// seam=the committed settings file, read as text (no TOML parser ships with Node 24 and the repo
-// has no toml dependency, so this follows the .env.example/livekit.yaml checks above);
-// no_claim=that Conductor honours the setting — that is the app's behaviour, not this repo's
-test("new Conductor workspaces are given Makefile.local and the env files", () => {
+// Value: protects=development checkouts never inherit a production destination;
+// fails_when=Make includes local SSH settings or Conductor copies them into a workspace;
+// seam=the two configuration files; no_claim=what files an operator copies manually
+test("the development Makefile leaves production access to the operations repository", () => {
+  const makefile = readFileSync(path.join(root, "Makefile"), "utf8");
+  assert.doesNotMatch(makefile, /Makefile\.local|PROD_HOST|PROD_KEY|^prod-[a-z-]+:|^vapid-keys:/m);
+  assert.match(makefile, /huddlecafe-devops/);
+});
+
+test("new Conductor workspaces get development settings only", () => {
   const settings = readFileSync(path.join(root, ".conductor/settings.local.toml"), "utf8");
 
   const key = settings.indexOf("file_include_globs");
@@ -615,10 +614,7 @@ test("new Conductor workspaces are given Makefile.local and the env files", () =
   const globs = settings.slice(key).match(/"""\n([\s\S]*?)"""/);
   assert.ok(globs, "the copy list is a multi-line string");
   const listed = globs[1].split("\n").map((line) => line.trim()).filter(Boolean);
-  assert.ok(listed.includes("Makefile.local"),
-    `Makefile.local carries PROD_HOST and PROD_KEY; the make prod-* targets refuse without it (listed: ${listed.join(", ")})`);
-  assert.ok(listed.some((glob) => glob.startsWith(".env")),
-    `listing globs replaces Conductor's built-in .env* default rather than adding to it (listed: ${listed.join(", ")})`);
+  assert.deepEqual(listed, [".env", ".env.local", ".env.development", ".env.development.local"]);
 });
 
 /** Run a recipe under the real Makefile and return what its shell sees. */

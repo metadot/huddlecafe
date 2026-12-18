@@ -55,7 +55,7 @@ coverage
 
 .gbrain-source
 
-# Local deployment target (host, key)
+# Protect operator settings left in older checkouts
 Makefile.local
 
 # Private infrastructure notes (real hosts, IDs, keys)
