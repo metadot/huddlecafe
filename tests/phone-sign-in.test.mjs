@@ -54,10 +54,14 @@ test("the address a code went to is kept for fifteen minutes, then forgotten", (
   const map = storage(t);
   const { readPending, writePending, PENDING_KEY } = loader({})("src/lib/sign-in-pending.ts");
   const at = 1_800_000_000_000;
-  writePending("me@acme.io", at, "/join/team");
-  assert.deepEqual(readPending(at + 14 * 60_000), { email: "me@acme.io", at, redirect: "/join/team" }, "restoring does not reset the clock");
+  const pending = { email: "me@acme.io", at, redirect: "/join/team", resent: true };
+  writePending(pending);
+  assert.deepEqual(readPending(at + 14 * 60_000), pending, "restoring does not reset the clock");
   assert.equal(readPending(at + 15 * 60_000), null, "the code has expired");
+  assert.equal(map.has(PENDING_KEY), false, "an expired request no longer stores an invite");
+  writePending(pending);
   assert.equal(readPending(at - 60_000), null, "a clock set back does not keep it");
+  writePending(pending);
   writePending(null);
   assert.equal(map.has(PENDING_KEY), false, "signing in forgets it");
   map.set(PENDING_KEY, JSON.stringify({ email: "me@acme.io", at, redirect: "//example.com" }));
@@ -67,7 +71,7 @@ test("the address a code went to is kept for fifteen minutes, then forgotten", (
 
   storage(t, { refuse: true });
   const again = loader({})("src/lib/sign-in-pending.ts");
-  assert.doesNotThrow(() => again.writePending("me@acme.io"));
+  assert.doesNotThrow(() => again.writePending(pending));
   assert.equal(again.readPending(), null);
 });
 

@@ -101,6 +101,31 @@ test("resend keeps the original invite after an app restart and never reuses the
   expect(await page.evaluate(() => document.cookie)).not.toContain(encodeURIComponent("/join/team"));
 });
 
+test("a held-back resend never promises more time for an existing code, even after reload", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(login);
+  await page.getByLabel("Email address").fill(address);
+  // The fourth request is held back. It deliberately has the same answer
+  // as the first three, so the browser cannot tell if a new code exists.
+  const reply = (route: Route) => answer(route, { success: true, message: "Check your email for next steps." });
+  await page.route("**/login?*", reply);
+  await submit(page).click();
+  const code = page.getByLabel("Huddle Cafe sign-in code");
+  await expect(code).toHaveAccessibleDescription(/15 minutes left/);
+  for (const minutes of [1, 1, 12]) {
+    await page.clock.fastForward(minutes * 60_000);
+    await page.getByRole("button", { name: "Resend email" }).click();
+    await expect(code).toBeFocused();
+  }
+  await expect(code).not.toHaveAccessibleDescription(/minutes? left/);
+  await page.unroute("**/login?*", reply);
+  await page.clock.fastForward(4 * 60_000);
+  await page.reload();
+  await expect(code).toBeEditable();
+  await expect(code).toHaveAccessibleDescription(/15 minutes/);
+  await expect(code).not.toHaveAccessibleDescription(/minutes? left/);
+});
+
 test("interrupted session checks and sends can be retried without losing the invite or address", async ({ page }) => {
   await page.route("**/login?*", route => route.request().method() === "POST" ? route.abort() : route.continue());
   await page.goto(login);

@@ -8,14 +8,14 @@ import { safeRedirectPath } from "./redirect";
 export const PENDING_KEY = "huddlecafe.signin-email";
 export const PENDING_MS = 15 * 60 * 1000;
 
-export type PendingSignIn = { email: string; at: number; redirect: string | null };
+export type PendingSignIn = { email: string; at: number; redirect: string | null; resent: boolean };
 
 export function readPending(now: number = Date.now()): PendingSignIn | null {
   try {
     const saved = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as Partial<PendingSignIn> | null;
     if (typeof saved?.email === "string" && saved.email && typeof saved.at === "number" &&
         now - saved.at >= 0 && now - saved.at < PENDING_MS) {
-      return { email: saved.email, at: saved.at, redirect: safeRedirectPath(saved.redirect) };
+      return { email: saved.email, at: saved.at, redirect: safeRedirectPath(saved.redirect), resent: saved.resent === true };
     }
     if (saved) localStorage.removeItem(PENDING_KEY);
   } catch {
@@ -24,9 +24,9 @@ export function readPending(now: number = Date.now()): PendingSignIn | null {
   return null;
 }
 
-export function writePending(email: string | null, now: number = Date.now(), redirect: string | null = null): void {
+export function writePending(pending: PendingSignIn | null): void {
   try {
-    if (email) localStorage.setItem(PENDING_KEY, JSON.stringify({ email, at: now, redirect }));
+    if (pending) localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
     else localStorage.removeItem(PENDING_KEY);
   } catch {
     // A window that refuses storage still signs in; it only forgets the address on a restart.

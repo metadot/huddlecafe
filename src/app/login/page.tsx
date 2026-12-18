@@ -176,10 +176,12 @@ function SignIn({ initial, iosApp, redirect }: {
           fail(result.error || "Couldn’t request a sign-in email. Try again.");
           return;
         }
-        const at = Date.now();
-        writePending(address, at, target);
+        // A throttled resend looks just like a new email. Keep the field
+        // available for a possible new code without extending the old one's countdown.
+        const next = { email: address, at: Date.now(), redirect: target, resent: operation === "resend" };
+        writePending(next);
         setEmail(address);
-        setPending({ email: address, at, redirect: target });
+        setPending(next);
         setCode("");
         if (operation === "resend") setFeedback("resent");
       } else {
@@ -246,7 +248,10 @@ function SignIn({ initial, iosApp, redirect }: {
               }}
             />
             <p id="validity" className="text-sm text-ink-2">
-              Each link or code works once for 15 minutes. About {minutes} {minutes === 1 ? "minute" : "minutes"} left for the latest request.
+              Each link or code works once for 15 minutes.{" "}
+              {pending?.resent
+                ? "Requesting another email won’t extend an earlier code."
+                : `About ${minutes} ${minutes === 1 ? "minute" : "minutes"} left.`}
             </p>
           </div>
         ) : (
