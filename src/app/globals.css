@@ -403,14 +403,37 @@ html:has([data-voice-panel]) [data-rail-list] {
   top: var(--chat-visible-top, 0px);
   height: var(--chat-visible-height, 100dvh);
 }
+/* Direct messages share the room panel's visible viewport when the keyboard
+ * opens. The Messages page always sits below the install band, even on phones. */
+.chat-shell:has([data-standalone-chat]) {
+  position: fixed;
+  inset-inline: 0;
+  top: calc(var(--chat-visible-top, 0px) + var(--install-band-height, 0px));
+  max-height: calc(var(--chat-visible-height, 100dvh) - var(--install-band-height, 0px));
+}
+html:has(.chat-panel, [data-standalone-chat]) {
+  overscroll-behavior-y: none;
+}
+/* On phones 100vh can extend behind the browser toolbar. */
+body:has(.chat-shell) {
+  min-height: 100dvh;
+}
 .chat-main {
   position: relative;
+}
+
+/* A short window can make the push prompt and contact list taller than
+ * the thread. Keep each column's excess height inside that column. */
+[data-messages-sidebar],
+[data-standalone-chat],
+.chat-panel {
+  overflow-y: auto;
+  overscroll-behavior-y: none;
 }
 
 /* The chat panel: an inline column by default. */
 .chat-panel {
   display: flex;
-  overflow-y: auto;
   width: 24rem;
   max-width: 100%;
   flex: none;
@@ -553,10 +576,11 @@ html:has([data-voice-panel]) [data-rail-list] {
  * rather than being replaced by the conversation about it. */
 @media (max-width: 1023px) {
   .chat-shell .chat-panel {
-    position: fixed;
-    /* While the columns are still on screen the sheet spans the room only; the
-     * phone rules below widen it once the columns have become a drawer. */
-    left: calc(var(--rail-width, 5rem) + 16rem);
+    /* Anchor to .chat-main, which ends above the on-screen keyboard. A fixed
+     * sheet stays at the bottom of the full window, behind the keyboard.
+     * Main starts after the rail, so only the room list needs clearance. */
+    position: absolute;
+    left: 0;
     right: 0;
     bottom: 0;
     top: auto;
@@ -584,6 +608,9 @@ html:has([data-voice-panel]) [data-rail-list] {
     background: var(--raised);
     transform: translateX(-50%);
   }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .chat-main:has([data-nav-column]) .chat-panel { left: 16rem; }
 }
 @media (max-width: 767px) {
   /* The columns are a drawer now, so the sheet takes the whole width. */

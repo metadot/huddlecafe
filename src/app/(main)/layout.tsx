@@ -77,7 +77,14 @@ export default async function MainLayout({
             <WorkspacesSidebar workspaces={workspaces} user={displayUser} canCreateWorkspace={offersWorkspaceCreation(db, user)} instanceAdmin={isInstanceAdmin(user)} />
 
             {/* Main Content */}
-            <main className="chat-main min-h-0 min-w-0 flex-1 flex overflow-auto"><div className="flex min-h-0 min-w-0 flex-1 flex-col"><SelfOnboarding initial={readOnboarding(db, user.id)} /><div className="flex min-h-0 min-w-0 flex-1">{children}</div></div><ChatPanel /></main>
+            <main className="chat-main flex min-h-0 min-w-0 flex-1">
+              {/* A tall room scrolls independently of the conversation beside it. */}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+                <SelfOnboarding initial={readOnboarding(db, user.id)} />
+                <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+              </div>
+              <ChatPanel />
+            </main>
 
             {/* These three only appear where the columns do not fit (globals.css) */}
             <NavDrawerScrim />
