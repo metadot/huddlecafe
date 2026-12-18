@@ -45,7 +45,7 @@ setup:
 	node scripts/doctor.mjs
 	pnpm exec tsx scripts/check-services.mts
 	pnpm db:seed
-	@printf '\n%s\n' 'Ready. With the app running (make dev starts it): 1) open http://localhost:$(PORT)  2) Log in as Admin  3) in a private window, Log in as Alex and knock on Admin'"'"'s door.'
+	@printf '\n%s\n' 'Ready. With the app running (make dev starts it): 1) open http://localhost:$(PORT)  2) Sign in as Admin  3) in a private window, Sign in as Alex and knock on Admin'"'"'s door.'
 
 doctor:
 	@node scripts/dev.mjs prerequisites

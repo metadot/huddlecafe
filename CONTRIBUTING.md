@@ -60,8 +60,8 @@ starting Next.js.
 pnpm may offer to update itself during the install; stay on 12.14.0, because `make dev` checks
 for exactly the version the lockfile was made with.
 
-To see a knock: open <http://localhost:3000> and choose **Log in as Admin**. In a private
-window choose **Log in as Alex**, and press **Knock to enter** on Admin’s office; back in the
+To see a knock: open <http://localhost:3000> and choose **Sign in as Admin**. In a private
+window choose **Sign in as Alex**, and press **Knock to enter** on Admin’s office; back in the
 first window, press **Let in**.
 
 Everything listens on this machine only. `DEV_HOST=0.0.0.0 make dev` opens Next.js and the
@@ -95,7 +95,7 @@ stored grant refreshed on every seed, even after a local revocation. An empty de
 install starts with open sign-up and everyone able to create workspaces. Later seeds keep
 existing sign-up and workspace-creation settings. Alex and Sam receive no instance-admin grant.
 
-The **Log in as Admin** and **Log in as Alex** buttons on the login page sign in without email,
+The **Sign in as Admin** and **Sign in as Alex** buttons on the login page sign in without email,
 and work in development only. Each button adds missing seed data before creating the session,
 so a fresh database also has a usable workspace when started with `pnpm dev` alone. Existing
 accounts and workspace edits are preserved. Use one in a normal window and the other in a private window to
@@ -104,9 +104,9 @@ link and open it in Mailpit. Magic links are also printed in the Next.js termina
 
 ### Try room radio
 
-Run `ROOM_RADIO_LIVE=true make dev` for the development pilot. Join Common Room, open **Radio**
-beside **Chat** and choose **Tune & listen** to start Only Hits Gold. Choose any other cover
-to change your selection. **Tune only** changes the room station without starting audio for you.
+Radio is available in every connected call, including in production. With `make dev` running,
+join Common Room, open **Radio** beside **Chat** and choose **Tune & listen** to start Only Hits Gold.
+Choose another cover to change your selection. **Tune only** changes the room station silently.
 In a second browser, join as Alex and choose **Listen** to follow the same broadcast.
 Everyone controls their own volume, mute and **Stop listening**. Only the tenant tunes a personal office.
 
@@ -116,10 +116,9 @@ and disappear when someone turns off the room station. With reduced motion, the 
 
 Listening connects your browser directly to the [station providers](docs/designs/room-radio.md#listening-sources).
 They see your IP address, including when others retune while you are muted. Stop listening or leave
-to disconnect. The room keeps its station until someone turns it off or the dev server restarts.
-Restart without the flag to remove the controls. Production rejects this setting.
+to disconnect. The room keeps its station until someone turns it off or the app server restarts.
 
-With the pilot running, run `ROOM_RADIO_LIVE=true pnpm exec playwright test e2e/room-radio.spec.ts`.
+Run `pnpm exec playwright test e2e/room-radio.spec.ts` against the development app.
 The tests use the seeded Admin office and Theater. They intercept broadcasts with local test audio.
 Set `E2E_BASE_URL` to your development URL if using a different port.
 
@@ -219,7 +218,7 @@ src/
 drizzle/                 Committed SQL migrations
 scripts/                 What the Make targets run
 tests/                   tests/*.test.mjs
-e2e/                     Browser tests (Playwright): the connection test, the /admin layout
+e2e/                     Playwright tests for sign-in, calls, chat, radio and the admin layout
 docs/                    Feature guides
 public/                  Icons, the service worker and room-extras artwork
 ```

@@ -95,7 +95,7 @@ function code(file) {
 test("the (main) layout hands down both runtime URLs, and the link builders use the shared origin", () => {
   const layout = code("src/app/(main)/layout.tsx");
   assert.match(layout, /<AppOriginProvider origin=\{appUrl\(\)\}>/);
-  assert.match(layout, /<CallProvider liveKitUrl=\{liveKitUrl\(\)\} radioPilot=\{radioPilotEnabled\(\)\}>/);
+  assert.match(layout, /<CallProvider liveKitUrl=\{liveKitUrl\(\)\}>/);
   for (const file of ["invite-people.tsx", "access-settings-form.tsx", "onboarding-provider.tsx"]) {
     const source = code(`src/components/workspace/${file}`);
     assert.match(source, /useAppOrigin\(\)/, file);

@@ -1,6 +1,6 @@
 # Room radio
 
-The [development pilot](../../CONTRIBUTING.md#try-room-radio) uses live broadcasts for individual listening. Production remains disabled.
+Open **Radio** beside **Chat** in any connected call. Each caller chooses whether to listen. No configuration is required.
 
 ## Problem
 
@@ -8,7 +8,7 @@ Teammates want music while they work together without sharing a screen or keepin
 
 ## The dial
 
-Five illustrated presets show the station name and genre. The header shows the station on air, even when a caller selects another cover. The cover art was generated for this pilot and is independent of the broadcasters.
+Five illustrated presets show the station name and genre. The header shows the station on air, even when a caller selects another cover. The cover art is independent of the broadcasters.
 
 The room list, home card and Radio button show a five-bar equalizer whenever a room has a station. Muting and stopping locally leave the indicator on. Turning the radio off for everyone clears it. The bars use a CSS animation that stays still with reduced motion. They never sample audio. The existing door refresh shares only an on-air flag with workspace members who can join calls. The station selection and personal listening state stay private to the call.
 
@@ -28,15 +28,15 @@ Checked in desktop Chrome during a development call on December 14, 2026. The br
 | Radio.Fish | [Radio.Fish](https://radio.fish/index.html) lists its stream for internet radio players. | 192 kbps via a MyRadio24 redirect |
 | 9128.live | [9128](https://9128.live/about) documents adding its feed to a radio player. | 320 kbps via radio.co |
 
-These are personal listening options for a local pilot. Availability, programming and redirects can change. Permission for general workplace distribution, territorial availability and required attribution remain open before any production rollout.
+These streams are for individual listening. Availability, programming and redirects can change. Permission for general workplace distribution, territorial availability and required attribution remain unverified.
 
 ## Delivery
 
-Use five reviewed HTTPS feeds. Each listener connects directly after seeing “Listening connects you to each station people tune to. Each broadcaster sees your IP address.” No preload, user URLs, recording, proxy or directory dependency. Test each feed and document permission, attribution and region limits before enabling it. Listeners may hear slightly different moments of the live broadcast.
+The five presets use HTTPS. Each listener connects directly after seeing “Listening follows the room’s station. Each broadcaster can see your IP address, even while muted.” The browser never preloads a stream. Listeners may hear slightly different moments of the live broadcast.
 
-Save the station ID, revision and last Off revision in SQLite. Switching from a station to Off advances both counters to the new revision. Repeating Off leaves the state unchanged. Later tunes retain the Off marker. Verify current call access, live participation and tuning rights on the server. Apply only a matching revision. Ignore peer packets. Server LiveKit hints trigger authorized reads, as do joining, reconnecting and periodic recovery. Only accept current-call, non-stale snapshots with approved station IDs or Off. Suspend on lost sync. Before resuming, cancel consent if the Off marker advanced, even across missed changes. One player follows the joined call across pages. Leaving ends playback. Never publish music to the mic or play it outside the call.
+The app process keeps the station ID, revision and last Off revision in memory. Restarting the app clears all selections and stops listening. Switching from a station to Off advances both counters to the new revision. Repeating Off leaves the state unchanged. Later tunes retain the Off marker. Verify current call access, live participation and tuning rights on the server. Apply only a matching revision. Ignore peer packets. Server LiveKit hints trigger authorized reads, as do joining, reconnecting and periodic recovery. Only accept current-call, non-stale snapshots with approved station IDs or Off. Suspend on lost sync. Before resuming, cancel consent if the Off marker advanced, even across missed changes. One player follows the joined call across pages. Leaving ends playback. Never publish music to the mic or play it outside the call.
 
-Suspend radio before opening a screen-share picker, including switching. Block Listen while picking or sharing. Discard pending playback, then offer manual Listen after cancellation or stop. If a stream stalls, is blocked or fails, stop that player, keep the room choice and call intact and offer Retry locally. Confirm playback before showing Listening. On devices that cannot mix voice and radio, disable radio playback and explain that calls take priority.
+Suspend radio before opening a screen-share picker, including switching. Block Listen while picking or sharing. Discard pending playback, then offer manual Listen after cancellation or stop. If a stream stalls, is blocked or fails, stop that player and keep the room choice and call intact. The listener can tap Listen again. Confirm playback before showing Listening. On devices that cannot mix voice and radio, disable radio playback and explain that calls take priority.
 
 ## Scope
 

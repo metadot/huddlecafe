@@ -27,7 +27,7 @@ const button = (p: Page, name: string | RegExp) =>
 
 async function login(page: Page, account: string) {
   await page.goto("/login");
-  await page.getByRole("button", { name: "Log in as " + account }).click();
+  await page.getByRole("button", { name: "Sign in as " + account }).click();
   await page.waitForURL(url => !url.pathname.startsWith("/login"), { timeout: 60_000 });
 }
 
@@ -38,7 +38,6 @@ async function enterTheater(page: Page, account: string) {
 }
 
 test("the room radio indicator reaches the sidebar and home without starting audio", async ({ page }) => {
-  test.skip(process.env.ROOM_RADIO_LIVE !== "true", "Requires the development radio pilot");
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, "Admin");
   await page.goto("/workspace/dev-workspace");
@@ -88,7 +87,6 @@ test("the room radio indicator reaches the sidebar and home without starting aud
 });
 
 test("room radio is opt-in, shared between callers and cleared by Off", async ({ browser, page }) => {
-  test.skip(process.env.ROOM_RADIO_LIVE !== "true", "Start the development server and Playwright with ROOM_RADIO_LIVE=true");
   const alex = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true });
   const requests: string[] = [];
   for (const caller of [page, alex]) {

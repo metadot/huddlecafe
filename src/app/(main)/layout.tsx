@@ -1,6 +1,5 @@
 import { WorkspaceStateIdentity } from "@/components/workspace/workspace-state-provider";
 import { RoomExtensionsProvider } from "@/components/office/extensions/provider";
-import { radioPilotEnabled } from "@/lib/room-radio/config";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getMyWorkspaces } from "@/actions/workspaces";
@@ -66,7 +65,7 @@ export default async function MainLayout({
               private conversation or into settings no longer ends it. */}
           <VoicePanelProvider>
           {/* Runtime, not build time: one image serves every domain. */}
-          <CallProvider liveKitUrl={liveKitUrl()} radioPilot={radioPilotEnabled()}>
+          <CallProvider liveKitUrl={liveKitUrl()}>
             <SessionWatcher userId={user.id} />
             {/* A call is being here: talking in a meeting never reads as Away. */}
             <CallPresence />
@@ -78,7 +77,14 @@ export default async function MainLayout({
             <WorkspacesSidebar workspaces={workspaces} user={displayUser} canCreateWorkspace={offersWorkspaceCreation(db, user)} instanceAdmin={isInstanceAdmin(user)} />
 
             {/* Main Content */}
-            <main className="chat-main min-h-0 min-w-0 flex-1 flex overflow-auto"><div className="flex min-h-0 min-w-0 flex-1 flex-col"><SelfOnboarding initial={readOnboarding(db, user.id)} /><div className="flex min-h-0 min-w-0 flex-1">{children}</div></div><ChatPanel /></main>
+            <main className="chat-main flex min-h-0 min-w-0 flex-1">
+              {/* A tall room scrolls independently of the conversation beside it. */}
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+                <SelfOnboarding initial={readOnboarding(db, user.id)} />
+                <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+              </div>
+              <ChatPanel />
+            </main>
 
             {/* These three only appear where the columns do not fit (globals.css) */}
             <NavDrawerScrim />

@@ -7,7 +7,6 @@ import { getOfficeRoomName } from "@/lib/livekit";
 import { createRoomService } from "@/lib/livekit/eviction";
 import { roomOperation } from "@/lib/livekit/room-operations";
 import { getLiveKitServerConfig } from "@/lib/livekit/server";
-import { radioPilotEnabled } from "./config";
 import { radioStore } from "./store";
 import { isStation, RADIO_TOPIC, type Caller, type Change, type Refusal, type Snapshot, type StationId } from "./catalog";
 
@@ -54,7 +53,6 @@ async function roster(room: string, writing: boolean, list: () => Promise<Partic
 export async function roomRadio(
   session: Awaited<ReturnType<typeof getCurrentSession>>, caller: Caller, input?: Change,
 ): Promise<Snapshot | Refusal> {
-  if (!radioPilotEnabled()) return refuse("RADIO_DISABLED");
   if (!callerSchema.safeParse(caller).success || (input !== undefined && !command.safeParse(input).success)) {
     return refuse("RADIO_INVALID_COMMAND");
   }

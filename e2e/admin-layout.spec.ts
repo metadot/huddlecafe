@@ -16,7 +16,7 @@ const LAST_RUN = JSON.stringify({
 async function openAdmin(page: Page) {
   await page.addInitScript((saved) => window.localStorage.setItem("huddlecafe.connection-test.last", saved), LAST_RUN);
   await page.goto("/login");
-  await page.getByRole("button", { name: "Log in as Admin" }).click();
+  await page.getByRole("button", { name: "Sign in as Admin" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible({ timeout: 60_000 });

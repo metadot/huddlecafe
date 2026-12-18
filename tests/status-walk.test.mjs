@@ -49,7 +49,6 @@ function world(sqlite) {
   let sessionId;
   const stubs = {
     "@/lib/db": { db },
-    "@/lib/room-radio/config": { radioPilotEnabled: () => true },
     "@/lib/db/schema": schema,
     "next/cache": { revalidatePath: () => {}, revalidateTag: () => {} },
     "next/headers": {

@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ offi
   const result = await roomRadio(await getCurrentSession(), { officeId, participantSid: request.headers.get("X-Participant-Sid") ?? "" })
     .catch(() => ({ success: false, code: "RADIO_BUSY", retryAfterMs: undefined } as const));
   if (result.success) return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
-  const status = { RADIO_DISABLED: 404, RADIO_SIGNED_OUT: 401, RADIO_FORBIDDEN: 403, RADIO_NOT_JOINED: 403,
+  const status = { RADIO_SIGNED_OUT: 401, RADIO_FORBIDDEN: 403, RADIO_NOT_JOINED: 403,
     RADIO_RATE_LIMIT: 429, RADIO_INVALID_COMMAND: 400, RADIO_PROOF_TIMEOUT: 503, RADIO_BUSY: 503 } as Record<string, number>;
   const response = problemResponse({
     status: status[result.code] ?? 503, code: result.code, title: "Radio unavailable",

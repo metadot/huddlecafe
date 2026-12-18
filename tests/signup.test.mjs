@@ -206,7 +206,7 @@ test("a sign-in request answers alike and mails a link or the reason", async (t)
   assert.ok(Date.now() - started >= 390, "every answer takes its minimum time");
   const stranger = await ask("stranger@else.example");
   const deactivated = await ask("gone@corp.example.com");
-  assert.deepEqual(known, { success: true, message: "Check your email. We've sent you what to do next." });
+  assert.deepEqual(known, { success: true, message: "Check your email for next steps." });
   assert.deepEqual(stranger, known);
   assert.deepEqual(deactivated, known);
 

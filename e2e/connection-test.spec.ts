@@ -68,7 +68,7 @@ async function openAdmin(page: Page) {
   await fetch(`${process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000"}/api/livekit/connection-test`).catch(() => {});
   await page.addInitScript(COUNT_PEER_CONNECTIONS);
   await page.goto("/login");
-  await page.getByRole("button", { name: "Log in as Admin" }).click();
+  await page.getByRole("button", { name: "Sign in as Admin" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
   // The probe page compiles on first use in development; ask for it once before the 45 s timer matters.
   await page.goto("/connection-test");

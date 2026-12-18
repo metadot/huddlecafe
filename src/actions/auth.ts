@@ -44,7 +44,7 @@ const codesPerClient = createRateLimiter({ limit: 20, windowMs: MAGIC_LINK_WINDO
 const codesPerEmail = createRateLimiter({ limit: 10, windowMs: MAGIC_LINK_WINDOW_MS });
 
 /** The one answer to every request that gets past validation. */
-const REQUEST_ANSWERED = "Check your email. We've sent you what to do next.";
+const REQUEST_ANSWERED = "Check your email for next steps.";
 /** Every answer takes at least this long, so its timing does not tell a sign-in link from a refusal. */
 const MIN_ANSWER_MS = 400;
 const HOUR_MS = 60 * 60 * 1000;
@@ -114,8 +114,8 @@ async function loginAsDevAccount(account: keyof typeof DEV_ACCOUNTS): Promise<Au
     await createSession(user.id);
     return { success: true };
   } catch (error) {
-    console.error(`Failed to log in as ${name}:`, error);
-    return { success: false, error: `Failed to log in as ${name}. Please try again.` };
+    console.error(`Failed to sign in as ${name}:`, error);
+    return { success: false, error: `Failed to sign in as ${name}. Please try again.` };
   }
 }
 

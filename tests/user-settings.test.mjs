@@ -451,7 +451,10 @@ test("the sign-in, invite and magic-link pages render their source link in docum
     assert.match(link.props.rel, /noopener/);
   }
   for (const file of ["src/app/login/layout.tsx", "src/app/join/layout.tsx", "src/app/auth/verify/layout.tsx"]) {
-    const { default: Layout } = loadComponent(file, { "@/components/source-code-link": { SourceCodeFooter, SourceCodeLink } });
+    const { default: Layout } = loadComponent(file, {
+      "./login.css": {},
+      "@/components/source-code-link": { SourceCodeFooter, SourceCodeLink },
+    });
     const tree = expand(Layout({ children: React.createElement("main", null, "page") }));
     assert.ok(anchorIn(tree), `${file} renders the source link`);
     assert.ok(nodes(tree).some((node) => node.type === "main"), `${file} still renders its page`);

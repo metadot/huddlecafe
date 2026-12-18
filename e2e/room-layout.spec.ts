@@ -11,15 +11,69 @@ const PHONES = [
   { width: 414, height: 896 },
 ];
 
+async function signIn(page: Page, destination: string, user = "Admin") {
+  await page.goto(`/login?redirect=${encodeURIComponent(destination)}`);
+  await page.getByRole("button", { name: `Sign in as ${user}` }).click();
+  await page.waitForURL(destination, { timeout: 60_000 });
+}
+
 async function enterRoom(page: Page, user = "Admin") {
-  await page.goto("/login");
-  await page.getByRole("button", { name: `Log in as ${user}` }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
-  await page.goto("/workspace/dev-workspace");
+  await signIn(page, "/workspace/dev-workspace", user);
   const room = page.locator('a[href*="/office/"]').first();
   await expect(room).toBeAttached({ timeout: 60_000 });
   await page.goto((await room.getAttribute("href")) ?? "/");
   await expect(page.locator("[data-office-controls]")).toBeVisible({ timeout: 60_000 });
+}
+
+for (const view of ["room chat", "direct messages"]) {
+  test(`scrolling ${view} keeps the header and composer in place beside a taller column`, async ({ page }) => {
+    if (view === "room chat") {
+      await enterRoom(page);
+      await page.locator("[data-chat-office]").click();
+    } else {
+      await signIn(page, "/workspace/dev-workspace/chat");
+      await page.locator("[data-chat-recipient]").first().click();
+      // Reserve space for a notice even when the browser has dismissed the push prompt.
+      await page.addStyleTag({ content: ".chat-recents::before { content: ''; flex: 0 0 12rem }" });
+    }
+    const transcript = page.locator(".chat-transcript");
+    await expect(transcript).toBeVisible();
+    await page.setViewportSize({ width: 1365, height: 320 });
+    // Exercise a long history without posting to anyone.
+    await page.addStyleTag({ content: ".chat-transcript ol::after { content: ''; display: block; height: 200vh }" });
+    await transcript.evaluate(node => { node.scrollTop = 0; });
+    await transcript.hover();
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    // A second gesture at the end used to scroll the whole conversation away.
+    await page.mouse.wheel(0, 3000);
+    await transcript.evaluate(node => {
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        parent.scrollTop = parent.scrollHeight;
+      }
+    });
+    await expect(page.locator(".chat-thread-header")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".chat-composer")).toBeInViewport({ ratio: 1 });
+
+    if (view === "room chat") {
+      await page.setViewportSize({ width: 900, height: 780 });
+      const column = await page.locator("[data-nav-column]").boundingBox();
+      await expect.poll(() => page.locator(".chat-panel").evaluate(node => node.getBoundingClientRect().left))
+        .toBe(column!.x + column!.width);
+    }
+
+    // Simulate a phone keyboard shrinking only the visual viewport. The
+    // layout viewport still extends to 844px, behind the keyboard.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".chat-textarea").focus();
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, value: 385 });
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(() => page.locator(".chat-composer").evaluate(node =>
+      Math.round(node.getBoundingClientRect().bottom)
+    )).toBe(385);
+  });
 }
 
 // Send real touch input through Chromium so pointer capture, cancellation
@@ -182,7 +236,12 @@ for (const phone of PHONES) {
       }
       expect(await page.evaluate(BLOCKED)).toEqual([]);
       // Scrolled to the top of a room taller than the screen, the buttons still stand at the bottom.
-      await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+      await page.addStyleTag({ content: ".chat-main > :first-child::after { content: ''; flex: 0 0 100vh }" });
+      const column = page.locator(".chat-main > :first-child");
+      await column.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      expect(await column.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      await column.evaluate(node => { node.scrollTop = 0; });
+      expect(await column.evaluate(node => node.scrollTop)).toBe(0);
       expect(await page.evaluate(BLOCKED)).toEqual([]);
     });
   });
