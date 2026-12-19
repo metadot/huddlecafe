@@ -156,8 +156,10 @@ test("a suspended graph keeps native sound, then uses one filtered output until 
   const source = node("radio"), preamp = { ...node("preamp"), gain: param() };
   const analyser = { ...node("meter"), frequencyBinCount: 2048, getByteFrequencyData() {} };
   const filters = [];
+  const resumeContext = t.mock.fn(() => new Promise(() => {}));
   const context = Object.assign(new EventTarget(), {
     state: "suspended", sampleRate: 48000, currentTime: 1, destination: node("speakers"),
+    resume: resumeContext,
     createGain: () => preamp,
     createBiquadFilter() {
       const filter = { ...node("band"), frequency: param(), Q: param(), gain: param() };
@@ -201,7 +203,27 @@ test("a suspended graph keeps native sound, then uses one filtered output until 
   assert.equal(radio.readSpectrum().length, 24);
   radio.readSpectrum();
   assert.equal(connections.filter(([, to]) => to === context.destination).length, 1);
+  context.state = "interrupted";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(radio.get().interrupted, true);
+  t.mock.method(radio, "refresh", async () => {});
+  radio.resume();
+  assert.equal(resumeContext.mock.callCount(), 1, "returning to the tab tries to wake the routed output");
+  assert.equal(radio.get().interrupted, true, "a pending resume still offers a manual retry");
+  context.state = "running";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(radio.get().interrupted, false);
+  assert.equal(players.length, 1, "automatic recovery keeps the same stream");
+  context.state = "suspended";
+  context.dispatchEvent(new Event("statechange"));
+  radio.listen();
+  assert.equal(players[0].src, "");
+  assert.equal(players.length, 2, "Listen reconnects inside the gesture if output is still blocked");
   radio.stop();
+  assert.equal(radio.get().interrupted, false);
+  context.state = "running";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(radio.get().enabled, false, "an old context event cannot undo Stop listening");
   assert.deepEqual(disconnected, [source, ...path.slice(0, -1)]);
   assert.equal(radio.readSpectrum(), null);
 });

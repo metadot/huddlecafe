@@ -12,6 +12,7 @@ type View = {
   ready: boolean;
   enabled: boolean;
   playing: boolean;
+  interrupted: boolean;
   muted: boolean;
   deafened: boolean;
   capture: boolean;
@@ -23,7 +24,7 @@ type View = {
   notice: string;
 };
 const initial: View = {
-  room: null, ready: false, enabled: true, playing: false, muted: false, deafened: false,
+  room: null, ready: false, enabled: true, playing: false, interrupted: false, muted: false, deafened: false,
   capture: false, volume: 25, deviceVolume: false, notice: "",
   equalizer: defaultEqualizer, equalizerAvailable: true, skin: "classic",
 };
@@ -34,7 +35,7 @@ export function listeningPreferences() {
 
 /** The room can be on air while this caller hears silence. */
 export function radioAudible(view: View) {
-  return view.ready && view.playing && view.enabled && !view.capture && !view.muted && !view.deafened &&
+  return view.ready && view.playing && !view.interrupted && view.enabled && !view.capture && !view.muted && !view.deafened &&
     (view.deviceVolume || view.volume > 0);
 }
 
@@ -96,8 +97,11 @@ export class RadioSession {
     if (this.graph !== undefined) return;
     // Playback owns the EQ even when the meter is hidden or motion is reduced.
     const unavailable = () => this.update({ equalizerAvailable: false });
+    const onInterruption = (interrupted: boolean) => {
+      if (this.audio === audio && this.view.interrupted !== interrupted) this.update({ interrupted });
+    };
     this.update({ equalizerAvailable: true });
-    try { this.graph = createRadioGraph(audio, this.view.equalizer, this.view.deviceVolume, unavailable); }
+    try { this.graph = createRadioGraph(audio, this.view.equalizer, this.view.deviceVolume, unavailable, onInterruption); }
     catch { this.graph = null; }
     if (!this.graph) unavailable();
   }
@@ -115,6 +119,7 @@ export class RadioSession {
     this.graph = undefined;
     audio.removeAttribute("src");
     audio.load();
+    if (this.view.interrupted) this.update({ interrupted: false });
   }
   stop = (notice = "") => {
     this.release();
@@ -147,6 +152,8 @@ export class RadioSession {
 
   listen = () => {
     if (this.view.capture || !this.fresh()) return;
+    // A gesture can start a fresh native player even if resuming the routed context stalled.
+    if (this.view.interrupted) this.release();
     this.preferences.enabled = true;
     this.update({ enabled: true, notice: "" });
     this.playStation();
@@ -316,6 +323,7 @@ export class RadioSession {
   resume = () => {
     this.inactive = false;
     if (!this.proof || age(this.proof) >= lifetime) this.expire();
+    else if (this.view.interrupted) this.graph?.resumeOutput();
     void this.refresh();
   };
   dispose = () => {

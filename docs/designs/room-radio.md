@@ -39,7 +39,7 @@ The app server looks up the current song separately from playback. It caches eac
 
 The app process keeps each room’s station, revision and last Off revision in memory. Restarting the app clears all selections. Server actions check call access, live participation and tuning rights, then apply the command against its expected revision. Server LiveKit hints and periodic reads synchronize callers. A missed Off followed by a retune replaces the old player, even on the same preset.
 
-One player follows the joined call across pages. Leaving ends playback. The app releases radio audio before opening a screen-share picker and offers manual Listen after sharing ends. A stale call proof, a refused request or a playback failure can also require Listen to resume.
+One player follows the joined call across pages. Leaving ends playback. If the browser interrupts the audio output, returning to the tab tries to resume the stream. Choose **Resume listening** if it stays paused. The app releases radio audio before opening a screen-share picker and offers manual Listen after sharing ends. A stale call proof, a refused request or a playback failure can also require Listen to resume.
 
 ## Verify with two callers
 

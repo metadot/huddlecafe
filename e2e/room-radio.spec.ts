@@ -247,6 +247,14 @@ test("a listener can hear EQ changes with the meter still, bypass them and keep 
   await expect(player(page).getByText(/^(Bass|Treble)$/)).toHaveCount(0);
   // The overlapping 31, 63 and 125 Hz bands lift the 63 Hz tone by about 4.9 dB.
   await expectGain(1.76, 0.08);
+  const beforeInterruption = streams.length;
+  await page.evaluate(() => ((window as MeterWindow).radioOutput!.context as AudioContext).suspend());
+  const resumeAudio = button(page, "Resume listening");
+  await expect(resumeAudio).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(resumeAudio).toHaveCount(0);
+  await expectGain(1.76, 0.08);
+  expect(streams).toHaveLength(beforeInterruption);
   await expectPeak(page, -1);
   await button(page, "Bypass equalizer").click();
   await expectGain(1);

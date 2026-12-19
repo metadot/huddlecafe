@@ -28,6 +28,7 @@ const streamDisclosure = "Each listener connects directly to the station. The br
 function status(view: View) {
   if (view.capture) return "Screen sharing";
   if (!view.enabled) return "Silent for you";
+  if (view.interrupted) return "Audio paused";
   if (view.deafened) return "Deafened";
   if (view.muted || (!view.deviceVolume && view.volume === 0)) return "Muted for you";
   if (!view.ready) return "Checking radio…";
@@ -38,6 +39,13 @@ function status(view: View) {
 function Cover({ station, className }: { station: Station; className: string }) {
   return <span aria-hidden className={cn("shrink-0 rounded-xs bg-[length:300%_200%]", className)}
     style={{ backgroundImage: "url(/radio-covers.webp)", backgroundPosition: station.cover }} />;
+}
+
+function AudioRecovery({ radio }: { radio: RadioSession }) {
+  return <p role="status" className="flex items-center gap-2 px-3 text-sm text-ink-2">
+    Playback interrupted.
+    <Button type="button" size="sm" variant="link" className="min-h-11" onClick={radio.listen}>Resume listening</Button>
+  </p>;
 }
 
 /** Keyed by station so an old song never appears on a different preset. */
@@ -253,9 +261,12 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
     disabled={controlsDisabled} onClick={() => tune(room, live ? null : station)}>
     {live ? <Square fill="currentColor" /> : <Play fill="currentColor" />}<span>{live ? "Stop" : "Play"}</span>
   </button>;
-  const notice = (message || view.notice) && <p role="status" className="border-t border-line px-3 py-2 text-sm text-ink-2">
-    {[message, view.notice].filter(Boolean).join(" ")}
-  </p>;
+  const notice = <>
+    {view.interrupted && <AudioRecovery radio={radio} />}
+    {(message || view.notice) && <p role="status" className="border-t border-line px-3 py-2 text-sm text-ink-2">
+      {[message, view.notice].filter(Boolean).join(" ")}
+    </p>}
+  </>;
   if (compact) return <FloatingRadio skin={view.skin} artwork={!!artwork} position={layout.position}
     onMove={position => saveLayout({ ...layout, position })} controls={<>{vuMeters}{windowControls}</>}>
     <div className="radio-mini-body">
@@ -353,6 +364,7 @@ function MiniPlayer({ radio }: { radio: RadioSession }) {
   if (!station) return null;
   return <div className="border-t border-line p-2 text-center">
     <p className="text-xs text-ink-2">{station.name} · {status(view)}</p>
+    {view.interrupted && <AudioRecovery radio={radio} />}
     <Button size="lg" variant="ghost" disabled={view.capture || (!view.enabled && !view.ready)}
       onClick={view.enabled ? () => radio.stop() : radio.listen}>{view.enabled ? "Stop listening" : "Listen"}</Button>
   </div>;

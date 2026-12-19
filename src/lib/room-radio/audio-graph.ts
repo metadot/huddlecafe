@@ -5,7 +5,8 @@ import { createVuMeter } from "./vu-meter";
 export const SPECTRUM_BANDS = 24;
 
 /** One output path per radio element. Both the speakers and the meters get the filtered signal. */
-export function createRadioGraph(audio: HTMLAudioElement, initial: Equalizer, deviceVolume: boolean, onUnavailable: () => void) {
+export function createRadioGraph(audio: HTMLAudioElement, initial: Equalizer, deviceVolume: boolean,
+  onUnavailable: () => void, onInterruption: (interrupted: boolean) => void) {
   const context = sharedAudioContext();
   if (!context) return null;
 
@@ -45,10 +46,11 @@ export function createRadioGraph(audio: HTMLAudioElement, initial: Equalizer, de
   let source: MediaElementAudioSourceNode | undefined;
   let unavailable = false;
   const onContextState = () => {
-    if (unavailable) return;
-    // Leave the element on native output until the audio-unlock gesture succeeds.
+    // Before routing, the element can still play natively on a suspended context.
+    // After routing, the speakers depend on this context until the element is released.
+    if (source) onInterruption(context.state !== "running");
     if (context.state !== "running") return primeChatSounds();
-    if (source) return;
+    if (source || unavailable) return;
     try {
       source = context.createMediaElementSource(audio);
       source.connect(preamp);
@@ -68,6 +70,9 @@ export function createRadioGraph(audio: HTMLAudioElement, initial: Equalizer, de
   };
   return {
     setEqualizer: apply,
+    resumeOutput() {
+      if (source && context.state !== "running") void context.resume().catch(() => {});
+    },
     readVuLevels() {
       if (!source || unavailable || context.state !== "running") return null;
       vuMeter ??= createVuMeter(analyser);
