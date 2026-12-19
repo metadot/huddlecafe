@@ -1,6 +1,6 @@
 # Room radio
 
-Open **Radio** beside **Chat** in any connected call. Each caller chooses whether to listen. No configuration is required.
+Use the player beneath the header in any connected call. **Play** starts the selected station for the room, including callers who join later. **Stop** turns it off for everyone.
 
 ## Problem
 
@@ -8,14 +8,15 @@ Teammates want music while they work together without sharing a screen or keepin
 
 ## The dial
 
-Five illustrated presets show the station name and genre. The header shows the station on air, even when a caller selects another cover. The cover art is independent of the broadcasters.
+The player shows the station and its current song. Open the station name for the five illustrated presets, or use the previous and next buttons. Choosing a preset while off is silent until Play. Changing stations on air retunes the room.
 
-The room list, home card and Radio button show a five-bar equalizer whenever a room has a station. Muting and stopping locally leave the indicator on. Turning the radio off for everyone clears it. The bars use a CSS animation that stays still with reduced motion. They never sample audio. The existing door refresh shares only an on-air flag with workspace members who can join calls. The station selection and personal listening state stay private to the call.
-
-- **Personal office.** Only its tenant can tune, even when an admin visits. Guests can listen while the tenant is away.
-- **Shared room.** Any current caller can tune. Both room types start off on creation. A station survives an empty room. Explicit Off erases the selection and persists until another tune. The same people who can tune can turn it off for everyone.
-- **Browse silently.** Open Radio in the joined room header. Select a station by touch or keyboard to browse without connecting. Offer Stop listening in the mini call on other pages. “Tune only” changes the room while you stay silent. “Tune & listen” changes the room and opts you in. Existing listeners follow the new station. If another caller tuned first, show the new station and ask before replacing it.
-- **Listen locally.** Each new visit starts silent. “Listen to Jazz FM” follows the live room station, including later changes. Local mute and volume affect only radio. Deafen silences voice and radio. Both mutes keep following. Stop listening disconnects and cancels following until Listen. Turning the room radio off clears listening consent.
+- **Personal office.** Only the tenant can operate the room transport. Visitors can listen even while the tenant is away.
+- **Shared room.** Any current caller can play, change stations or stop the room. A new room starts off. A station survives an empty room.
+- **Player window.** Use the mini-player icon in the title bar to float a compact radio over the room. Drag its title bar with a mouse or touch, or focus the grip and use the arrow keys. **Expand radio** restores the full amp. After closing either view, select **Radio** in the room header to reopen it. The broadcast and your listening settings carry on through each change. The browser remembers the view and the mini player's position.
+- **Personal listening.** Callers follow by default. Mute and volume affect only the local radio. Deafen silences voice and radio. **Stop listening** keeps your device disconnected when someone retunes or restarts the station in this office. **Listen** rejoins the current station. Joining a different office starts with listening enabled. You can also stop or resume listening from the mini call while a station is on air.
+- **Playback meter.** The player measures the decoded station audio with Web Audio. Most skins display peak levels in 24 logarithmic frequency bands. Studio VU has separate left and right needles that read the average rectified signal after the EQ and radio volume. A sine wave peaking at −18 dBFS reads 0 VU. Mono broadcasts drive both needles equally. All meters settle during silence, buffering, mute, deafen and Stop. Reduced motion keeps the display still. The room list and home card show a static on-air sign for other rooms. Turning the station off clears it on the next room update.
+- **Equalizer.** The **Preset** menu opens with **Loudness** selected on first use. The ten sliders (31 Hz to 16 kHz, ±12 dB) show the gains applied to the audio. Loudness raises the bass and treble sliders at lower radio volumes and brings them back to zero at full volume. Devices with hardware-only volume use a fixed, gentle curve. Moving a band or the preamp starts **Custom** from the settings on screen and saves your edit. You can switch back to Loudness and recall Custom later. **Bypass** temporarily restores the original mix. The meter follows the filtered signal, and the EQ applies only to your station audio, including while the panel is closed.
+- **Player skin.** Silver Hi-Fi is the default, with a brushed-metal faceplate, an amber preset readout and a rotary volume dial. Turn the dial with a pointer or use the arrow keys while it is focused. The numbered keys recall the same five stations as the station menu. Under **Skin**, choose Studio VU for backlit analog meters in a walnut cabinet, Clear Shell for a teal pocket LCD, Jackie Chan for an illustrated action poster, Midnight Drive for a rain-lit Hong Kong taxi, or Minimal for the workspace colors. Each browser remembers its skin and EQ.
 
 ## Listening sources
 
@@ -32,18 +33,14 @@ These streams are for individual listening. Availability, programming and redire
 
 ## Delivery
 
-The five presets use HTTPS. Each listener connects directly after seeing “Listening follows the room’s station. Each broadcaster can see your IP address, even while muted.” The browser never preloads a stream. Listeners may hear slightly different moments of the live broadcast.
+The five presets use HTTPS. Each listening browser connects directly to the broadcaster, including when muted. Broadcasters can see its IP address. Listeners may hear slightly different moments of the same live stream. A blocked browser offers a **Listen** button, and playback starts at 25% volume where supported.
 
-The app process keeps the station ID, revision and last Off revision in memory. Restarting the app clears all selections and stops listening. Switching from a station to Off advances both counters to the new revision. Repeating Off leaves the state unchanged. Later tunes retain the Off marker. Verify current call access, live participation and tuning rights on the server. Apply only a matching revision. Ignore peer packets. Server LiveKit hints trigger authorized reads, as do joining, reconnecting and periodic recovery. Only accept current-call, non-stale snapshots with approved station IDs or Off. Suspend on lost sync. Before resuming, cancel consent if the Off marker advanced, even across missed changes. One player follows the joined call across pages. Leaving ends playback. Never publish music to the mic or play it outside the call.
+The app server looks up the current song separately from playback. It caches each preset’s public metadata briefly and sends callers only the track text. A missing title appears as “Track info unavailable” and leaves the stream running.
 
-Suspend radio before opening a screen-share picker, including switching. Block Listen while picking or sharing. Discard pending playback, then offer manual Listen after cancellation or stop. If a stream stalls, is blocked or fails, stop that player and keep the room choice and call intact. The listener can tap Listen again. Confirm playback before showing Listening. On devices that cannot mix voice and radio, disable radio playback and explain that calls take priority.
+The app process keeps each room’s station, revision and last Off revision in memory. Restarting the app clears all selections. Server actions check call access, live participation and tuning rights, then apply the command against its expected revision. Server LiveKit hints and periodic reads synchronize callers. A missed Off followed by a retune replaces the old player, even on the same preset.
 
-## Scope
+One player follows the joined call across pages. Leaving ends playback. If the browser interrupts the audio output, returning to the tab tries to resume the stream. Choose **Resume listening** if it stays paused. The app releases radio audio before opening a screen-share picker and offers manual Listen after sharing ends. A stale call proof, a refused request or a playback failure can also require Listen to resume.
 
-The dial shows all five stations while keeping the current one visible as callers browse. Hosting a broadcast adds programming work. Defer tab audio, service links, speech ducking and hallway sound.
+## Verify with two callers
 
-## First test
-
-Try three callers including one phone. Tune once. Two tap Listen including the phone. Verify both hear music and the third hears voices alone. Mute one and verify only the other still hears music during speech. Check silence on rejoin. Then have a tenant tune an open office and leave. Three visitors enter, opt in and verify playback. Try retuning and switching off as a visitor. Both must fail.
-
-**Success** means all three see the same station, silent participants stay silent, voices remain clear, and a visitor cannot retune the personal office. Test voice mixing and screen capture on physical phones before rollout.
+Join the same shared room in two browsers. Start a station in one, check that both play it, and verify that the second browser’s mute leaves the first audible. Change the station, check both titles and then stop the room. Both meters should settle and both audio sources should disconnect. Test phone audio mixing and screen capture on physical devices.

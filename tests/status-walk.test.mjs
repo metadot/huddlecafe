@@ -314,6 +314,7 @@ const outsideAnyWorkspace = {
   grantInstanceAdmin: "the install's admins; instance admins only (tests/instance-admin.test.mjs)",
   revokeInstanceAdmin: "the install's admins; instance admins only (tests/instance-admin.test.mjs)",
   "GET health": "the liveness probe",
+  "GET radio/[stationId]/now-playing": "public track information for a fixed preset, independent of any room",
   "POST auth/verify": "signs in",
   "POST avatar": "the caller's own photo",
   "DELETE avatar": "the caller's own photo",

@@ -10,7 +10,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
 import { DoorControl } from "./door-control";
 import { RoomSetupMenu, type RoomSetup } from "./room-setup-menu";
-import { RadioDial } from "./room-radio";
 import { RoomHeadcount } from "./room-headcount";
 import { InviteMemberToRoomDialog } from "./invite-member-to-room-dialog";
 
@@ -18,6 +17,7 @@ export interface RoomHeaderProps {
   previewState?: "loading" | "unavailable" | "private" | "ready";
   headingRef?: Ref<HTMLHeadingElement>;
   roomSetup?: RoomSetup;
+  radioLauncherRef?: Ref<HTMLSpanElement>;
   officeName: string;
   officeDescription: string | null;
   officeId: string;
@@ -50,6 +50,7 @@ export function RoomHeader({
   previewState,
   headingRef,
   roomSetup,
+  radioLauncherRef,
   officeName,
   officeDescription,
   officeId,
@@ -120,7 +121,8 @@ export function RoomHeader({
         </p>
         {officeDescription ? <RoomDescription text={officeDescription} /> : null}
       </div>
-      {!previewState && <div data-office-header-actions className="flex flex-wrap items-center gap-2 sm:gap-3">
+      {!previewState && <div data-office-header-actions className="ms-auto flex flex-wrap items-center gap-2 sm:gap-3">
+        {radioLauncherRef && <span ref={radioLauncherRef} className="contents" />}
         {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} /> : null}
         {/*
           Raised hands and a failed hand change sit in this row, not in rows of
@@ -151,7 +153,6 @@ export function RoomHeader({
         </p>
         {/* Your own office: change your door without leaving the call. The sign changes in room settings. */}
         {liveOwnDoor ? <DoorControl officeId={officeId} doorState={liveOwnDoor} size="md" /> : null}
-        <RadioDial officeId={officeId} />
         {/* `aria-controls` only while the panel it names is actually mounted. */}
         <button type="button" data-chat-office
           aria-controls={chatOpenHere ? "huddlecafe-chat-panel" : undefined}
