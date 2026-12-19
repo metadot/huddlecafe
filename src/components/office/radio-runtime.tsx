@@ -2,13 +2,16 @@
 
 import { createContext, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import { ParticipantEvent, RoomEvent, Track, type Room } from "livekit-client";
-import { RadioSession } from "@/lib/room-radio/session";
+import { listeningPreferences, RadioSession } from "@/lib/room-radio/session";
 
 export const RadioContext = createContext<RadioSession | null>(null);
 
 export function useRadioRuntime(room: Room, officeId: string, sid: string, deafened: boolean) {
-  const session = useMemo(() => officeId && sid
-    ? new RadioSession({ officeId, participantSid: sid }) : null, [officeId, sid]);
+  // A reconnect can replace the participant SID within the same joined office.
+  // Recheck playback authority from scratch, but keep the caller's quiet/volume choice.
+  const preferences = useMemo(() => officeId ? listeningPreferences() : null, [officeId]);
+  const session = useMemo(() => preferences && sid
+    ? new RadioSession({ officeId, participantSid: sid }, undefined, preferences) : null, [officeId, sid, preferences]);
   const pickers = useRef(0);
   const current = useRef<RadioSession | null>(null);
   // Screen audio can outlive the picture after a failed screen switch.

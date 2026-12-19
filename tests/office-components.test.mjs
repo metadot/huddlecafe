@@ -50,6 +50,8 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name === "./radio-indicator") return loadComponent("src/components/office/radio-indicator.tsx", React, {}, {
         "./radio-runtime": { RadioContext: React.createContext(null) },
+        "@/lib/room-radio/session": {},
+        "@/lib/room-radio/audio-graph": { SPECTRUM_BANDS: 24 },
       });
       if (name === "@/lib/presence") return loadComponent("src/lib/presence.ts", React, {}, { "./poll-gate": loadComponent("src/lib/poll-gate.ts") });
       if (name === "@/lib/office-name") return loadComponent("src/lib/office-name.ts");
@@ -2031,7 +2033,6 @@ function renderHeader(props = {}) {
   const glyphs = [];
   const stubs = {
     "./room-setup-menu": {RoomSetupMenu: () => null},
-    "./room-radio": { RadioDial: () => null },
     "./door-glyph": {
       DOOR_LOOK: realDoorLook,
       DoorGlyph: ({ door, titled }) => { glyphs.push({ door, titled }); return React.createElement("i", { "data-glyph": door }); },

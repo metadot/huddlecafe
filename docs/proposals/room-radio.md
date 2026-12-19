@@ -1,6 +1,6 @@
 # Room radio implementation plan
 
-The [five-station radio](../designs/room-radio.md) is available in every connected call. The app currently keeps room selections in memory. This proposal also describes future work on persistence and provider checks.
+This proposal records the original opt-in pilot and ideas for persistence. The released in-room player now starts playback for callers when someone presses Play. See the [current controls and listening behavior](../designs/room-radio.md).
 
 ## What a teammate sees
 

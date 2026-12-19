@@ -1,0 +1,82 @@
+/* The floating face uses the same glass, keys and frequency analyser as the amp. */
+section.radio-deck.radio-mini {
+  position: fixed;
+  z-index: 32;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(4.5rem, calc(3.75rem + env(safe-area-inset-bottom)));
+  width: min(21rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 4px 6px 7px;
+  box-shadow: var(--case-lip, inset 0 1px 0 #ffffff25), var(--shadow-pop);
+}
+section.radio-mini[data-radio-skin="studio-vu"] { padding-inline: 12px; }
+.radio-mini-bar, .radio-mini-body { display: flex; align-items: center; gap: 4px; }
+.radio-mini-bar { margin-bottom: 4px; }
+.radio-mini-bar .radio-vu-bank { flex: none; width: 5.5rem; gap: 2px; }
+.radio-mini-bar .radio-vu-housing { padding: 1px; }
+.radio-mini-bar .radio-vu-channel { width: 1ch; overflow: hidden; font-size: 6px; }
+.radio-mini-grip {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  min-height: 28px;
+  padding-inline: 3px 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.radio-mini-grip:active { cursor: grabbing; }
+.radio-mini-grip svg { width: 13px; height: 16px; color: var(--ink-3); }
+.radio-mini-grip::after {
+  content: "";
+  flex: 1;
+  height: 5px;
+  margin-inline-start: 4px;
+  border-block: 1px solid var(--line);
+}
+.radio-window-key { flex: none; }
+.radio-mini .radio-window-key { min-width: 29px; min-height: 27px; padding-inline: 4px; }
+.radio-mini .radio-mini-body .radio-screen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 42px;
+  gap: 6px;
+  padding: 4px 7px;
+}
+.radio-mini .radio-program { overflow: hidden; }
+.radio-mini .radio-station, .radio-mini .radio-track {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.radio-mini .radio-station svg { display: inline; width: 11px; height: 11px; margin-left: 2px; }
+.radio-mini .radio-signal { font-size: 9px; margin-bottom: 1px; }
+.radio-mini .radio-mini-body .radio-spectrum { --plot-height: 20px; width: 45px; gap: 1px; }
+.radio-mini .radio-transport { min-width: 35px; }
+.radio-mini .radio-transport span, .radio-mini .radio-listen-label { display: none; }
+@media (pointer: coarse) {
+  .radio-mini .radio-mini-grip, .radio-mini .radio-key, .radio-mini .radio-mini-body .radio-screen { min-height: 44px; }
+  .radio-mini .radio-key { min-width: 44px; }
+}
+@container radio (max-width: 25rem) {
+  .radio-deck .radio-titlebar { gap: 3px; }
+  .radio-deck .radio-titlebar h2 { margin-inline-end: auto; }
+  .radio-deck .radio-titlebar .radio-grille,
+  .radio-titlebar .radio-skin-key span, .radio-titlebar .radio-skin-key svg:last-child { display: none; }
+}
+@container radio (max-width: 21rem) {
+  .radio-deck .radio-titlebar { flex-wrap: wrap; }
+  .radio-deck .radio-titlebar h2 { font-size: 14px; }
+  .radio-deck .radio-titlebar h2 svg { display: none; }
+}

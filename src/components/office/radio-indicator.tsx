@@ -1,30 +1,75 @@
 "use client";
 
-import { useContext, useSyncExternalStore } from "react";
-import type { RadioSession } from "@/lib/room-radio/session";
+import { useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
+import { SPECTRUM_BANDS } from "@/lib/room-radio/audio-graph";
 import { RadioContext } from "./radio-runtime";
 
-/** Room state only. Showing the bars never opens a stream or samples a mic. */
-export function RadioBars({ decorative = false }: { decorative?: boolean }) {
-  return (
-    <span
-      data-radio-bars
-      className="inline-flex h-4 shrink-0 items-end gap-0.5 text-open [&>span]:w-0.5 [&>span]:bg-current"
-      {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": "Room radio is on", title: "Room radio is on" })}
-    >
-      <span className="h-2.5" />
-      <span className="h-4" />
-      <span className="h-3" />
-      <span className="h-3.5" />
-      <span className="h-2" />
-    </span>
-  );
+const signHeights = [55, 100, 70, 85, 45, 65];
+
+/** Both radio displays sample only while visible and motion is enabled. */
+export function watchRadioMeter(draw: () => void, rest: () => void) {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let timer: number | undefined;
+  function stop() {
+    window.clearInterval(timer);
+    rest();
+  }
+  function sync() {
+    stop();
+    if (motion.matches || document.hidden) return;
+    draw();
+    timer = window.setInterval(draw, 50);
+  }
+  sync();
+  motion.addEventListener("change", sync);
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    motion.removeEventListener("change", sync);
+    document.removeEventListener("visibilitychange", sync);
+    stop();
+  };
 }
 
-// Inside a call, Tune and Off reach the dial before the next directory refresh.
+/** Only a caller with audible radio supplies a signal. Outside the call the
+ * small bars are the directory's static on-air sign. */
+export function RadioBars({ radio, wide = false }: { radio?: RadioSession; wide?: boolean }) {
+  const plot = useRef<HTMLSpanElement>(null);
+  const count = wide ? SPECTRUM_BANDS : signHeights.length;
+
+  useEffect(() => {
+    if (!radio || !plot.current) return;
+    const columns = Array.from(plot.current.children) as HTMLElement[];
+    const draw = () => {
+      const levels = radio.readSpectrum();
+      for (let i = 0; i < columns.length; i++) {
+        let peak = 0;
+        if (levels) {
+          const start = Math.floor(i * levels.length / count);
+          const end = Math.floor((i + 1) * levels.length / count);
+          for (let band = start; band < end; band++) {
+            peak = Math.max(peak, levels[band]);
+          }
+        }
+        columns[i].style.height = Math.round(100 * peak / 255) + "%";
+      }
+    };
+    return watchRadioMeter(draw, () => {
+      for (const column of columns) column.style.removeProperty("height");
+    });
+  }, [radio, count]);
+
+  return <span ref={plot} data-radio-bars className={wide ? "radio-spectrum" : "radio-on-air"}
+    style={wide ? { "--spectrum-bands": count } as CSSProperties : undefined}
+    {...(wide ? { "aria-hidden": true } : { role: "img", "aria-label": "Room radio is on", title: "Room radio is on" })}>
+    {Array.from({ length: count }, (_, i) => <span key={i}
+      style={wide ? undefined : { "--sign-height": signHeights[i] + "%" } as CSSProperties} />)}
+  </span>;
+}
+
 function JoinedIndicator({ radio }: { radio: RadioSession }) {
   const view = useSyncExternalStore(radio.subscribe, radio.get, radio.get);
-  return view.room?.stationId ? <RadioBars /> : null;
+  return view.ready && view.room?.stationId ? <RadioBars radio={radioAudible(view) ? radio : undefined} /> : null;
 }
 
 export function OfficeRadioIndicator({ officeId, radioOn }: { officeId: string; radioOn?: boolean }) {

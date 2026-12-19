@@ -73,7 +73,7 @@ error code, and look it up in docs/TROUBLESHOOTING.md.
 
 - **Offices with doors.** Everyone has a room with a door: Come in anytime, Knock first, or Shut.
 - **Calls.** Audio, video and screen sharing in every room, through your own LiveKit server.
-- **Room radio.** Open **Radio** beside **Chat** during a call. The room shares one station and each caller chooses whether to listen.
+- **Room radio.** Press **Play** to start a station for everyone in the call. See the current song and live spectrum, switch stations, or open **EQ** to adjust your own ten-band equalizer. Choose a player skin under **Skin**.
 - **Chat.** A chat in every room, and direct messages with push notifications.
 - **Private.** Your server, your data. No analytics, no telemetry ([details](docs/CONNECTIONS.md)).
 

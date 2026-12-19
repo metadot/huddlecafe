@@ -1,206 +1,364 @@
 "use client";
 
-import { useContext, useRef, useState, useSyncExternalStore } from "react";
-import { Headphones, Play, Radio, Volume2, VolumeX } from "lucide-react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, HeadphoneOff, Headphones, Maximize2, Paintbrush, PictureInPicture2, Play, Radio, SkipBack, SkipForward, SlidersVertical, Square, Volume2, VolumeX, X } from "lucide-react";
 import { changeRoomRadio } from "@/actions/room-radio";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useIsPhone } from "@/components/layout/nav-drawer";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
-import type { RadioSession } from "@/lib/room-radio/session";
+import { playerSkins, readRadioLayout, savePlayerSetting, type RadioLayout } from "@/lib/room-radio/player-settings";
+import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
 import { cn } from "@/lib/utils";
 import { RadioContext } from "./radio-runtime";
 import { RadioBars } from "./radio-indicator";
+import { RadioVuMeters } from "./radio-vu-meters";
+import { RadioEqualizer } from "./radio-equalizer";
+import { PresetReadout, VolumeDial } from "./radio-faceplate";
+import { FloatingRadio } from "./floating-radio";
 
 type Station = (typeof stations)[number];
 type View = ReturnType<RadioSession["get"]>;
+const streamDisclosure = "Each listener connects directly to the station. The broadcaster can see your IP address, even while muted.";
 
 function status(view: View) {
-  if (!view.ready) return "Checking room radio…";
-  if (!view.following) return "Silent for you";
-  if (view.deafened || view.muted) return "Muted for you";
+  if (view.capture) return "Screen sharing";
+  if (!view.enabled) return "Silent for you";
+  if (view.deafened) return "Deafened";
+  if (view.muted || (!view.deviceVolume && view.volume === 0)) return "Muted for you";
+  if (!view.ready) return "Checking radio…";
+  if (!view.room?.stationId) return "Ready to listen";
   return view.playing ? "Listening" : "Connecting…";
 }
 
-function Presets({ selected, disabled, choose }: {
-  selected?: Station;
-  disabled: boolean;
-  choose: (station: Station) => void;
+function Cover({ station, className }: { station: Station; className: string }) {
+  return <span aria-hidden className={cn("shrink-0 rounded-xs bg-[length:300%_200%]", className)}
+    style={{ backgroundImage: "url(/radio-covers.webp)", backgroundPosition: station.cover }} />;
+}
+
+/** Keyed by station so an old song never appears on a different preset. */
+function TrackTitle({ stationId }: { stationId: StationId }) {
+  const [track, setTrack] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    let poll: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      let title = null;
+      try {
+        const response = await fetch(`/api/radio/${stationId}/now-playing`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (response.ok) {
+          const result = await response.json();
+          if (typeof result.track === "string") title = result.track;
+        }
+      } catch { /* The station can still play without track information. */ }
+      if (controller.signal.aborted) return;
+      setTrack(title);
+      poll = setTimeout(refresh, 20_000);
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(poll); };
+  }, [stationId]);
+  return <span data-radio-track className="radio-track" title={track ?? undefined}>
+    {track ?? (track === undefined ? "Getting track…" : "Track info unavailable")}
+  </span>;
+}
+
+function StationDisplay({ radio, view, station, busy, choose, compact }: {
+  radio: RadioSession; view: View; station: Station; busy: boolean; compact: boolean;
+  choose: (station: Station, base: Snapshot) => void;
 }) {
-  return (
-    <div role="group" aria-label="Stations" className="grid sm:grid-cols-5 sm:gap-3">
-      {stations.map(station => (
-        <button key={station.id} type="button" aria-pressed={selected === station}
-          aria-label={`${station.name}, ${station.genre}`} disabled={disabled}
-          onClick={() => choose(station)}
-          className="group flex min-h-11 items-center gap-3 rounded-sm border border-transparent p-1 text-left enabled:hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text aria-pressed:border-accent-text sm:flex-col sm:items-stretch sm:gap-2 sm:p-1.5">
-          <span aria-hidden className="aspect-square w-9 shrink-0 rounded-xs bg-[length:300%_200%] sm:w-full"
-            style={{ backgroundImage: "url(/radio-covers.webp)", backgroundPosition: station.cover }} />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 pr-1 sm:block sm:pb-1 sm:pl-0.5 sm:pr-0">
-            <span className="block font-semibold group-aria-pressed:text-accent-text">{station.name}</span>
-            <span className="block text-sm text-ink-2">{station.genre}</span>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+  const baseline = useRef<Snapshot | null>(null);
+  const detailId = useId();
+  const room = view.room;
+  const live = view.ready && room?.stationId;
+  const canChoose = !!room?.canTune;
+  const display = <>
+    {!compact && (canChoose || live) && (view.skin === "minimal"
+      ? <Cover station={station} className="radio-cover" />
+      : <PresetReadout number={stations.indexOf(station) + 1} />)}
+    <span className="radio-program">
+      {(!compact || !live) && <span className="radio-signal annot annot-caps" data-live={!!live}>
+        <span aria-hidden />{view.ready ? live ? "On air" : "Off" : "Checking…"}
+      </span>}
+      {live && <span id={detailId}><TrackTitle key={live} stationId={live} /></span>}
+      <span className="radio-station" data-live={!!live}>
+        {canChoose || live ? station.name : view.ready ? "Radio is off" : "Room station"}
+        {canChoose && <ChevronDown aria-hidden className="size-4" />}
+      </span>
+      {!compact && !live && canChoose && <span id={detailId} className="radio-genre">{station.genre}</span>}
+    </span>
+    {view.skin !== "studio-vu" && <RadioBars wide radio={radioAudible(view) ? radio : undefined} />}
+  </>;
+  const screen = "radio-screen";
+  if (!canChoose || !room) return <div className={screen}>{display}</div>;
+  return <DropdownMenu onOpenChange={open => { if (open) baseline.current = room; }}>
+    <DropdownMenuTrigger asChild>
+      <button type="button" disabled={busy || !view.ready} aria-label={`Choose room station, ${station.name}`}
+        aria-describedby={live || !compact ? detailId : undefined}
+        className={screen}>
+        {display}
+      </button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent data-room-radio align="start" aria-label="Room stations"
+      className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
+      <DropdownMenuRadioGroup value={station.id}>
+        {stations.map((preset, i) => <DropdownMenuRadioItem key={preset.id} value={preset.id} textValue={preset.name}
+          onSelect={() => choose(preset, baseline.current ?? room)} className="min-h-11 gap-2">
+          <Cover station={preset} className="size-8" />
+          <span><span className="block font-medium">{preset.name}</span>
+            <span className="block text-xs text-ink-2">{preset.genre}</span></span>
+          <span aria-hidden className="annot ml-auto text-ink-3">{String(i + 1).padStart(2, "0")}</span>
+        </DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+      <p className="mt-1 border-t border-line px-2 py-2 text-xs text-ink-2">
+        {streamDisclosure}
+      </p>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
-function Playback({ radio, view }: { radio: RadioSession; view: View }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Button size="lg" variant="ghost" className="px-2" onClick={radio.mute}>
-        {view.muted ? <VolumeX /> : <Volume2 />}{view.muted ? "Unmute" : "Mute"}
-      </Button>
-      {view.deviceVolume ? <p className="text-sm">Use device volume.</p> :
-        <label className="flex min-w-28 flex-1 items-center gap-2">
-          <input type="range" min="0" max="100" value={view.volume} onChange={(e) => radio.volume(e.currentTarget.valueAsNumber)}
-            aria-label="Radio volume" className="h-11 min-w-0 flex-1 accent-accent-text" />
-          <span className="annot w-10 text-right">{view.volume}%</span>
-        </label>}
-      <Button size="lg" variant="outline" className="grow px-3 sm:grow-0" onClick={() => radio.stop()}>Stop listening</Button>
-      {view.deafened && <p className="w-full text-sm text-ink-2">Deafen silences voice and radio.</p>}
+function LocalAudio({ radio, view, compact = false }: { radio: RadioSession; view: View; compact?: boolean }) {
+  const muteLabel = view.muted ? "Unmute radio for me" : "Mute radio for me";
+  const optOut = view.room?.stationId ? "Stop listening" : "Stay silent";
+  const optIn = view.room?.stationId ? "Listen" : "Listen along";
+  return <div role="group" aria-label="Your radio audio" className={compact ? undefined : "radio-listener"}>
+    {!compact && <span className="annot annot-caps radio-control-label">{status(view)}</span>}
+    {!compact && view.skin === "classic" && !view.deviceVolume && <VolumeDial volume={view.volume} onChange={radio.volume} />}
+    <div className="radio-keys">
+      {(!compact || view.enabled) && <button type="button" className="radio-key" aria-label={muteLabel} title={muteLabel}
+        onClick={radio.mute}>{view.muted || view.deafened || view.volume === 0 ? <VolumeX /> : <Volume2 />}</button>}
+      {!compact && (view.deviceVolume ? <span className="radio-device-volume">Device volume</span> : view.skin !== "classic" &&
+        <input type="range" min="0" max="100" value={view.volume} aria-label="Your radio volume"
+          aria-valuetext={`${view.volume}%`} title={`Your radio volume · ${view.volume}%`}
+          onChange={e => radio.volume(e.currentTarget.valueAsNumber)}
+          className="radio-volume" />)}
+      <button type="button" className="radio-key"
+        aria-label={view.enabled ? optOut : optIn} title={view.enabled ? "Keep this device disconnected from the station" : "Follow the room’s station on this device"}
+        disabled={view.capture || (!view.enabled && !view.ready)}
+        onClick={view.enabled ? () => radio.stop() : radio.listen}>
+        {view.enabled
+          ? <><HeadphoneOff aria-hidden /><span className="radio-listen-label">{optOut}</span></>
+          : <><Headphones aria-hidden />{optIn}</>}
+      </button>
     </div>
-  );
+  </div>;
 }
 
-function RadioPanel({ radio, view }: { radio: RadioSession; view: View }) {
-  const [draft, setDraft] = useState<{ station: Station; base: Snapshot }>();
+function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HTMLSpanElement | null }) {
+  const view = useSyncExternalStore(radio.subscribe, radio.get, radio.get);
+  const [preset, setPreset] = useState<Station>(stations[0]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const panel = useRef<HTMLDivElement>(null);
+  const [eqOpen, setEqOpen] = useState(false);
+  const [layout, setLayout] = useState(readRadioLayout);
+  const windowKey = useRef<HTMLButtonElement>(null);
+  const focusOnSwitch = useRef(false);
+  useLayoutEffect(() => {
+    if (focusOnSwitch.current) windowKey.current?.focus();
+    focusOnSwitch.current = false;
+  }, [layout.mode]);
+  function saveLayout(next: RadioLayout) {
+    setLayout(next);
+    savePlayerSetting("layout", next);
+  }
+  function switchMode(mode: RadioLayout["mode"]) {
+    focusOnSwitch.current = true;
+    saveLayout({ ...layout, mode });
+  }
+  const eqId = useId();
+  const disclosureId = useId();
+  const phone = useIsPhone();
   const room = view.room;
   const live = stations.find(s => s.id === room?.stationId);
-  const conflict = draft && (draft.base.revision !== room?.revision || draft.base.generation !== room?.generation);
-  const selected = draft?.station ?? live ?? (room?.canTune ? stations[0] : undefined);
-  const changing = room?.canTune && selected && selected !== live;
-  const canStart = !view.following && !view.capture;
-  function choose(station: Station) {
-    if (!room || busy) return;
-    setDraft(station === live ? undefined : { station, base: room });
-    setMessage("");
-  }
-  async function tune(base: Snapshot, stationId: StationId | null, listen = false) {
-    if (busy || !view.ready) return;
+  const station = live ?? preset;
+  const selectedSkin = playerSkins.find(skin => skin.id === view.skin) ?? playerSkins[0];
+  const artwork = "artwork" in selectedSkin ? selectedSkin.artwork : undefined;
+  const controlsDisabled = !view.ready || busy;
+  const changed = "The room changed. Check the station and try again.";
+
+  async function tune(base: Snapshot, target: Station | null) {
+    if (controlsDisabled || !base.canTune) return;
     setBusy(true);
-    let result: Snapshot | Refusal | undefined;
     setMessage("");
+    let result: Snapshot | Refusal | undefined;
     try {
       result = await changeRoomRadio(radio.caller, {
         generation: base.generation, expectedRevision: base.revision,
-        ...(stationId ? { type: "tune", stationId } : { type: "off" }),
+        ...(target ? { type: "tune", stationId: target.id } : { type: "off" }),
       });
       if (result.success) {
-        setDraft(undefined);
+        setPreset(target ?? station);
         if (result.warning) setMessage("Saved. Other callers may take a moment to catch up.");
       } else if (result.retryAfterMs) {
         setMessage(`Try again in ${Math.ceil(result.retryAfterMs / 1000)} seconds.`);
       } else if (result.code === "RADIO_CONFLICT" || result.code === "RADIO_GENERATION_CHANGED") {
-        setMessage("The room changed. Check what’s on air before tuning.");
+        setMessage(changed);
       } else {
         setMessage("Couldn’t tune this room. Check your call and try again.");
       }
     } catch {
-      setMessage("Couldn’t confirm the change. Check what’s on air before trying again.");
-    } finally {
+      setMessage("Couldn’t confirm the change. Check the station before trying again.");
+    }
+    try {
       await radio.refreshAfterChange(result);
-      // Wait for an authoritative read. Closing, switching calls or a newer
-      // station change must never turn a delayed click into a new connection.
-      const latest = radio.get();
-      if (listen && result?.success && panel.current && latest.ready && !latest.following &&
-          latest.room?.generation === result.generation && latest.room.revision === result.revision &&
-          latest.room.stationId === stationId) radio.listen();
+    } catch {
+      setMessage("Couldn’t refresh the station. Check your connection and try again.");
+    } finally {
       setBusy(false);
     }
   }
-  return (
-    <DialogContent ref={panel} data-room-radio
-      className="max-h-[96dvh] w-[calc(100%-1rem)] max-w-[780px] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto border-line bg-surface p-3 text-ink sm:gap-5 sm:p-6 [&>button]:right-0.5 [&>button]:top-0.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-8">
-        <DialogTitle>Room radio</DialogTitle>
-        <span className={cn("annot inline-flex items-center gap-2", live ? "text-open" : "text-ink-2")}>
-          {live && <RadioBars decorative />}
-          {live ? `On air · ${live.name}` : room ? "Off" : "Checking…"}
-        </span>
-        {live && <span className="annot text-ink-2">{status(view)}</span>}
-      </div>
-      <Presets selected={selected} disabled={!room?.canTune || busy || !view.ready} choose={choose} />
-      <div className="space-y-3 border-t border-line pt-3">
-        {conflict && <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <p className="text-sm">{live ? `${live.name} is now on air.` : "Radio is now off."} Select a station again to change it.</p>
-          <Button variant="outline" size="lg" className="px-3" onClick={() => setDraft(undefined)}>Keep current choice</Button>
-        </div>}
-        {changing && selected && !conflict && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="w-full font-medium sm:w-auto sm:grow">Tune the room to {selected.name}</p>
-            {canStart && <Button size="lg" className="grow px-4 sm:grow-0" disabled={busy || !view.ready}
-              onClick={() => tune(draft?.base ?? room, selected.id, true)}>
-              <Play fill="currentColor" /> Tune &amp; listen
-            </Button>}
-            <Button size="lg" variant={canStart ? "outline" : "default"} className="grow px-3 sm:grow-0"
-              disabled={busy || !view.ready} onClick={() => tune(draft?.base ?? room, selected.id)}>
-              {busy ? "Tuning…" : canStart ? "Tune only" : "Tune for everyone"}
-            </Button>
-          </div>
-        )}
-        {room && !room.canTune && <p className="text-sm text-ink-2">Only {room.tenant ?? "the tenant"} can tune this room.</p>}
-        {view.following ? <Playback radio={radio} view={view} /> :
-          view.capture ? <p>Stop sharing to listen.</p> :
-          live && !changing && <Button size="lg" className="w-full" disabled={busy || !view.ready} onClick={radio.listen}>
-            <Play fill="currentColor" /> Listen to {live.name}
-          </Button>}
-        <div className="flex flex-wrap items-center gap-x-4">
-          <DialogDescription className="min-w-48 flex-1 text-sm text-ink-2">
-            {view.following ? "You follow the room’s station. Muting keeps you connected." :
-              "Listening follows the room’s station. Each broadcaster can see your IP address, even while muted."}
-          </DialogDescription>
-          {live && room?.canTune && <Button size="lg" className="ml-auto px-2" variant="ghost"
-            disabled={busy || !view.ready} onClick={() => tune(room, null)}>Turn off for everyone</Button>}
+
+  function choose(next: Station, base: Snapshot) {
+    if (controlsDisabled || !room?.canTune) return;
+    if (base.generation !== room.generation || base.revision !== room.revision) {
+      setMessage(changed);
+      return;
+    }
+    setMessage("");
+    if (!live) setPreset(next);
+    else if (next !== live) void tune(base, next);
+  }
+  function step(offset: number) {
+    const index = (stations.indexOf(station) + offset + stations.length) % stations.length;
+    if (room) choose(stations[index], room);
+  }
+
+  if (layout.mode === "closed") return launcherHost && createPortal(
+    <Button ref={windowKey} type="button" variant="outline" data-room-radio
+      className="h-11 shrink-0 px-3" onClick={() => switchMode("full")}>
+      <Radio aria-hidden /> Radio
+    </Button>, launcherHost
+  );
+
+  const compact = layout.mode === "mini";
+  const sizeLabel = compact ? "Expand radio" : "Switch to mini player";
+  const windowControls = <>
+    <button ref={windowKey} type="button" className="radio-key radio-window-key" aria-label={sizeLabel}
+      title={sizeLabel} onClick={() => switchMode(compact ? "full" : "mini")}>
+      {compact ? <Maximize2 aria-hidden /> : <PictureInPicture2 aria-hidden />}
+    </button>
+    <button type="button" className="radio-key radio-window-key" aria-label="Close radio"
+      title="Close the player and keep listening" onClick={() => switchMode("closed")}><X aria-hidden /></button>
+  </>;
+  const display = <StationDisplay radio={radio} view={view} station={station} busy={busy} choose={choose} compact={compact} />;
+  const vuMeters = view.skin === "studio-vu" && <RadioVuMeters radio={radioAudible(view) ? radio : undefined} />;
+  const playLabel = live ? "Stop radio for everyone" : "Play radio for everyone";
+  const transport = room?.canTune && <button type="button" className="radio-key radio-transport" aria-label={playLabel} title={playLabel}
+    disabled={controlsDisabled} onClick={() => tune(room, live ? null : station)}>
+    {live ? <Square fill="currentColor" /> : <Play fill="currentColor" />}<span>{live ? "Stop" : "Play"}</span>
+  </button>;
+  const notice = (message || view.notice) && <p role="status" className="border-t border-line px-3 py-2 text-sm text-ink-2">
+    {[message, view.notice].filter(Boolean).join(" ")}
+  </p>;
+  if (compact) return <FloatingRadio skin={view.skin} artwork={!!artwork} position={layout.position}
+    onMove={position => saveLayout({ ...layout, position })} controls={<>{vuMeters}{windowControls}</>}>
+    <div className="radio-mini-body">
+      {display}
+      {transport}
+      <LocalAudio radio={radio} view={view} compact />
+    </div>
+    {notice}
+  </FloatingRadio>;
+
+  const eqButton = <button type="button" className="radio-key" aria-label="Equalizer"
+    {...(!phone && { "aria-expanded": eqOpen, "aria-controls": eqOpen ? eqId : undefined, onClick: () => setEqOpen(!eqOpen) })}>
+    <SlidersVertical aria-hidden /> EQ
+  </button>;
+  const equalizer = <RadioEqualizer id={eqId} eq={view.equalizer} volume={view.deviceVolume ? null : view.volume / 100}
+    available={view.equalizerAvailable} onChange={radio.setEqualizer} />;
+  return <section data-room-radio data-radio-skin={view.skin} data-radio-art={artwork ? true : undefined} aria-label="Room radio" aria-describedby={disclosureId}
+    className="radio-deck @container/radio mx-3 mt-2 max-w-4xl flex-none sm:mx-4 sm:mt-3">
+    <header className="radio-titlebar">
+      <h2 className="annot annot-caps"><Radio aria-hidden /> Room radio</h2>
+      <span className="radio-grille" aria-hidden />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="radio-key radio-skin-key" aria-label={`Player skin, ${selectedSkin.name}`} title="Change player skin">
+            <Paintbrush aria-hidden /><span>Skin</span><ChevronDown aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent data-room-radio align="end" aria-label="Player skins"
+          className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
+          <DropdownMenuRadioGroup value={view.skin}>
+            {playerSkins.map(skin => <DropdownMenuRadioItem key={skin.id} value={skin.id} textValue={skin.name}
+              aria-label={skin.name} onSelect={() => radio.setSkin(skin.id)} className="min-h-11 gap-3">
+              <span aria-hidden className="radio-skin-swatch" data-swatch={skin.id}
+                style={"artwork" in skin ? { backgroundImage: `url("${skin.artwork}")` } : undefined}>
+                {!("artwork" in skin) && <><i /><i /></>}
+              </span>
+              <span><span className="block font-medium">{skin.name}</span>
+                <span className="block text-xs text-ink-2">{skin.finish}</span></span>
+            </DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {phone ? <Dialog open={eqOpen} onOpenChange={setEqOpen}>
+        <DialogTrigger asChild>{eqButton}</DialogTrigger>
+        <DialogContent data-room-radio data-radio-skin={view.skin} data-radio-art={artwork ? true : undefined}
+          aria-describedby={undefined} className="radio-deck radio-eq-dialog @container/radio">
+          <DialogTitle className="sr-only">Your equalizer</DialogTitle>
+          {equalizer}
+        </DialogContent>
+      </Dialog> : eqButton}
+      {windowControls}
+    </header>
+    <div className="radio-main" data-tunable={room?.canTune || undefined}>
+      {artwork && <div aria-hidden className="radio-cover-art" style={{ backgroundImage: `url("${artwork}")` }}>
+        <span>{selectedSkin.name}</span>
+      </div>}
+      {display}
+      {vuMeters}
+      {room?.canTune && <div role="group" aria-label="Room playback" className="radio-room-transport">
+        <span className="annot annot-caps radio-control-label">For the room</span>
+        <div className="radio-keys">
+          <button type="button" className="radio-key radio-step" aria-label="Previous station" title="Previous station"
+            disabled={controlsDisabled} onClick={() => step(-1)}><SkipBack /></button>
+          {transport}
+          <button type="button" className="radio-key radio-step" aria-label="Next station" title="Next station"
+            disabled={controlsDisabled} onClick={() => step(1)}><SkipForward /></button>
         </div>
-        {message && <p role="alert" className="text-sm text-ink-2">{message}</p>}
-        {view.notice && <p role="alert" className="text-sm text-ink-2">{view.notice}</p>}
-      </div>
-      <div className="sr-only" role="status">{live?.name ?? "Off"} · {status(view)}</div>
-    </DialogContent>
-  );
+      </div>}
+      {room?.canTune && view.skin !== "minimal" && <div role="group" aria-label="Station presets" className="radio-memory">
+        <span className="annot annot-caps radio-control-label">Station presets</span>
+        <div className="radio-keys">
+          {stations.map((option, i) => <button type="button" key={option.id} className="radio-key radio-memory-key"
+            aria-label={`Preset ${i + 1}, ${option.name}`} aria-pressed={option === station} title={option.name}
+            disabled={controlsDisabled} onClick={() => choose(option, room)}>{i + 1}</button>)}
+        </div>
+      </div>}
+      <LocalAudio radio={radio} view={view} />
+    </div>
+    {eqOpen && !phone && equalizer}
+    <p id={disclosureId} className={room && !room.canTune ? "px-3 pb-2 text-xs text-ink-2" : "sr-only"}>
+      {room && !room.canTune && <>Only {room.tenant ?? "the tenant"} can tune this room. </>}{streamDisclosure}
+    </p>
+    {notice}
+  </section>;
 }
 
-function Dial({ radio }: { radio: RadioSession }) {
-  const view = useSyncExternalStore(radio.subscribe, radio.get, radio.get);
-  const live = stations.find(s => s.id === view.room?.stationId);
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="lg" className="gap-2 px-3" aria-label={`Radio · ${live?.name ?? "Off"} · ${status(view)}`}>
-          {live ? <RadioBars decorative /> : <Radio aria-hidden />} Radio
-          {live && <span className="hidden text-ink-2 lg:inline">{live.name}</span>}
-          {view.following && (view.deafened || view.muted ? <VolumeX aria-hidden /> : <Headphones aria-hidden />)}
-        </Button>
-      </DialogTrigger>
-      {open && <RadioPanel radio={radio} view={view} />}
-    </Dialog>
-  );
-}
-
-export function RadioDial({ officeId }: { officeId: string }) {
+export function RoomRadio({ officeId, launcherHost }: { officeId: string; launcherHost: HTMLSpanElement | null }) {
   const radio = useContext(RadioContext);
-  return radio?.caller.officeId === officeId ? <Dial key={radio.caller.participantSid} radio={radio} /> : null;
+  return radio?.caller.officeId === officeId ? <Player key={radio.caller.participantSid} radio={radio} launcherHost={launcherHost} /> : null;
 }
 
-function Stop({ radio }: { radio: RadioSession }) {
+function MiniPlayer({ radio }: { radio: RadioSession }) {
   const view = useSyncExternalStore(radio.subscribe, radio.get, radio.get);
-  if (!view.following) return null;
+  const station = stations.find(s => s.id === view.room?.stationId);
+  if (!station) return null;
   return <div className="border-t border-line p-2 text-center">
-    <p className="text-xs text-ink-2">{stations.find(s => s.id === view.room?.stationId)?.name} · {status(view)}</p>
-    <Button size="lg" variant="ghost" onClick={(event) => {
-      const back = event.currentTarget.closest("[data-mini-call]")?.querySelector("a");
-      radio.stop();
-      back?.focus();
-    }}>Stop listening</Button>
+    <p className="text-xs text-ink-2">{station.name} · {status(view)}</p>
+    <Button size="lg" variant="ghost" disabled={view.capture || (!view.enabled && !view.ready)}
+      onClick={view.enabled ? () => radio.stop() : radio.listen}>{view.enabled ? "Stop listening" : "Listen"}</Button>
   </div>;
 }
 
 export function MiniRadio() {
   const radio = useContext(RadioContext);
-  return radio ? <Stop radio={radio} /> : null;
+  return radio ? <MiniPlayer radio={radio} /> : null;
 }

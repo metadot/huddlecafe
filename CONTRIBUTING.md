@@ -104,19 +104,18 @@ link and open it in Mailpit. Magic links are also printed in the Next.js termina
 
 ### Try room radio
 
-Radio is available in every connected call, including in production. With `make dev` running,
-join Common Room, open **Radio** beside **Chat** and choose **Tune & listen** to start Only Hits Gold.
-Choose another cover to change your selection. **Tune only** changes the room station silently.
-In a second browser, join as Alex and choose **Listen** to follow the same broadcast.
-Everyone controls their own volume, mute and **Stop listening**. Only the tenant tunes a personal office.
+With `make dev` running, join Theater as Admin and join the same room as Alex in a second browser.
+Press **Play** in Admin’s room radio. Both callers should hear the station, including someone
+who arrives after playback starts. If a browser needs a gesture for audio, choose **Listen**.
 
-Five moving bars beside a room in the left sidebar and on its home card mean its radio is on.
-The same bars appear on **Radio** inside the room. They stay visible when you mute or stop listening
-and disappear when someone turns off the room station. With reduced motion, the bars stay still.
+Open the station menu or use the previous and next buttons to change presets. The player shows
+the broadcaster’s current song when available. Try muting Alex’s radio. Alex’s meter settles
+while Admin’s keeps moving. **Stop listening** disconnects just that caller. **Stop** under
+**For the room** stops both players and clears the on-air sign from the room list. Only the
+tenant can change a personal office’s station.
 
-Listening connects your browser directly to the [station providers](docs/designs/room-radio.md#listening-sources).
-They see your IP address, including when others retune while you are muted. Stop listening or leave
-to disconnect. The room keeps its station until someone turns it off or the app server restarts.
+Each listening browser connects directly to the station, which can see its IP address, including
+during mute. The room keeps its station until someone switches it off or the app restarts.
 
 Run `pnpm exec playwright test e2e/room-radio.spec.ts` against the development app.
 The tests use the seeded Admin office and Theater. They intercept broadcasts with local test audio.

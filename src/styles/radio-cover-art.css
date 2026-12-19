@@ -1,0 +1,250 @@
+/* Both sleeves use the same working transport and EQ. Their artwork stays
+   outside the controls so the broadcast is legible at every window size. */
+.radio-deck[data-radio-skin="jackie-chan"] {
+  color-scheme: light;
+  --surface: #e3edf1;
+  --canvas: #f2f6f5;
+  --raised: #c2d8e4;
+  --raised-hover: #d7e8f0;
+  --ink: #142f43;
+  --ink-2: #2f4c5c;
+  --ink-3: #435e6c;
+  --line: #839ca8;
+  --key-edge: #304e5d;
+  --accent-text: #972f22;
+  --open: #982e20;
+  --phosphor: #1a4056;
+  --dim-phosphor: #4c6471;
+  --unlit: #c4d5dd;
+  --button-edge: inset 1px 1px #ffffffe6, inset -1px -2px #94acb9;
+  --key-light: #e8f1f5;
+  max-width: 49rem;
+  border: 1px solid #526a77;
+  border-radius: 3px;
+  background: linear-gradient(125deg, #eff4f4, #cbdee7 62%, #eaf1f2);
+  box-shadow: inset 0 0 0 1px #fff9, 0 2px 2px #1114;
+}
+.radio-deck[data-radio-skin="midnight-drive"] {
+  color-scheme: dark;
+  --surface: #101923;
+  --canvas: #0d1622;
+  --raised: #223246;
+  --raised-hover: #2f4558;
+  --ink: #eef6f4;
+  --ink-2: #c2d7df;
+  --ink-3: #a0bac8;
+  --line: #3b5266;
+  --key-edge: #48637b;
+  --accent-text: #9ef2df;
+  --open: #9ef2df;
+  --phosphor: #c0ffeb;
+  --dim-phosphor: #a4d2d0;
+  --unlit: #2b4851;
+  --button-edge: inset 0 1px #7791a938, inset 0 -2px #061021b0;
+  --key-light: #344b5c;
+  max-width: 47rem;
+  border: 1px solid #496475;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #233447, #121c2a 54%, #223447);
+  box-shadow: inset 0 1px #a5bfcd6b, 0 3px 5px #0005;
+}
+
+[data-radio-art] .radio-titlebar { padding: 6px 10px; background: transparent; border-color: var(--line); }
+[data-radio-art] .radio-titlebar h2 {
+  font: 750 15px/1.05 var(--font-geist-sans, system-ui), sans-serif;
+  letter-spacing: -.035em;
+  text-transform: none;
+}
+[data-radio-art] .radio-grille { background: none; }
+[data-radio-art] .radio-main {
+  grid-template: "cover cover" auto "screen screen" auto "transport listener" auto / auto minmax(0, 1fr);
+  padding: 8px 10px 10px;
+}
+[data-radio-art] .radio-main:not([data-tunable]) {
+  grid-template: "cover" auto "screen" auto "listener" auto / minmax(0, 1fr);
+}
+.radio-cover-art {
+  grid-area: cover;
+  position: relative;
+  overflow: hidden;
+  align-self: stretch;
+  min-height: 64px;
+  isolation: isolate;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.radio-cover-art > span {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  max-width: 6.4ch;
+  color: #173746;
+  font: italic 900 27px/.84 "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  letter-spacing: -.045em;
+  text-transform: uppercase;
+}
+[data-radio-skin="jackie-chan"] .radio-cover-art {
+  border: 1px solid #6d8d9e;
+  background-color: #a5c5d3;
+  background-position: right 39%;
+  background-size: auto 168%;
+}
+[data-radio-skin="jackie-chan"] .radio-cover-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, transparent 80px, #a5c5d3 143px);
+}
+[data-radio-skin="jackie-chan"] .radio-cover-art > span {
+  color: #17374d;
+  text-shadow: 1px 1px #f7f5e8, 2px 2px #de624b;
+}
+[data-radio-skin="midnight-drive"] .radio-cover-art {
+  border: 1px solid #527079;
+  border-radius: 4px;
+  background-color: #111b2a;
+  background-size: cover;
+  background-position: center 60%;
+}
+[data-radio-skin="midnight-drive"] .radio-cover-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(85deg, #081421eb, #0c172b55 50%, transparent 82%);
+}
+[data-radio-skin="midnight-drive"] .radio-cover-art > span {
+  max-width: 8ch;
+  color: #ffe3d3;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  text-transform: none;
+  text-shadow: 1px 2px 3px #0a1222, 0 0 8px #372536;
+}
+
+[data-radio-art] .radio-screen {
+  display: grid;
+  grid-template: "digits program" auto "digits meter" auto / auto minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--key-edge);
+  background: var(--canvas);
+}
+[data-radio-art] .radio-readout { grid-area: digits; align-self: stretch; }
+[data-radio-art] .radio-program { grid-area: program; }
+[data-radio-art] .radio-station[data-live="true"] { font-size: 12px; color: var(--ink-2); }
+[data-radio-art] .radio-track { color: var(--ink); font-size: 15px; line-height: 1.22; }
+[data-radio-art] .radio-signal[data-live="true"] > span { background: var(--open); }
+[data-radio-art] .radio-spectrum { grid-area: meter; width: 100%; --plot-height: 28px; }
+[data-radio-skin="jackie-chan"] .radio-spectrum > span {
+  background: linear-gradient(to top, #39596c 0 72%, #a13624 72% 100%) bottom / 100% var(--plot-height) no-repeat;
+}
+[data-radio-skin="midnight-drive"] .radio-spectrum > span {
+  background: linear-gradient(to top, #60d3cf, #b5f3dc 70%, #ffe1a4 80%, #ffab90) bottom / 100% var(--plot-height) no-repeat;
+}
+[data-radio-art] .radio-key {
+  border: 1px solid var(--key-edge);
+  background: linear-gradient(var(--key-light), var(--raised));
+  box-shadow: var(--button-edge);
+  color: var(--ink);
+}
+[data-radio-art] .radio-key:enabled:hover { background: var(--raised-hover); }
+[data-radio-art] .radio-key:enabled:active { box-shadow: inset 0 1px 2px #0005; }
+[data-radio-art] .radio-key:is([aria-pressed="true"], [aria-expanded="true"]) { border-color: var(--accent-text); color: var(--accent-text); }
+[data-radio-art] .radio-key.radio-transport,
+[data-radio-art] .radio-memory-key[aria-pressed="true"] { background: var(--accent-text); color: var(--canvas); box-shadow: none; }
+[data-radio-art] .radio-transport svg { color: inherit; }
+[data-radio-skin="jackie-chan"] .radio-key { border-radius: 1px; }
+[data-radio-skin="midnight-drive"] .radio-key { border-radius: 5px; }
+[data-radio-art] .radio-memory-key { min-width: 26px; padding-inline: 5px; font-variant-numeric: tabular-nums; }
+[data-radio-art] .radio-eq { border-color: var(--key-edge); padding: 6px 10px 10px; }
+[data-radio-art] .radio-eq-bank { background: var(--canvas); border-color: var(--line); }
+[data-radio-art] .radio-band input::-webkit-slider-thumb {
+  background: linear-gradient(var(--key-light) 40%, var(--accent-text) 40% 62%, var(--raised) 62%);
+}
+[data-radio-art] .radio-band input::-moz-range-thumb {
+  background: linear-gradient(var(--key-light) 40%, var(--accent-text) 40% 62%, var(--raised) 62%);
+}
+
+@container radio (min-width: 35rem) {
+  [data-radio-art] .radio-memory { display: block; }
+  [data-radio-skin="jackie-chan"] .radio-main {
+    grid-template: "screen screen cover" auto "transport memory cover" auto "listener listener cover" auto / auto minmax(0, 1fr) 36%;
+  }
+  [data-radio-skin="jackie-chan"] .radio-main:not([data-tunable]) {
+    grid-template: "screen cover" auto "listener cover" auto / minmax(0, 1fr) 36%;
+  }
+  [data-radio-skin="jackie-chan"] .radio-cover-art { min-height: 142px; background-size: cover; background-position: 68% 40%; }
+  [data-radio-skin="jackie-chan"] .radio-cover-art::before { display: none; }
+  [data-radio-skin="jackie-chan"] .radio-cover-art > span { left: 8px; bottom: 10px; font-size: clamp(23px, 4.4cqi, 36px); }
+  [data-radio-skin="jackie-chan"] .radio-memory { justify-self: end; }
+  [data-radio-skin="jackie-chan"] .radio-listener {
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding-top: 5px;
+    border-top: 1px solid var(--line);
+  }
+  [data-radio-skin="jackie-chan"] .radio-listener .radio-control-label { margin: 0; }
+  [data-radio-skin="midnight-drive"] .radio-main {
+    grid-template: "cover cover cover" minmax(128px, auto) "transport memory listener" auto / auto minmax(0, 1fr) auto;
+  }
+  [data-radio-skin="midnight-drive"] .radio-main:not([data-tunable]) {
+    grid-template: "cover" minmax(128px, auto) "listener" auto / minmax(0, 1fr);
+  }
+  [data-radio-skin="midnight-drive"] .radio-cover-art { background-size: 76% auto; background-position: right 53%; }
+  [data-radio-skin="midnight-drive"] .radio-cover-art > span {
+    left: auto;
+    right: 14px;
+    bottom: 8px;
+    text-align: right;
+    font-size: 29px;
+  }
+  [data-radio-skin="midnight-drive"] .radio-screen {
+    grid-area: cover;
+    z-index: 1;
+    align-self: stretch;
+    width: 57%;
+    padding: 10px 4% 10px 13px;
+    border: 0;
+    background: linear-gradient(90deg, #0c1726f5, #0c1726df 80%, #0c172600);
+  }
+  [data-radio-skin="midnight-drive"] .radio-memory { justify-self: center; }
+}
+@media (pointer: coarse) {
+  /* Give all five 44px preset keys their own space on a small tablet. */
+  @container radio (35rem <= width < 43rem) {
+    [data-radio-skin="jackie-chan"] .radio-main[data-tunable] {
+      grid-template: "screen cover" auto "transport cover" auto "memory cover" auto "listener listener" auto / minmax(0, 1fr) 40%;
+    }
+    [data-radio-skin="jackie-chan"] .radio-memory { justify-self: start; }
+    [data-radio-skin="midnight-drive"] .radio-main[data-tunable] {
+      grid-template: "cover cover" minmax(128px, auto) "transport memory" auto "listener listener" auto / minmax(0, 1fr) auto;
+    }
+    [data-radio-skin="midnight-drive"] .radio-memory { justify-self: end; }
+  }
+  @container radio (max-width: 25rem) {
+    [data-radio-art] .radio-step { display: none; }
+  }
+}
+@container radio (max-width: 39rem) {
+  [data-radio-art] .radio-listen-label { display: none; }
+}
+@container radio (max-width: 25rem) {
+  [data-radio-art] .radio-main { padding: 5px 7px 8px; gap: 5px; }
+  [data-radio-art] .radio-titlebar { padding: 4px 7px; }
+  [data-radio-art] .radio-cover-art { min-height: 55px; }
+  [data-radio-art] .radio-cover-art > span { font-size: 22px; left: 7px; bottom: 7px; }
+  [data-radio-art] .radio-screen { padding: 5px 7px; }
+  [data-radio-art] .radio-spectrum { --plot-height: 12px; }
+  [data-radio-art] .radio-track { font-size: 13px; }
+}
+
+.radio-skin-swatch:is([data-swatch="jackie-chan"], [data-swatch="midnight-drive"]) { background-size: cover; background-position: center; }
+.radio-skin-swatch[data-swatch="jackie-chan"] { background-color: #bbd4e0; border-color: #839ca8; }
+.radio-skin-swatch[data-swatch="midnight-drive"] { background-color: #152837; border-color: #58798a; }
+@media (forced-colors: active) {
+  [data-radio-art] .radio-cover-art > span { background: Canvas; color: CanvasText; text-shadow: none; }
+  [data-radio-art] .radio-spectrum > span { background: CanvasText; }
+}

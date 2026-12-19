@@ -1,0 +1,207 @@
+/* Studio VU: walnut cheeks, a graphite faceplate and two backlit instruments. */
+.radio-deck[data-radio-skin="studio-vu"] {
+  color-scheme: dark;
+  --ink: #f2e8d1;
+  --ink-2: #ddd0b8;
+  --ink-3: #c3b8a3;
+  --surface: #252725;
+  --raised: #303330;
+  --raised-hover: #42443e;
+  --canvas: #191c1a;
+  --line: #52534c;
+  --key-edge: #737367;
+  --accent-text: #f0c788;
+  --phosphor: #f2d4a1;
+  --dim-phosphor: #c8bb9e;
+  --unlit: #393c32;
+  --open: #e8bc79;
+  max-width: 50rem;
+  border: 1px solid #514234;
+  border-radius: 5px;
+  background: linear-gradient(118deg, #353733, #272a27 43%, #202321 76%, #30322d);
+  box-shadow: inset 0 1px #b8b5a862, inset 0 -2px #131614, 0 3px 5px #0005;
+}
+section.radio-deck[data-radio-skin="studio-vu"] {
+  position: relative;
+  padding-inline: 8px;
+}
+section.radio-deck[data-radio-skin="studio-vu"]::before,
+section.radio-deck[data-radio-skin="studio-vu"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 8px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(93deg, transparent 0 1px, #2c140e60 2px, transparent 3px 5px),
+    linear-gradient(90deg, #554031, #aa805c 29%, #785238 65%, #473127);
+  box-shadow: inset 0 1px #dcad7e80, inset 0 -2px #291c14;
+}
+section.radio-deck[data-radio-skin="studio-vu"]::before { left: 0; }
+section.radio-deck[data-radio-skin="studio-vu"]::after { right: 0; }
+[data-radio-skin="studio-vu"] .radio-titlebar {
+  padding: 7px 12px 6px;
+  gap: 7px;
+  border-bottom: 1px solid #131613;
+  background: transparent;
+  box-shadow: 0 1px #70726655;
+}
+[data-radio-skin="studio-vu"] .radio-titlebar h2 {
+  font: italic 650 19px/1 Georgia, serif;
+  letter-spacing: -.045em;
+  text-transform: none;
+}
+[data-radio-skin="studio-vu"] .radio-grille {
+  flex: 0 1 48px;
+  margin-inline: 4px auto;
+  height: 7px;
+  background: repeating-linear-gradient(105deg, #121513 0 2px, #65675c 2.5px, transparent 3px 5px);
+}
+[data-radio-skin="studio-vu"] .radio-main {
+  grid-template: "meters meters" auto "screen screen" auto "transport listener" auto / auto minmax(0, 1fr);
+  gap: 7px 10px;
+  padding: 10px 12px;
+}
+[data-radio-skin="studio-vu"] .radio-main:not([data-tunable]) {
+  grid-template: "meters" auto "screen" auto "listener" auto / minmax(0, 1fr);
+}
+.radio-vu-bank {
+  grid-area: meters;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+}
+.radio-vu-housing {
+  padding: 3px;
+  border: 1px solid #10120f;
+  border-radius: 4px;
+  background: linear-gradient(#111310, #3c3d35);
+  box-shadow: 0 1px #75776a, 0 -1px #171a15;
+}
+.radio-vu-face {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 1px;
+  color: #34291c;
+  background: radial-gradient(ellipse at 50% 80%, #fff1c7 6%, #f2dbac 65%, #c7a777 100%);
+  box-shadow: inset 0 2px 4px #5835149c, inset 0 0 0 1px #573c1b68;
+  forced-color-adjust: none;
+}
+.radio-vu-face canvas { display: block; width: 100%; height: 100%; }
+.radio-vu-unit, .radio-vu-channel { position: absolute; }
+.radio-vu-unit {
+  left: 50%;
+  bottom: 20%;
+  transform: translateX(-50%);
+  font: 700 9cqw/1 Georgia, serif;
+  letter-spacing: -.08em;
+}
+.radio-vu-channel {
+  left: 8%;
+  bottom: 8%;
+  font: 700 max(8px, 4.5cqw)/1 var(--font-geist-mono, ui-monospace), monospace;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.radio-vu-needle {
+  position: absolute;
+  left: calc(50% - 1px);
+  width: 2px;
+  transform-origin: center bottom;
+  transform: rotate(var(--vu-angle, -45deg));
+  transition: transform 300ms cubic-bezier(.2, .75, .35, 1);
+  background: linear-gradient(#9f3825 0 12%, #221e18 13%);
+  clip-path: polygon(36% 0, 75% 0, 100% 100%, 0 100%);
+}
+.radio-vu-hub {
+  position: absolute;
+  width: 27%;
+  aspect-ratio: 1;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  border: 1px solid #3c382c;
+  border-radius: 50%;
+  background: linear-gradient(#5f5b49, #25281f 30%);
+}
+.radio-vu-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(155deg, #ffffff28, transparent 45%);
+  box-shadow: inset 0 -2px 3px #805e3438;
+}
+[data-radio-skin="studio-vu"] .radio-screen {
+  align-self: stretch;
+  padding: 8px 12px;
+  border: 1px solid #11150f;
+  border-radius: 3px;
+  background: linear-gradient(145deg, #1e241e, #131815);
+  box-shadow: inset 0 2px 4px #070a0780, 0 1px #686a60;
+}
+[data-radio-skin="studio-vu"] .radio-key {
+  border-radius: 3px;
+  background: linear-gradient(#3b3e38, #292c28);
+  box-shadow: inset 0 1px #b9b9a727, 0 1px 1px #131612;
+}
+[data-radio-skin="studio-vu"] .radio-key:enabled:hover { background: var(--raised-hover); }
+[data-radio-skin="studio-vu"] .radio-key:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--accent-text);
+  border-color: #ab8e60;
+  background: #242720;
+}
+[data-radio-skin="studio-vu"] .radio-transport,
+[data-radio-skin="studio-vu"] .radio-transport:enabled:hover {
+  border-color: #b49d79;
+  background: linear-gradient(#ebdabb, #c6af89);
+  color: #2e281e;
+}
+[data-radio-skin="studio-vu"] .radio-transport svg { color: inherit; }
+[data-radio-skin="studio-vu"] .radio-listen-label { display: none; }
+[data-radio-skin="studio-vu"] .radio-volume { width: clamp(44px, 10cqw, 80px); }
+[data-radio-skin="studio-vu"] .radio-signal > span { border-radius: 50%; }
+[data-radio-skin="studio-vu"] .radio-signal[data-live="true"] > span { box-shadow: 0 0 5px #e9b95680; }
+[data-radio-skin="studio-vu"] .radio-track { color: var(--phosphor); }
+[data-radio-skin="studio-vu"] .radio-memory-key { min-width: 26px; }
+.radio-skin-swatch[data-swatch="studio-vu"] {
+  justify-content: center;
+  gap: 2px;
+  border-inline: 3px solid #795237;
+  background: #2b2f28;
+}
+.radio-skin-swatch[data-swatch="studio-vu"] i {
+  width: 15px;
+  height: 10px;
+  border: 1px solid #1d211b;
+  border-radius: 1px;
+  background: linear-gradient(65deg, transparent 48%, #382b1c 49% 55%, transparent 56%), #ebd4a5;
+}
+@container radio (min-width: 29rem) {
+  [data-radio-skin="studio-vu"] .radio-main {
+    grid-template: "meters screen" auto "transport listener" auto / minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  [data-radio-skin="studio-vu"] .radio-main:not([data-tunable]) {
+    grid-template: "meters screen" auto "meters listener" auto / minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}
+@container radio (min-width: 40rem) {
+  [data-radio-skin="studio-vu"] .radio-main {
+    grid-template: "meters meters screen" auto "transport memory listener" auto / auto minmax(0, 1fr) minmax(0, .82fr);
+    gap: 10px 16px;
+  }
+  [data-radio-skin="studio-vu"] .radio-memory { display: block; justify-self: end; }
+}
+@container radio (max-width: 24rem) {
+  [data-radio-skin="studio-vu"] .radio-titlebar { padding: 4px 6px; gap: 4px; }
+  [data-radio-skin="studio-vu"] .radio-titlebar h2 { margin-inline-end: auto; font-size: 16px; }
+  [data-radio-skin="studio-vu"] .radio-titlebar .radio-key { flex: none; }
+  [data-radio-skin="studio-vu"] .radio-grille { display: none; }
+  [data-radio-skin="studio-vu"] .radio-main { padding: 6px; gap: 5px; }
+  [data-radio-skin="studio-vu"] .radio-screen { padding: 5px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radio-vu-needle { transition: none; }
+}

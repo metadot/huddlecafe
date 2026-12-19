@@ -113,8 +113,9 @@ test("the dial has five unique broadcasts and no URL provided by a caller is pla
   assert.equal(stations.length, 5);
   assert.equal(new Set(stations.map(s => s.id)).size, 5);
   assert.equal(new Set(stations.map(s => s.stream)).size, 5);
-  const { radio, players, accept } = playback();
+  const { radio, players, accept } = playback(null);
   t.after(() => radio.dispose());
+  radio.stop();
   for (const [i, station] of stations.entries()) {
     assert.equal(new URL(station.stream).protocol, "https:");
     accept({ revision: i + 2, stationId: station.id, stream: "https://example.org/ignored" });
@@ -124,7 +125,7 @@ test("the dial has five unique broadcasts and no URL provided by a caller is pla
     assert.equal(player.src, station.stream);
     assert.ok(!player.loop && !player.onloadedmetadata, "live audio never loops or seeks");
     player.onended();
-    assert.equal(radio.get().following, false);
+    assert.equal(radio.get().enabled, false);
     assert.equal(player.src, "");
   }
   accept({ revision: 100, stationId: "https://example.org/not-a-station" });
@@ -132,8 +133,8 @@ test("the dial has five unique broadcasts and no URL provided by a caller is pla
   assert.equal(players.length, 5);
 });
 
-function playback() {
-  const { RadioSession } = loader({})("src/lib/room-radio/session.ts");
+function playback(initialStation = "9128", stubs = {}) {
+  const { RadioSession } = loader(stubs)("src/lib/room-radio/session.ts");
   const players = [];
   const radio = new RadioSession({ officeId: "office", participantSid: "PA_1" }, () => {
     const player = { muted: false, pause() { this.paused=true; }, load() {}, removeAttribute() { this.src = ""; },
@@ -143,36 +144,216 @@ function playback() {
   });
   const snapshot = { success: true, generation: "one", revision: 1, stationId: "9128", lastOffRevision: 0, canTune: true, tenant: null };
   const accept = (patch={}) => radio.accept({ ...snapshot, ...patch }, { wall: Date.now(), monotonic: performance.now() });
-  accept();
+  accept({ stationId: initialStation });
   return { radio, players, accept };
 }
 
-test("no preview, mute follows retunes, Stop wins late playback and missed Off revokes consent", async (t) => {
-  const { radio, players, accept } = playback();
+test("a suspended graph keeps native sound, then uses one filtered output until Stop", (t) => {
+  const connections = [];
+  const disconnected = [];
+  const node = name => ({ name, connect(next) { connections.push([this, next]); }, disconnect() { disconnected.push(this); } });
+  const param = () => ({ value: 0, setTargetAtTime(value) { this.value = value; } });
+  const source = node("radio"), preamp = { ...node("preamp"), gain: param() };
+  const analyser = { ...node("meter"), frequencyBinCount: 2048, getByteFrequencyData() {} };
+  const filters = [];
+  const context = Object.assign(new EventTarget(), {
+    state: "suspended", sampleRate: 48000, currentTime: 1, destination: node("speakers"),
+    createGain: () => preamp,
+    createBiquadFilter() {
+      const filter = { ...node("band"), frequency: param(), Q: param(), gain: param() };
+      filters.push(filter);
+      return filter;
+    },
+    createAnalyser: () => analyser,
+    createMediaElementSource(element) {
+      assert.equal(element, players[0]);
+      return source;
+    },
+  });
+  const { radio, players } = playback("gold", {
+    "@/lib/audio/chat-sounds": { sharedAudioContext: () => context, primeChatSounds() {} },
+  });
   t.after(() => radio.dispose());
-  assert.equal(players.length,0);
-  radio.listen();
+  players[0].onplaying();
+  assert.equal(radio.readSpectrum(), null);
+  assert.ok(!connections.some(([from]) => from === source));
+  assert.equal(radio.get().playing, true);
+  context.state = "running";
+  context.dispatchEvent(new Event("statechange"));
+  const bandGains = () => filters.map(f => f.gain.value);
+  assert.deepEqual(bandGains(), [5, 4, 3, 1, 0, 0, 0, 1, 2, 2], "the ten displayed gains reach the speakers at 25% volume");
+  assert.deepEqual(filters.map(f => f.frequency.value), [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]);
+  assert.deepEqual([filters[0].type, filters.at(-1).type], ["lowshelf", "highshelf"]);
+  radio.volume(100);
+  assert.deepEqual(bandGains(), Array(10).fill(0));
+  radio.volume(50);
+  assert.deepEqual(bandGains(), [3, 3, 2, 1, 0, 0, 0, 1, 1, 2]);
+  const path = [preamp, ...filters, analyser, context.destination];
+  assert.deepEqual(connections, [...path.slice(0, -1).map((from, i) => [from, path[i + 1]]), [source, preamp]]);
+  const eq = { enabled: true, preset: "Custom", custom: { preamp: -6, bands: [0, 0, 0, 0, 0, 0, -12, 0, 0, 0] } };
+  radio.setEqualizer(eq);
+  radio.volume(25);
+  assert.deepEqual(bandGains(), eq.custom.bands);
+  assert.equal(preamp.gain.value, 10 ** (-6 / 20));
+  radio.setEqualizer({ ...eq, enabled: false, preset: "Loudness" });
+  assert.equal(preamp.gain.value, 1);
+  assert.ok(filters.every(f => f.gain.value === 0));
+  assert.equal(radio.readSpectrum().length, 24);
+  radio.readSpectrum();
+  assert.equal(connections.filter(([, to]) => to === context.destination).length, 1);
+  radio.stop();
+  assert.deepEqual(disconnected, [source, ...path.slice(0, -1)]);
+  assert.equal(radio.readSpectrum(), null);
+});
+
+test("Loudness is the default EQ preset and every named preset defines its full sound", () => {
+  const { curves, activeCurve, isEqualizer, readPlayerSettings } = loader({})("src/lib/room-radio/player-settings.ts");
+  const initial = readPlayerSettings().equalizer;
+  assert.deepEqual(initial, { preset: "Loudness", enabled: true });
+  assert.deepEqual(activeCurve(initial, 0.25), { preamp: 0, bands: [5, 4, 3, 1, 0, 0, 0, 1, 2, 2] });
+  assert.deepEqual(activeCurve(initial, 1), curves.Flat);
+  assert.deepEqual(activeCurve(initial, null), { preamp: -4, bands: [3, 3, 2, 1, 0, 0, 0, 1, 1, 2] });
+  for (const [name, curve] of Object.entries(curves)) {
+    const eq = { preset: name, enabled: false };
+    assert.ok(isEqualizer(eq));
+    assert.deepEqual(activeCurve(eq, 0), curve);
+    if (name !== "Loudness") assert.deepEqual(activeCurve(eq, 1), curve);
+  }
+  for (const patch of [{ enabled: 1 }, { preset: "Custom" }, { preset: "unknown" }, { preset: "constructor" }]) {
+    assert.equal(isEqualizer({ ...initial, ...patch }), false);
+  }
+  for (const patch of [{ bands: [1] }, { bands: Array(10) }, { bands: Array(10).fill(NaN) }, { preamp: 13 }]) {
+    assert.equal(isEqualizer({ ...initial, custom: { ...curves.Flat, ...patch } }), false);
+  }
+});
+
+test("the VU tap reads rectified stereo levels against the printed scale and releases only its branch", () => {
+  const { createVuMeter } = loader({})("src/lib/room-radio/vu-meter.ts");
+  const wires = [], removed = [];
+  const node = name => ({
+    name,
+    connect(to, output = 0) { wires.push([name, output, to.name]); },
+    disconnect(to) { removed.push([name, to?.name]); },
+  });
+  const stereo = node("stereo"), splitter = node("split"), analysers = [];
+  const amplitudes = [10 ** (-18 / 20), 0]; // a -18 dBFS sine is the 0 VU scale mark
+  const output = { ...node("output"), context: {
+    createGain: () => stereo,
+    createChannelSplitter(channels) { assert.equal(channels, 2); return splitter; },
+    createAnalyser() {
+      const channel = analysers.length;
+      const analyser = { ...node("channel" + channel), getFloatTimeDomainData(samples) {
+        for (let i = 0; i < samples.length; i++) samples[i] = amplitudes[channel] * Math.sin(2 * Math.PI * i / 64);
+      } };
+      analysers.push(analyser);
+      return analyser;
+    },
+  } };
+  const meter = createVuMeter(output);
+  assert.deepEqual([stereo.channelCount, stereo.channelCountMode, stereo.channelInterpretation], [2, "explicit", "speakers"]);
+  assert.deepEqual(wires, [["output", 0, "stereo"], ["stereo", 0, "split"],
+    ["split", 0, "channel0"], ["split", 1, "channel1"]]);
+  const [left, right] = meter.read();
+  assert.ok(Math.abs(left - 10 ** (-3 / 20)) < .002, "0 VU is below the +3 VU end stop");
+  assert.equal(right, 0);
+  amplitudes.splice(0, 2, 0, 1);
+  assert.deepEqual(Array.from(meter.read()), [0, 1], "right channel clamps at the end stop");
+  meter.dispose();
+  assert.deepEqual(removed, [["output", "stereo"], ["stereo", undefined], ["split", undefined],
+    ["channel0", undefined], ["channel1", undefined]]);
+});
+
+test("old Loudness selections restore Loudness, and only hand-edited gains create a personal preset", t => {
+  const { curves, readPlayerSettings, savePlayerSetting } = loader({})("src/lib/room-radio/player-settings.ts");
+  const storage = new Map();
+  globalThis.window = { localStorage: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  } };
+  t.after(() => { delete globalThis.window; });
+  const restore = old => {
+    storage.set("huddlecafe.radio.eq", JSON.stringify(old));
+    return readPlayerSettings().equalizer;
+  };
+  const custom = { bands: curves.Warm.bands, preamp: -5 };
+  assert.deepEqual(restore({ ...curves.Warm, enabled: false, loudness: true }), { enabled: false, preset: "Loudness" });
+  assert.deepEqual(restore({ ...custom, enabled: true, loudness: true }), { enabled: true, preset: "Loudness", custom });
+  assert.deepEqual(restore({ ...curves.Flat, enabled: true, loudness: false }), { enabled: true, preset: "Flat" });
+  assert.deepEqual(restore({ ...curves.Flat, enabled: true }), { enabled: true, preset: "Loudness" });
+  assert.deepEqual(restore({ ...curves.Warm, enabled: true }), { enabled: true, preset: "Warm" });
+  assert.deepEqual(restore({ ...custom, enabled: false }), { enabled: false, preset: "Custom", custom });
+  for (const preset of [...Object.keys(curves), "Custom"]) {
+    const saved = { enabled: false, preset, custom };
+    savePlayerSetting("equalizer", saved);
+    assert.deepEqual(readPlayerSettings().equalizer, saved);
+  }
+});
+
+test("room transport starts, retunes and stops playback, while a local stop survives later broadcasts", async (t) => {
+  const { radio, players, accept } = playback(null);
+  const { radioAudible } = loader({})("src/lib/room-radio/session.ts");
+  t.after(() => radio.dispose());
+  assert.equal(players.length, 0);
+  accept({ revision: 2, stationId: "gold" });
+  assert.equal(players.length, 1, "a room tune starts audio without a local Listen");
+  const audible = () => radioAudible(radio.get());
+  assert.equal(audible(), false, "still buffering");
+  players[0].onplaying();
+  assert.equal(audible(), true);
+  players[0].onwaiting();
+  assert.equal(audible(), false);
+  players[0].onplaying();
+  radio.volume(0);
+  assert.equal(audible(), false);
+  radio.volume(25);
+  assert.equal(audible(), true);
+  radio.deafen(true);
+  assert.equal(audible(), false);
+  radio.deafen(false);
   radio.mute();
-  accept({ revision: 2, stationId: "radio-fish" });
-  assert.equal(players[0].src,"");
-  assert.equal(players[1].muted,true);
+  accept({ revision: 3, stationId: "radio-fish" });
+  assert.equal(players[0].src, "");
+  assert.equal(players[1].muted, true);
+  players[1].onplaying();
+  assert.equal(audible(), false);
   players[0].reject(Error("obsolete"));
   await Promise.resolve();
-  assert.equal(radio.get().following,true);
-  radio.deafen(true);
-  radio.deafen(false);
-  assert.equal(players[1].muted,true);
-  accept({ revision:4, lastOffRevision:3, stationId:"jazz-fm" });
-  assert.equal(players.length,2);
-  assert.equal(radio.get().following,false);
-  radio.listen();
+  assert.equal(radio.get().enabled, true);
+  radio.mute();
+  assert.equal(audible(), true);
+  // Off and a subsequent Play of the same preset can arrive in one read.
+  accept({ revision: 5, lastOffRevision: 4, stationId: "radio-fish" });
+  assert.equal(players[1].src, "");
+  assert.equal(players.length, 3);
+  assert.equal(audible(), false);
+  accept({ revision: 6, lastOffRevision: 6, stationId: null });
+  assert.equal(players[2].src, "");
+  accept({ revision: 7, lastOffRevision: 6, stationId: "gold" });
+  assert.equal(players.length, 4);
   radio.stop();
-  players[2].resolve();
+  players[3].resolve();
   await Promise.resolve();
-  assert.equal(players[2].src,"");
-  assert.equal(radio.get().following,false);
-  accept({revision:5,lastOffRevision:3});
-  assert.equal(players.length,3);
+  accept({ revision: 9, lastOffRevision: 8, stationId: "jazz-fm" });
+  assert.equal(players.length, 4);
+  assert.equal(radio.get().enabled, false);
+  assert.equal(audible(), false);
+});
+
+test("joining a broadcast attempts playback once, and a blocked browser can start it with Listen", async (t) => {
+  const { radio, players, accept } = playback();
+  t.after(() => radio.dispose());
+  assert.equal(players.length, 1);
+  players[0].reject(new DOMException("User gesture required", "NotAllowedError"));
+  await Promise.resolve();
+  assert.equal(players[0].src, "");
+  assert.equal(radio.get().playing, false);
+  assert.match(radio.get().notice, /Choose Listen/);
+  accept();
+  assert.equal(players.length, 1);
+  radio.listen();
+  players[1].onplaying();
+  assert.equal(radio.get().playing, true);
+  assert.equal(radio.get().notice, "");
 });
 
 test("a capture releases the source before the picker, cancellation never resumes it, old reads cannot revive a session", (t) => {
@@ -188,7 +369,7 @@ test("a capture releases the source before the picker, cancellation never resume
   radio.listen();
   accept({generation:"two",revision:0,stationId:null});
   assert.equal(players[1].src,"");
-  assert.equal(radio.get().following,false);
+  assert.equal(radio.get().enabled,false);
   radio.accept({success:true,generation:"two",revision:5,stationId:"radio-fish",lastOffRevision:0}, {wall:Date.now()-50000, monotonic:performance.now()});
   radio.listen();
   assert.equal(players.length,2);
@@ -208,7 +389,7 @@ test("the optional radio budget cannot queue or displace call work", async (t) =
 });
 
 test("a shared audio track still blocks listening after the picture ends", (t) => {
-  const { radio, players } = playback();
+  const { radio, players, accept } = playback(null);
   const cleanup = [];
   globalThis.window = new EventTarget();
   globalThis.document = new EventTarget();
@@ -232,6 +413,7 @@ test("a shared audio track still blocks listening after the picture ends", (t) =
   });
   const room = Object.assign(new EventEmitter(), { localParticipant });
   const { beginPicker } = useRadioRuntime(room, "office", "PA_1", false);
+  accept({ revision: 2 });
   radio.listen();
   assert.equal(players.length, 0);
   const finish = beginPicker();
@@ -254,7 +436,7 @@ test("a browser pause stops following, including across a retune", (t) => {
   radio.listen();
   players[0].onplaying();
   players[0].onpause?.();
-  assert.equal(radio.get().following, false);
+  assert.equal(radio.get().enabled, false);
   accept({ revision: 2, stationId: "gold" });
   assert.equal(players.length, 1);
 });
@@ -268,7 +450,7 @@ test("a refusal with an empty response body still revokes listening consent", as
   await radio.refresh();
   requests.mock.mockImplementation(async () => Response.json(before));
   await radio.refresh();
-  assert.equal(radio.get().following, false);
+  assert.equal(radio.get().enabled, false);
   assert.equal(players.length, 1);
 });
 
@@ -282,7 +464,7 @@ test("a denied tune disconnects before the next read and a later recovery stays 
   players[0].onplaying();
   const read = radio.refreshAfterChange({ success: false, code: "RADIO_FORBIDDEN" });
   assert.equal(players[0].src, "");
-  assert.equal(radio.get().following, false);
+  assert.equal(radio.get().enabled, false);
   assert.equal(radio.get().room, null);
   pending.resolve(new Response(null, { status: 503 }));
   await read;
@@ -313,13 +495,13 @@ test("only server hints for this office trigger fresh reads, and expiry is measu
   t.mock.timers.tick(37999);
   assert.equal(radio.get().playing, true);
   t.mock.timers.tick(1);
-  assert.equal(radio.get().following, false);
+  assert.equal(radio.get().enabled, false);
   assert.equal(players[0].src, "");
 });
 
 // A server hint often wins the race against the caller's own action response.
-// Tune & listen must await a read that started after the change was confirmed.
-test("a pending hint read cannot lose a tune-and-listen click", async (t) => {
+// Playback must use the read that started after the change was confirmed.
+test("a pending hint read cannot undo playback after a room tune", async (t) => {
   const { radio, players } = playback();
   t.after(() => radio.dispose());
   const old = Promise.withResolvers();
@@ -329,11 +511,71 @@ test("a pending hint read cannot lose a tune-and-listen click", async (t) => {
   requests.mock.mockImplementation(async () => Response.json({ ...before, revision: 2, stationId: "gold" }));
   await radio.refreshAfterChange();
   assert.equal(radio.get().room.stationId, "gold");
-  assert.equal(players.length, 0);
-  radio.listen();
+  assert.equal(players[0].src, "");
   old.resolve(Response.json(before));
   await hint;
-  assert.equal(players.length, 1);
-  assert.equal(players[0].src, "https://cdn.onlyhitsradio.net/gold");
-  assert.equal(players[0].crossOrigin, "anonymous");
+  assert.equal(players.length, 2);
+  assert.equal(players[1].src, "https://cdn.onlyhitsradio.net/gold");
+  assert.equal(players[1].crossOrigin, "anonymous");
+});
+
+test("track lookups use each preset’s public title, share requests and recover from missing metadata", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100000 });
+  const { nowPlaying } = loader({})("src/lib/room-radio/now-playing.ts");
+  const payloads = {
+    "gold.json": { text: "Gold artist - Gold song" },
+    "onlyhits.json": { text: "Pop artist - Pop song" },
+    "live.php": { now: { title: "Jazz artist - Jazz song" } },
+    "status.json": { song: "Fish artist - Fish song" },
+    status: { current_track: { title: "Ambient artist - Ambient song" } },
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(init.redirect, "error");
+    return Response.json(payloads[new URL(url).pathname.split("/").at(-1)]);
+  });
+  const presets = ["gold", "only-hits", "jazz-fm", "radio-fish", "9128"];
+  const titles = await Promise.all([...presets, "gold"].map(nowPlaying));
+  assert.deepEqual(titles, ["Gold", "Pop", "Jazz", "Fish", "Ambient", "Gold"].map(name => name + " artist - " + name + " song"));
+  assert.equal(fetch.mock.callCount(), 5);
+  t.mock.timers.tick(20_000);
+  fetch.mock.mockImplementation(async () => Response.json({ text: null }));
+  assert.equal(await nowPlaying("gold"), null, "a missing title clears the previous song");
+  t.mock.timers.tick(20_000);
+  fetch.mock.mockImplementation(async () => Response.json({ text: "New song" }));
+  assert.equal(await nowPlaying("gold"), "New song");
+});
+
+test("a confirmed room Stop releases the player even while the next authorized read is pending", async (t) => {
+  const { radio, players } = playback();
+  t.after(() => radio.dispose());
+  players[0].onplaying();
+  const off = { ...radio.get().room, revision: 2, lastOffRevision: 2, stationId: null };
+  const pending = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", () => pending.promise);
+  const refresh = radio.refreshAfterChange(off);
+  assert.equal(players[0].src, "");
+  assert.equal(radio.get().playing, false);
+  assert.equal(radio.get().room.stationId, null);
+  pending.resolve(Response.json(off));
+  await refresh;
+  assert.equal(radio.get().enabled, true, "still follows the next room Play");
+});
+
+test("replacing a participant SID keeps a caller’s personal audio choices", (t) => {
+  const { RadioSession, listeningPreferences } = loader({})("src/lib/room-radio/session.ts");
+  const preferences = listeningPreferences();
+  const caller = { officeId: "office", participantSid: "PA_1" };
+  const first = new RadioSession(caller, undefined, preferences);
+  first.mute();
+  first.volume(65);
+  first.stop();
+  first.dispose();
+  const next = new RadioSession({ ...caller, participantSid: "PA_2" },
+    () => assert.fail("a reconnect must respect Stop listening"), preferences);
+  t.after(() => next.dispose());
+  next.accept({ success: true, generation: "one", revision: 1, lastOffRevision: 0, stationId: "gold" },
+    { wall: Date.now(), monotonic: performance.now() });
+  assert.equal(next.get().enabled, false);
+  assert.equal(next.get().muted, true);
+  assert.equal(next.get().volume, 65);
 });

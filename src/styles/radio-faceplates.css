@@ -1,0 +1,480 @@
+/* The two hardware faces carry their own materials inside the room's palette. */
+.radio-deck:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) {
+  color-scheme: light;
+  border-color: var(--case-edge);
+  background: var(--case-finish);
+  box-shadow: var(--case-lip), 0 3px 5px #0005;
+}
+.radio-deck[data-radio-skin="classic"] {
+  --ink: #212726;
+  --ink-2: #343b38;
+  --ink-3: #434a45;
+  --accent-text: #754011;
+  --line: #949992;
+  --raised: #e3e4dc;
+  --canvas: #c3c6bc;
+  --case-edge: #747872;
+  --case-finish:
+    url("/radio-brush.png") 0 0 / 128px 40px repeat,
+    linear-gradient(102deg, #a9abad, #e5e5e2 16%, #c9cdcd 34%, #faf7f0 49%, #c6c9c9 71%, #b0b5b5 89%, #d8dbd9);
+  --case-lip: inset 0 1px 0 #ffffffe6, inset 1px 0 0 #ffffff80, inset -1px 0 0 #fcfaea99, inset 0 -3px 0 #666e66;
+  --glass: linear-gradient(165deg, #372c1c -18%, #211e16 22%, #18160f 60%, #262116);
+  --phosphor: #ffbd61;
+  --dim-phosphor: #d9aa70;
+  --unlit: #47351e;
+  --lit-glow: 0 0 6px #ffaf372e;
+  max-width: 50rem;
+  border-radius: 6px;
+}
+.radio-deck[data-radio-skin="pocket"] {
+  --ink: #effcf0;
+  --ink-2: #dcf4e8;
+  --ink-3: #c6e9d9;
+  --accent-text: #ffe3a3;
+  --line: #55938a;
+  --raised: #265e58;
+  --canvas: #1b514b;
+  --case-edge: #68b4a3;
+  --case-finish:
+    radial-gradient(ellipse at 2% -40%, #b8fff86a, transparent 55%),
+    repeating-linear-gradient(125deg, transparent 0 69px, #8ce2ce1c 69px 70px, transparent 70px 75px, #8ce2ce12 75px 76px, transparent 76px 99px),
+    radial-gradient(ellipse at 94% 8%, #47958a, transparent 28%),
+    linear-gradient(132deg, #326e68 2%, #20645f 23%, #124743 60%, #338577 95%);
+  --case-lip: inset 0 2px 1px #bdfcec9c, inset 0 0 0 4px #77d8c631, inset 0 0 0 6px #144e495e, inset 0 -4px 2px #093d39b3;
+  --glass: linear-gradient(112deg, #b2c293, #d3dbac 46%, #c0cd9b 85%, #b0c18b);
+  --phosphor: #263b28;
+  --dim-phosphor: #3d5338;
+  --unlit: #a5b68b;
+  --lit-glow: 1px 1px 0 #6e875a4d;
+  max-width: 42rem;
+  border-radius: 19px 19px 24px 19px;
+}
+
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar {
+  padding: 7px 14px 3px;
+  border: 0;
+  background: transparent;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar h2 {
+  font: italic 750 18px/1.1 var(--font-geist-sans, system-ui), sans-serif;
+  letter-spacing: -.055em;
+  text-transform: none;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar h2 svg { color: inherit; }
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-grille { flex: none; margin-inline-end: auto; }
+
+/* Recessed fasteners hold the faceplate at either end of the top flange. */
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar::before,
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: 1px solid #737976;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d9ddda 37%, #59615b 40% 57%, #bbc3bc 60%);
+  box-shadow: 0 1px 0 #ffffff85;
+}
+[data-radio-skin="pocket"] .radio-titlebar::before, [data-radio-skin="pocket"] .radio-titlebar::after {
+  box-shadow: 0 0 0 3px #174c4366, 0 0 0 4px #d8ffe63d;
+}
+
+[data-radio-skin="classic"] .radio-grille {
+  width: 46px;
+  height: 8px;
+  background: radial-gradient(ellipse at center, #323834 0 1px, #8e958b 1.1px, #ffffff70 1.7px, transparent 2px) 0 0 / 5px 4px;
+}
+[data-radio-skin="pocket"] .radio-titlebar { padding: 9px 16px 3px; }
+[data-radio-skin="pocket"] .radio-titlebar h2 {
+  font-style: normal;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+[data-radio-skin="pocket"] .radio-grille {
+  width: 30px;
+  height: 10px;
+  transform: skew(-24deg);
+  background: repeating-linear-gradient(90deg, #0d3e39 0 2px, #83ccbc90 2px 3px, transparent 3px 6px);
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-screen {
+  gap: 12px;
+  padding: 9px 12px;
+  color: var(--phosphor);
+  text-shadow: var(--lit-glow);
+  background: var(--glass);
+}
+[data-radio-skin="classic"] .radio-screen {
+  min-height: 69px;
+  border: 2px solid;
+  border-color: #53574f #f0f0e3 #f9f8ea #71766c;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 5px #000b, inset 0 0 0 1px #15150e;
+}
+[data-radio-skin="pocket"] .radio-screen {
+  min-height: 72px;
+  border: 3px solid #153e39;
+  border-radius: 10px 10px 15px 10px;
+  box-shadow: 0 1px 1px #ade6ceab, inset 1px 2px 3px #3f572c88;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-screen:enabled:hover {
+  outline: 1px solid var(--accent-text);
+  outline-offset: 1px;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-station { color: var(--phosphor); }
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-station[data-live="true"] {
+  color: var(--dim-phosphor);
+  font-size: 12px;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-track {
+  color: var(--phosphor);
+  font-family: var(--font-geist-mono, ui-monospace), monospace;
+  font-size: 15px;
+  font-weight: 650;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"])
+  :is(.radio-signal, .radio-genre) { color: var(--dim-phosphor); }
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-signal > span {
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+}
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-signal[data-live="true"] > span {
+  background: var(--phosphor);
+  box-shadow: var(--lit-glow);
+}
+.radio-deck:where(:not([data-radio-skin="minimal"])) .radio-spectrum {
+  gap: 2px;
+  background: linear-gradient(to right, var(--unlit) calc(100% - 2px), transparent calc(100% - 2px))
+    0 0 / calc((100% + 2px) / var(--spectrum-bands)) 100% repeat-x;
+}
+[data-radio-skin="classic"] .radio-spectrum > span {
+  background: linear-gradient(to top, #e18e3b, #ffc168 74%, #ffda9b) bottom / 100% var(--plot-height) no-repeat;
+}
+[data-radio-skin="pocket"] .radio-spectrum > span { background: var(--phosphor); }
+
+/* The same two real preset digits drive both the amber glass and the pocket LCD. */
+.radio-readout {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  padding-inline-end: 11px;
+  border-inline-end: 1px solid var(--unlit);
+}
+.radio-readout-label, .radio-volume-value {
+  font: 600 10px/1.15 var(--font-geist-mono, ui-monospace), monospace;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.radio-readout-label { color: var(--dim-phosphor); }
+.radio-digits { display: flex; gap: 3px; transform: skewX(-7deg); }
+.radio-digit { position: relative; width: 15px; height: 25px; }
+.radio-digit i { position: absolute; display: block; background: var(--unlit); }
+.radio-digit i[data-lit] { background: var(--phosphor); }
+.radio-digit :is([data-stroke="a"], [data-stroke="g"], [data-stroke="d"]) {
+  left: 1px;
+  width: calc(100% - 2px);
+  height: 3px;
+  clip-path: polygon(0 50%, 15% 0, 85% 0, 100% 50%, 84% 100%, 16% 100%);
+}
+.radio-digit [data-stroke="a"] { top: 0; }
+.radio-digit [data-stroke="g"] { top: calc(50% - 1.5px); }
+.radio-digit [data-stroke="d"] { bottom: 0; }
+.radio-digit :is([data-stroke="b"], [data-stroke="c"], [data-stroke="e"], [data-stroke="f"]) {
+  width: 3px;
+  height: calc(50% - 1px);
+  clip-path: polygon(50% 0, 100% 16%, 100% 84%, 50% 100%, 0 84%, 0 16%);
+}
+.radio-digit :is([data-stroke="b"], [data-stroke="f"]) { top: 1px; }
+.radio-digit :is([data-stroke="e"], [data-stroke="c"]) { bottom: 1px; }
+.radio-digit :is([data-stroke="b"], [data-stroke="c"]) { right: 0; }
+.radio-digit :is([data-stroke="f"], [data-stroke="e"]) { left: 0; }
+
+[data-radio-skin="classic"] .radio-main { padding: 5px 14px 12px; }
+[data-radio-skin="classic"] .radio-key {
+  border: 1px solid #747870;
+  border-radius: 3px;
+  background: linear-gradient(#eeeee5, #d0d2c9 52%, #babeb5);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 #a6ada3, 0 1px 1px #52584f66;
+  color: var(--ink);
+}
+[data-radio-skin="classic"] .radio-key:enabled:hover { background: linear-gradient(#faf9ee, #d3d5cc); }
+[data-radio-skin="classic"] .radio-key:enabled:active,
+[data-radio-skin="classic"] .radio-key:is([aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: #646b60;
+  background: #c6c8bd;
+  box-shadow: inset 0 1px 3px #41493e80, 0 1px 0 #ffffff70;
+  color: #482c11;
+}
+[data-radio-skin="classic"] .radio-keys { gap: 4px; }
+[data-radio-skin="classic"] .radio-transport,
+[data-radio-skin="classic"] .radio-transport:enabled:hover {
+  background: linear-gradient(#4b4d44, #252921);
+  box-shadow: inset 0 1px 0 #888e7f, inset 0 -2px 0 #1c211a, 0 1px 1px #4b504b9c;
+  color: #ffe0a8;
+}
+[data-radio-skin="classic"] .radio-transport svg { color: #ffc578; }
+[data-radio-skin="classic"] .radio-memory-key {
+  min-width: 28px;
+  font-family: var(--font-geist-mono, ui-monospace), monospace;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-radio-skin="classic"] .radio-memory-key::before {
+  content: "";
+  width: 8px;
+  height: 2px;
+  background: #737a71;
+}
+[data-radio-skin="classic"] .radio-memory-key[aria-pressed="true"]::before {
+  background: #ffb54e;
+  box-shadow: 0 0 0 1px #754f21;
+}
+[data-radio-skin="classic"] .radio-listener {
+  display: grid;
+  grid-template: "status dial" auto "keys dial" auto / auto auto;
+  align-items: center;
+  justify-content: end;
+  gap: 3px 9px;
+}
+[data-radio-skin="classic"] .radio-listener > .radio-control-label { grid-area: status; align-self: end; }
+[data-radio-skin="classic"] .radio-listener > .radio-keys { grid-area: keys; align-self: start; }
+[data-radio-skin="classic"] .radio-listen-label { display: none; }
+.radio-volume-dial {
+  grid-area: dial;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: var(--ink-2);
+}
+.radio-dial-face {
+  display: block;
+  position: relative;
+  width: 44px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.radio-dial-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-conic-gradient(from -136deg, #465046 0deg 2deg, transparent 2deg 15deg);
+  mask-image: conic-gradient(from -136deg, black 0deg 272deg, transparent 272deg);
+  pointer-events: none;
+}
+.radio-dial-face::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid #73796f;
+  box-shadow: inset 0 0 0 1px #e9eadf, inset 0 0 0 3px #b2b6ad, 0 2px 2px #43483d8c;
+  background: conic-gradient(from 15deg, #e8e9df, #acb0a7 16%, #ebede3 35%, #a0a69e 53%, #c9cec3 66%, #f9f8ec 78%, #a8ada4 92%, #e8e9df);
+  z-index: 1;
+}
+.radio-dial-index { position: absolute; z-index: 1; inset: 4px; transform: rotate(var(--dial-angle)); }
+.radio-dial-index::after {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 29%;
+  top: 6%;
+  left: calc(50% - 1.5px);
+  border-radius: 1px;
+  background: #433620;
+  box-shadow: 1px 0 0 #fff9;
+}
+.radio-dial-face input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: none; }
+.radio-dial-face:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.radio-volume-value { white-space: nowrap; }
+.radio-volume-value b { font-variant-numeric: tabular-nums; }
+
+[data-radio-skin="pocket"] .radio-main { gap: 9px 11px; padding: 5px 13px 13px; }
+[data-radio-skin="pocket"] .radio-key {
+  min-width: 32px;
+  border: 1px solid #0c3936;
+  border-radius: 8px;
+  background: linear-gradient(#37625b, #284e47);
+  box-shadow: inset 0 1px 0 #76a594, 0 2px 0 #113f3a;
+  color: #f4f7e1;
+}
+[data-radio-skin="pocket"] .radio-key:enabled:hover { background: #406d62; }
+[data-radio-skin="pocket"] .radio-key:where(:enabled:active, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: #133f38;
+  box-shadow: inset 0 2px 3px #133e38;
+  background: #284e47;
+  color: #ffe5a7;
+}
+[data-radio-skin="pocket"] .radio-transport,
+[data-radio-skin="pocket"] .radio-transport:enabled:hover {
+  border-radius: 15px;
+  background: #f3aa71;
+  box-shadow: inset 0 1px 0 #ffdcab, 0 2px 0 #8f542f;
+  color: #35271a;
+}
+[data-radio-skin="pocket"] .radio-transport svg { color: inherit; }
+[data-radio-skin="pocket"] .radio-memory-key { min-width: 24px; min-height: 23px; border-radius: 12px; padding: 3px 6px; }
+[data-radio-skin="pocket"] .radio-memory-key[aria-pressed="true"] { background: #d5dfb4; color: #273f30; }
+[data-radio-skin="pocket"] .radio-volume { accent-color: #e1e8c0; }
+
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-eq { padding: 6px 14px 12px; }
+:is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-eq-bank {
+  --ink-2: #e4e6db;
+  --ink-3: #f2c086;
+  --line: #54594f;
+  --raised: #141913;
+  --accent-text: #e7af68;
+  border: 1px solid #535a4f;
+  border-radius: 3px;
+  background: linear-gradient(110deg, #333737, #262a29 60%, #323737);
+  box-shadow: inset 0 2px 3px #0006, 0 1px 0 #ffffff9c;
+}
+[data-radio-skin="pocket"] .radio-eq-bank {
+  --ink-2: #d1e8d4;
+  --ink-3: #ecedc5;
+  --line: #42796b;
+  --raised: #103e37;
+  --accent-text: #d3e2b6;
+  border-color: #143e37;
+  border-radius: 9px 9px 15px 11px;
+  background: #174a40;
+  box-shadow: inset 0 2px 3px #093c32, 0 1px 0 #75b7a8;
+}
+[data-radio-skin="classic"] .radio-band input::-webkit-slider-thumb {
+  border-color: #a0a399;
+  background: linear-gradient(#e5e4d7, #b5b5a9 39%, #6a421b 40% 60%, #c0c2b4 61%, #9a9e91);
+}
+[data-radio-skin="classic"] .radio-band input::-moz-range-thumb {
+  border-color: #a0a399;
+  background: linear-gradient(#e5e4d7, #b5b5a9 39%, #6a421b 40% 60%, #c0c2b4 61%, #9a9e91);
+}
+
+@container radio (min-width: 34rem) {
+  [data-radio-skin="classic"] .radio-main {
+    grid-template: "screen screen listener" auto "transport memory listener" auto / auto minmax(0, 1fr) auto;
+    gap: 7px 18px;
+  }
+  [data-radio-skin="classic"] .radio-main:not([data-tunable]) {
+    grid-template: "screen listener" auto / minmax(0, 1fr) auto;
+  }
+  [data-radio-skin="classic"] .radio-memory { display: block; justify-self: end; }
+  [data-radio-skin="classic"] .radio-screen { min-height: 78px; }
+  [data-radio-skin="classic"] .radio-digit { width: 20px; height: 34px; }
+  [data-radio-skin="classic"] .radio-listener {
+    grid-template: "dial" auto "status" auto "keys" auto / auto;
+    justify-items: center;
+    align-content: center;
+    align-self: stretch;
+    gap: 4px;
+    min-width: 102px;
+    padding-inline-start: 14px;
+    border-inline-start: 1px solid #92988e;
+    box-shadow: inset 1px 0 0 #ffffff70;
+  }
+  [data-radio-skin="classic"] .radio-dial-face { width: 58px; }
+  [data-radio-skin="classic"] .radio-listener .radio-control-label { margin-bottom: 0; }
+  [data-radio-skin="classic"] .radio-listener .radio-key { min-height: 26px; }
+}
+@container radio (min-width: 29rem) {
+  [data-radio-skin="pocket"] .radio-main {
+    grid-template: "screen transport" auto "screen memory" auto "listener listener" auto / minmax(0, 1fr) auto;
+  }
+  [data-radio-skin="pocket"] .radio-main:not([data-tunable]) {
+    grid-template: "screen" auto "listener" auto / minmax(0, 1fr);
+  }
+  [data-radio-skin="pocket"] .radio-screen {
+    align-self: stretch;
+    display: grid;
+    grid-template: "digits program" auto "digits meter" auto / auto minmax(0, 1fr);
+    align-content: center;
+    gap: 5px 12px;
+  }
+  [data-radio-skin="pocket"] .radio-readout { grid-area: digits; align-self: stretch; }
+  [data-radio-skin="pocket"] .radio-digit { width: 19px; height: 32px; }
+  [data-radio-skin="pocket"] .radio-program { grid-area: program; }
+  [data-radio-skin="pocket"] .radio-spectrum { grid-area: meter; width: 100%; --plot-height: 20px; }
+  [data-radio-skin="pocket"] .radio-memory { display: block; }
+  [data-radio-skin="pocket"] .radio-listener {
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 6px;
+    border-top: 1px solid #6eaa9b80;
+  }
+  [data-radio-skin="pocket"] .radio-listener .radio-control-label { margin-bottom: 0; }
+  [data-radio-skin="pocket"] .radio-volume { width: 98px; }
+}
+@container radio (max-width: 28rem) {
+  .radio-deck .radio-titlebar::before, .radio-deck .radio-titlebar::after { display: none; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-main { padding: 4px 8px 9px; gap: 6px; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-titlebar { padding: 6px 8px 3px; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-screen { gap: 7px; padding: 6px 8px; }
+  .radio-readout { padding-inline-end: 6px; }
+  [data-radio-skin="classic"] .radio-listener { column-gap: 5px; }
+  [data-radio-skin="pocket"] .radio-grille { width: 18px; }
+}
+@container radio (max-width: 25rem) {
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-screen {
+    display: grid;
+    grid-template: "digits program" auto "meter meter" auto / auto minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+  .radio-readout { grid-area: digits; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-program { grid-area: program; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-spectrum { grid-area: meter; width: 100%; --plot-height: 16px; }
+}
+@container radio (max-width: 21rem) {
+  .radio-deck .radio-grille { width: 0; margin-inline-start: 0; }
+  :is([data-radio-skin="classic"], [data-radio-skin="pocket"]) .radio-track { font-size: 13px; }
+  [data-radio-skin="classic"] .radio-listener { column-gap: 3px; }
+}
+@media (pointer: coarse) {
+  .radio-deck .radio-key:not(:disabled), .radio-deck .radio-preset select { min-width: 44px; min-height: 44px; }
+}
+
+/* The skin chooser is a workspace menu. Its miniature faceplates are just samples. */
+.radio-skin-swatch {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 47px;
+  height: 25px;
+  padding: 4px;
+  flex: none;
+  border: 1px solid #9da59b;
+  border-radius: 3px;
+  background: linear-gradient(110deg, #adb2a8, #e3e5da, #b6bdb1);
+}
+.radio-skin-swatch i:first-child {
+  width: 24px;
+  height: 12px;
+  border: 2px solid #30291f;
+  background: repeating-linear-gradient(90deg, #daa35e 0 2px, #30291f 2px 4px);
+}
+.radio-skin-swatch i:last-child {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #777d72;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fffbed, #8a9487);
+}
+.radio-skin-swatch[data-swatch="pocket"] { border-color: #78bdae; border-radius: 8px; background: #286f63; }
+.radio-skin-swatch[data-swatch="pocket"] i:first-child { border-color: #ced9a6; background: repeating-linear-gradient(0deg, #90a479 0 1px, #ced9a6 1px 3px); }
+.radio-skin-swatch[data-swatch="pocket"] i:last-child { border-color: #d69769; background: #f7ae76; }
+.radio-skin-swatch[data-swatch="minimal"] { border-color: var(--line); background: var(--surface); }
+.radio-skin-swatch[data-swatch="minimal"] i:first-child { border-color: var(--line); background: var(--canvas); }
+.radio-skin-swatch[data-swatch="minimal"] i:last-child { border-color: var(--line); border-radius: 2px; background: var(--raised); }
+
+@media (forced-colors: active) {
+  .radio-digit i { forced-color-adjust: none; background: Canvas; }
+  .radio-digit i[data-lit], .radio-deck .radio-spectrum > span { forced-color-adjust: none; background: CanvasText; }
+  .radio-deck .radio-spectrum { background: Canvas; }
+  .radio-dial-face::before { border: 2px solid ButtonText; background: ButtonFace; }
+  .radio-dial-index::after { forced-color-adjust: none; background: ButtonText; }
+  .radio-dial-face:has(input:focus-visible) { outline-color: Highlight; }
+}

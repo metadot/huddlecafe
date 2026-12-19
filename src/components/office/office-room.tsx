@@ -58,6 +58,7 @@ import { useOfficeUnread } from "./use-office-unread";
 import { useWorkspaceState } from "@/components/workspace/workspace-state-store";
 import { WorkspaceStateNotice } from "@/components/workspace/workspace-state-notice";
 import { RoomHeader } from "./room-header";
+import { RoomRadio } from "./room-radio";
 import { handsMessage } from "@/lib/livekit/hands";
 import { useDeafenedIdentities } from "./use-deafened";
 import { shouldMirrorVideo } from "@/lib/livekit/video-mirror";
@@ -770,6 +771,7 @@ function RoomContent({
     onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
+  const [radioLauncherHost, setRadioLauncherHost] = useState<HTMLSpanElement | null>(null);
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [thumbnailsHidden, setThumbnailsHidden] = useState(false);
   const [expandedShare, setExpandedShare] = useState(false);
@@ -902,6 +904,7 @@ function RoomContent({
       {/* Header */}
       <RoomHeader
         roomSetup={roomSetup}
+        radioLauncherRef={setRadioLauncherHost}
         officeName={officeName}
         officeDescription={officeDescription}
         officeId={officeId}
@@ -919,6 +922,7 @@ function RoomContent({
       />
 
       <WorkspaceStateNotice workspaceId={workspaceId} />
+      <RoomRadio officeId={officeId} launcherHost={radioLauncherHost} />
 
       {/* Video Layout */}
       <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className="flex-1 p-4 overflow-auto min-h-[400px]">
