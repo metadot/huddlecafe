@@ -7,6 +7,8 @@
   background: var(--surface);
   color: var(--ink);
 }
+/* Keep the absolutely positioned listening disclosure inside the room's scroll column. */
+[data-office-view] > .radio-deck { position: relative; }
 .radio-titlebar, .radio-eq-head, .radio-eq-actions, .radio-preset, .radio-keys {
   display: flex;
   align-items: center;
