@@ -496,10 +496,19 @@ test.describe("room radio on a touch screen", () => {
   test.use({ viewport: { width: 600, height: 800 }, hasTouch: true });
 
   test("dragging the mini player by touch leaves its controls available after a resize", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await broadcasts(page);
     await enterTheater(page, "Alex");
     await expect(button(page, "Switch to mini player")).toBeVisible();
     await button(page, "Switch to mini player").tap();
+    const messages = page.locator("[data-chat-launcher]");
+    await expect(messages).toBeVisible();
+    await button(page, /^(Stay silent|Stop listening)$/).tap();
+    await button(page, /^(Listen along|Listen)$/).tap();
+    const miniBox = (await player(page).boundingBox())!;
+    const messagesBox = (await messages.boundingBox())!;
+    expect(miniBox.y + miniBox.height).toBeLessThan(messagesBox.y);
+    await page.setViewportSize({ width: 600, height: 800 });
     const grip = button(page, "Move mini player");
     const bounds = (await grip.boundingBox())!;
     const from = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };

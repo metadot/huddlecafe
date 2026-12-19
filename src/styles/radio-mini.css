@@ -3,7 +3,7 @@ section.radio-deck.radio-mini {
   position: fixed;
   z-index: 32;
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(4.5rem, calc(3.75rem + env(safe-area-inset-bottom)));
+  bottom: max(var(--radio-mini-clearance, 4.5rem), calc(3.75rem + env(safe-area-inset-bottom)));
   width: min(21rem, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   overflow: auto;
