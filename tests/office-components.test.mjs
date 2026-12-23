@@ -2074,6 +2074,16 @@ function renderHeader(props = {}) {
   return { html, glyphs };
 }
 
+// Value: protects=whoever runs the workspace can redecorate a colleague's room, which has no
+// settings menu for them; fails_when=the wallpaper goes back to living only in that menu, or shows
+// twice where the menu is offered; seam=stubbed menu; no_claim=who is allowed (user-settings test)
+test("room header: the wallpaper has a button of its own where there is no settings menu", () => {
+  const button = /<button[^>]*aria-label="Change wallpaper"/;
+  assert.match(renderHeader({ onWallpaper() {} }).html, button);
+  assert.doesNotMatch(renderHeader({ onWallpaper() {}, roomSetup: { office: {}, canDelete: false } }).html, button);
+  assert.doesNotMatch(renderHeader().html, button);
+});
+
 // Value: protects=the door is named in visible words in somebody else's room, in the
 // annotation voice and the door's own hue, and is NOT said twice in your own office
 // where the control already names it; fails_when=the word goes back to a title/sr-only
@@ -2686,6 +2696,44 @@ test("an empty floor names who is around", () => {
   const quiet = floorWith({ u1: "online" }, { list, visibility: { "room-o1": "presence" } });
   assert.match(quiet.html, /Choose a room/);
   assert.ok(!/Daniel is online\. Walk/.test(quiet.html));
+});
+
+// Value: protects=trying one pattern after another gives each one's graphics context back, of which
+// a browser allows only a few; fails_when=a pattern change or leaving the room keeps the old
+// renderer, or reuses a canvas whose context was given back (which draws nothing);
+// seam=recorded effect with stand-in DOM and renderer; no_claim=WebGL itself (the browser)
+test("a moving wallpaper gives its graphics back when it goes", () => {
+  const live = new Set();
+  const used = [];
+  const canvases = [];
+  const quiet = { addEventListener() {}, removeEventListener() {} };
+  const frame = { clientWidth: 300, clientHeight: 150, append: (canvas) => canvases.push(canvas) };
+  const effects = [];
+  const react = { ...React, useRef: () => ({ current: frame }), useEffect: (effect) => { effects.push(effect); }, useState: (value) => [value, () => {}] };
+  const catalogue = loadComponent("src/lib/wallpapers.ts");
+  const { WallpaperLayer } = loadComponent("src/components/office/wallpaper-layer.tsx", react, {
+    document: { ...quiet, visibilityState: "visible", createElement: () => { const canvas = { ...quiet, style: {}, remove() { canvases.splice(canvases.indexOf(canvas), 1); } }; return canvas; } },
+    window: { matchMedia: () => ({ ...quiet, matches: true }), setInterval, clearInterval },
+    ResizeObserver: class { observe() {} disconnect() {} },
+  }, {
+    "@/lib/wallpapers": catalogue,
+    "@/lib/wallpaper-shader": { DITHER_DOT: 3, motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
+  });
+  const show = (value) => {
+    const moving = nodes(WallpaperLayer({ value, officeId: "o1" })).find((node) => node.type?.name === "MovingPattern");
+    moving.type(moving.props);
+    return effects.at(-1)();
+  };
+  const leaveTide = show("motion:tide");
+  assert.equal(live.size, 1);
+  leaveTide();
+  assert.equal(live.size, 0, "the first pattern's graphics are given back");
+  const leaveInk = show("motion:ink");
+  assert.equal(live.size, 1);
+  assert.equal(new Set(used).size, 2, "the next one draws on a canvas of its own");
+  assert.equal(canvases.length, 1, "and the old canvas is gone");
+  leaveInk();
+  assert.equal(live.size + canvases.length, 0);
 });
 
 /** The alone screen, with the real drawing and door words. */

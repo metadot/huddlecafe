@@ -3,7 +3,7 @@
 import { useCompactRoomNavigation } from "@/components/layout/compact-room-navigation";
 
 import { useEffect, useState, type Ref } from "react";
-import { Hand, MessageCircle, Monitor, UserPlus } from "lucide-react";
+import { Hand, Image as ImageIcon, MessageCircle, Monitor, UserPlus } from "lucide-react";
 import type { DoorState } from "@/lib/doors";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -125,7 +125,18 @@ export function RoomHeader({
       </div>
       {!previewState && <div data-office-header-actions className="ms-auto flex flex-wrap items-center gap-2 sm:gap-3">
         {radioLauncherRef && <span ref={radioLauncherRef} className="contents" />}
-        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} onWallpaper={onWallpaper} /> : null}
+        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} onWallpaper={onWallpaper} /> : onWallpaper ? (
+          // Somebody else's room, which this person may decorate and nothing more.
+          <button
+            type="button"
+            aria-label="Change wallpaper"
+            title="Change wallpaper"
+            onClick={(event) => onWallpaper(event.currentTarget)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-row text-ink-3 transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            <ImageIcon aria-hidden className="h-4 w-4" />
+          </button>
+        ) : null}
         {/*
           Raised hands and a failed hand change sit in this row, not in rows of
           their own under the title. As rows they put 23px above the stage and

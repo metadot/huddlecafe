@@ -60,6 +60,9 @@ export default async function OfficePage({ params, searchParams }: OfficePagePro
           roomSetup={office.ownerId === user.id || (office.ownerId === null && (workspace.isOwner || workspace.role === "admin"))
             ? { office, canDelete: workspace.isOwner || workspace.role === "admin" }
             : undefined}
+          // Wider than the settings, as on the server (canControlRoom): whoever
+          // runs the workspace may decorate anybody's room.
+          canSetWallpaper={office.ownerId === user.id || workspace.isOwner || workspace.role === "admin"}
           officeId={office.id}
           // A personal office goes by its tenant's current name and the sign
           // on their door.

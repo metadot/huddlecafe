@@ -75,6 +75,8 @@ import type { DoorState } from "@/lib/doors";
 interface OfficeRoomProps {
   invitePreview?: boolean;
   roomSetup?: RoomSetup;
+  /** Whether this person may change what hangs on the wall. */
+  canSetWallpaper?: boolean;
   officeId: string;
   officeName: string;
   /** The word on the door, or a shared room's own name: what its drawing shows. */
@@ -135,6 +137,7 @@ const NO_ACCESS_COPY = {
 export function OfficeRoom({
   invitePreview = false,
   roomSetup,
+  canSetWallpaper,
   officeId,
   officeName,
   sign,
@@ -205,6 +208,7 @@ export function OfficeRoom({
     <RoomContent
       focusHeading={invitePreview}
       roomSetup={roomSetup}
+      canSetWallpaper={canSetWallpaper}
       officeName={officeName}
       sign={sign}
       wallpaper={wallpaper}
@@ -771,6 +775,8 @@ function ParticipantGrid({ tracks, onThumbnailClick }: ParticipantGridProps) {
 interface RoomContentProps {
   focusHeading?: boolean;
   roomSetup?: RoomSetup;
+  /** Whether this person may change what hangs on the wall. */
+  canSetWallpaper?: boolean;
   officeName: string;
   sign: string;
   wallpaper: string | null;
@@ -785,6 +791,7 @@ interface RoomContentProps {
 function RoomContent({
   focusHeading,
   roomSetup,
+  canSetWallpaper,
   officeName,
   sign,
   wallpaper,
@@ -814,7 +821,7 @@ function RoomContent({
   if (justHung && justHung.over !== fedWallpaper) setJustHung(null);
   const hung = hungWallpaper(fedWallpaper, justHung);
   const shownWallpaper = wallpaperDraft ? wallpaperDraft.value : hung;
-  const chooseWallpaper = roomSetup ? (trigger: HTMLElement | null) => {
+  const chooseWallpaper = canSetWallpaper ? (trigger: HTMLElement | null) => {
     wallpaperTrigger.current = trigger;
     setWallpaperOpen(true);
   } : undefined;
@@ -972,7 +979,7 @@ function RoomContent({
     <PhotosContext.Provider value={photos}>
     <div data-office-view data-lk-theme="default" className="relative isolate flex flex-col h-full bg-canvas">
       <WallpaperLayer value={shownWallpaper} officeId={officeId} localUrl={wallpaperDraft?.local?.url} />
-      {roomSetup ? (
+      {canSetWallpaper ? (
         <WallpaperDialog
           open={wallpaperOpen}
           officeId={officeId}
@@ -981,7 +988,7 @@ function RoomContent({
           onDraft={setWallpaperDraft}
           onSaved={(value) => setJustHung({ value, over: fedWallpaper })}
           onClose={() => setWallpaperOpen(false)}
-          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Room settings"]')}
+          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Room settings"], [aria-label="Change wallpaper"]')}
         />
       ) : null}
 

@@ -398,6 +398,9 @@ test("room header customization is offered only in your own room or shared rooms
     const setup=nodes(tree).find(node=>node.type===Room).props.roomSetup;
     assert.equal(Boolean(setup),expected,`owner=${ownerId} role=${role}`);
     if(expected) assert.equal(setup.office,office);
+    // The wallpaper has a wider rule than the settings: the one the server keeps
+    // (canControlRoom), which lets whoever runs the workspace decorate any room.
+    assert.equal(nodes(tree).find(node=>node.type===Room).props.canSetWallpaper,ownerId==="me"||role!=="user",`wallpaper: owner=${ownerId} role=${role}`);
   }
 });
 

@@ -61,14 +61,19 @@ function Picture({ src, under }: { src: string; under?: string }) {
 }
 
 function MovingPattern({ pattern }: { pattern: MotionPattern }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const frame = canvas?.parentElement;
-    if (!canvas || !frame) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    // A canvas for each run. A browser allows only a few graphics contexts, so
+    // this one is given back on the way out, and a canvas whose context is gone
+    // never draws again.
+    const canvas = document.createElement("canvas");
+    canvas.className = "absolute left-0 top-0 max-w-none [image-rendering:pixelated]";
     let renderer = motionRenderer(canvas);
     if (!renderer) return;
+    frame.append(canvas);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | null = null;
     let seconds = STILL_SECONDS;
@@ -106,12 +111,12 @@ function MovingPattern({ pattern }: { pattern: MotionPattern }) {
       document.removeEventListener("visibilitychange", run);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);
+      renderer?.dispose();
+      canvas.remove();
     };
   }, [pattern]);
 
   return (
-    <div data-wallpaper-motion={pattern.id} className="absolute inset-0 overflow-hidden" style={patternGround(pattern)}>
-      <canvas ref={canvasRef} className="absolute left-0 top-0 max-w-none [image-rendering:pixelated]" />
-    </div>
+    <div ref={frameRef} data-wallpaper-motion={pattern.id} className="absolute inset-0 overflow-hidden" style={patternGround(pattern)} />
   );
 }
