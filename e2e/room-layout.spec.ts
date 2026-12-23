@@ -20,7 +20,8 @@ async function signIn(page: Page, destination: string, user = "Admin") {
 async function enterRoom(page: Page, user = "Admin", name?: string) {
   await signIn(page, "/workspace/dev-workspace", user);
   // By name it is somebody's own office, which is walked into from the list: its address alone asks first.
-  if (name) await page.locator("[data-office-drop]").getByRole("link", { name, exact: true }).click();
+  // Not `exact`: the link also says how many are inside.
+  if (name) await page.locator("[data-office-drop]").getByRole("link", { name }).click();
   const room = page.locator('a[href*="/office/"]').first();
   await expect(room).toBeAttached({ timeout: 60_000 });
   if (!name) await page.goto((await room.getAttribute("href")) ?? "/");
