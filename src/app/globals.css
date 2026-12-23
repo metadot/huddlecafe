@@ -318,6 +318,14 @@ html:has([data-voice-panel]) [data-rail-list] {
   padding-bottom: var(--voice-panel-height, 4.5rem);
 }
 
+/* In development the tools link ends the rail instead, so it is what makes room. */
+html:has([data-voice-panel]) [data-rail-dev-tools] {
+  margin-bottom: var(--voice-panel-height, 4.5rem);
+}
+html:has([data-voice-panel]) [data-rail-list]:has(+ [data-rail-dev-tools]) {
+  padding-bottom: 0.75rem;
+}
+
 
 /*
  * Layout rules for the app shell. Three widths, one idea: nothing the person

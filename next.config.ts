@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
+const PAGE_EXTENSIONS = ["tsx", "ts", "jsx", "js"];
+
 const nextConfig: NextConfig = {
+  // `page.dev.tsx` is a route on the development server only; a build never sees it.
+  pageExtensions: process.env.NODE_ENV === "development" ? ["dev.tsx", ...PAGE_EXTENSIONS] : PAGE_EXTENSIONS,
   output: "standalone",
   reactCompiler: true,
   serverExternalPackages: ["better-sqlite3"],

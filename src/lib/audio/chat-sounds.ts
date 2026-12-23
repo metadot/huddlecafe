@@ -224,8 +224,12 @@ function knockRound(at: number, volume: number): Note[] {
  */
 const KNOCK_ARRIVAL: Note[] = [...knockRound(0, 0.5), ...knockRound(0.75, 0.5)];
 
-function emit(notes: Note[]): boolean {
-  const ctx = context();
+/** The notes `sound` plays. A knock differs for the person inside and the knocker. */
+export function chatSoundNotes(sound: ChatSound, options?: { self?: boolean }): Note[] {
+  return sound === "knock" && !options?.self ? KNOCK_ARRIVAL : VOICES[sound];
+}
+
+function emit(notes: Note[], ctx = context()): boolean {
   if (!ctx) return false;
   try {
     for (const note of notes) {
@@ -265,10 +269,25 @@ export function playChatSound(sound: ChatSound, options?: { self?: boolean }): b
   if (now - lastPlayedAt < MIN_GAP_MS) return false;
   // Only a cue that actually sounded spends the window; a silent one would
   // otherwise swallow the next, real one.
-  const notes = sound === "knock" && !options?.self ? KNOCK_ARRIVAL : VOICES[sound];
-  if (!emit(notes)) return false;
+  if (!emit(chatSoundNotes(sound, options))) return false;
   lastPlayedAt = now;
   return true;
+}
+
+/**
+ * Play `sound` because someone pressed a button to hear it (/dev/sounds): mute,
+ * Do not disturb and the gap between cues do not apply. Call it from a click.
+ */
+export async function previewChatSound(sound: ChatSound, options?: { self?: boolean }): Promise<boolean> {
+  const ctx = sharedAudioContext();
+  if (!ctx) return false;
+  try {
+    // The very first click may find the context still waking up.
+    if (ctx.state !== "running") await ctx.resume();
+  } catch {
+    return false;
+  }
+  return emit(chatSoundNotes(sound, options), ctx);
 }
 
 /** Let the next cue through immediately, for tests and for explicit previews. */
