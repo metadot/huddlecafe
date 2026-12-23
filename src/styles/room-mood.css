@@ -1,0 +1,33 @@
+/*
+ * A room's card in the colour of its wallpaper, the way a music player tints
+ * itself from a record's sleeve.
+ *
+ * It is a theme in small: every colour token again, at a fixed lightness, with
+ * the picture giving only the hue (--mood-h) and how strongly it is felt
+ * (--mood-c, 0 to 0.09; src/lib/mood.ts). So everything inside the card is
+ * retinted without knowing it, and no picture can make text unreadable:
+ * tests/mood-contrast.test.mjs checks every pair for every hue in both modes.
+ *
+ * Doors keep their own hues, because those mean something. An engine without
+ * light-dark() keeps the theme's own colours.
+ */
+@supports (color: light-dark(oklch(0 0 0), oklch(0 0 0))) {
+  .mood {
+    --canvas: light-dark(oklch(0.95 calc(var(--mood-c) * 0.4) var(--mood-h)), oklch(0.25 calc(var(--mood-c) * 0.7) var(--mood-h)));
+    --surface: light-dark(oklch(0.9 calc(var(--mood-c) * 0.5) var(--mood-h)), oklch(0.31 var(--mood-c) var(--mood-h)));
+    --raised: light-dark(oklch(0.84 calc(var(--mood-c) * 0.65) var(--mood-h)), oklch(0.39 var(--mood-c) var(--mood-h)));
+    --raised-hover: light-dark(oklch(0.87 calc(var(--mood-c) * 0.6) var(--mood-h)), oklch(0.35 var(--mood-c) var(--mood-h)));
+    --line: light-dark(oklch(0.8 calc(var(--mood-c) * 0.8) var(--mood-h)), oklch(0.45 var(--mood-c) var(--mood-h)));
+    --ink: light-dark(oklch(0.25 calc(var(--mood-c) * 0.5) var(--mood-h)), oklch(0.96 calc(var(--mood-c) * 0.2) var(--mood-h)));
+    --ink-2: light-dark(oklch(0.35 calc(var(--mood-c) * 0.5) var(--mood-h)), oklch(0.89 calc(var(--mood-c) * 0.3) var(--mood-h)));
+    --ink-3: light-dark(oklch(0.4 calc(var(--mood-c) * 0.6) var(--mood-h)), oklch(0.82 calc(var(--mood-c) * 0.4) var(--mood-h)));
+    --accent: light-dark(oklch(0.36 var(--mood-c) var(--mood-h)), oklch(0.9 calc(var(--mood-c) * 0.5) var(--mood-h)));
+    --accent-hover: light-dark(oklch(0.42 var(--mood-c) var(--mood-h)), oklch(0.96 calc(var(--mood-c) * 0.3) var(--mood-h)));
+    --accent-ink: light-dark(oklch(0.98 0 0), oklch(0.22 calc(var(--mood-c) * 0.5) var(--mood-h)));
+    --accent-text: light-dark(oklch(0.36 var(--mood-c) var(--mood-h)), oklch(0.9 calc(var(--mood-c) * 0.5) var(--mood-h)));
+    --open: light-dark(oklch(0.4 0.11 150), oklch(0.86 0.15 145));
+    --ask: light-dark(oklch(0.42 0.1 65), oklch(0.86 0.12 80));
+    --shut: light-dark(oklch(0.42 0.14 15), oklch(0.82 0.1 15));
+    --alert: light-dark(oklch(0.42 0.14 15), oklch(0.82 0.1 15));
+  }
+}

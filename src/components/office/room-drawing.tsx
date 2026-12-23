@@ -105,6 +105,19 @@ const ROOMS: Record<string, { bold: string; faint: string }> = {
     bold: `${box(20, 24, 56, 96)}${box(214, 14, 52, 32)}M228 46h24M230 46l3 14h14l3-14M96 104h48M102 104v16M138 104v16${ring(214, 111, 9)}`,
     faint: `${rules(20, 56, 36, 48, 60, 72, 84, 96, 108)}${box(231, 24, 18, 14)}M236 46l2 14M244 46l-2 14M205 111h18M214 102v18`,
   },
+  // The shared rooms a new workspace starts with, by name.
+  "Common Room": {
+    bold: `M40 92v-14q0-8 8-8h84q8 0 8 8v14M32 116v-24q0-6 6-6t6 6v12h92v-12q0-6 6-6t6 6v24zM40 116v4M140 116v4M178 98h44M184 98v22M216 98v22${plant(256)}${lamp(90, 16)}`,
+    faint: `M90 70v34M192 98v-10h12v10M204 90h3q3 0 3 3t-3 3h-3`,
+  },
+  Theater: {
+    bold: `${box(78, 14, 118, 54)}M56 8h162M62 8q4 34-6 62M74 8q4 34-6 62M200 8q-4 34 6 62M212 8q-4 34 6 62${[66, 92, 118, 144, 170, 196].map((x) => `M${x} 120v-15q0-5 10-5t10 5v15`).join("")}`,
+    faint: `M131 32v18l14-9z`,
+  },
+  Focus: {
+    bold: `M22 120v-52M102 120v-52M182 120v-52M262 120v-52M22 96h240${[46, 126, 206].map((x) => `${box(x, 78, 32, 18)}${box(x + 8, 106, 16, 14)}`).join("")}`,
+    faint: `M22 68h240${[90, 170, 250].map((x) => `M${x} 96v-18l-10-5`).join("")}`,
+  },
 };
 
 const PLAIN = {
@@ -131,7 +144,8 @@ export function RoomDrawing({ sign, door, className }: {
       strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} className={cn("text-ink-3", className)}>
       <path d={room.faint} stroke="currentColor" className="opacity-45" vectorEffect="non-scaling-stroke" />
       <path d={room.bold} stroke="currentColor" vectorEffect="non-scaling-stroke" />
-      <path d={`M0 ${DRAWING_FLOOR}h${DRAWING_WIDTH}`} stroke="currentColor" vectorEffect="non-scaling-stroke" />
+      {/* The floor runs on past both sides, for a wall wider than the drawing that lets it show. */}
+      <path d={`M-1000 ${DRAWING_FLOOR}h${DRAWING_WIDTH + 2000}`} stroke="currentColor" vectorEffect="non-scaling-stroke" />
       {hasDrawing(sign) ? null : (
         <>
           <path d={box(170 - nameWidth / 2, 34, nameWidth, 18)} stroke="currentColor" vectorEffect="non-scaling-stroke" />

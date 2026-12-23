@@ -27,6 +27,12 @@ export function wallpaperPath(officeId: string, version: string): string | null 
     : null;
 }
 
+/** Its small copy for the floor, beside it. A room hung before there was one has none. */
+export function wallpaperCardPath(officeId: string, version: string): string | null {
+  const file = wallpaperPath(officeId, version);
+  return file && `${file}_c`;
+}
+
 /** The upload a stored value names, if it names one. */
 export function wallpaperVersion(value: string | null | undefined): string | null {
   const wallpaper = parseWallpaper(value);
@@ -48,9 +54,10 @@ export function swapWallpaper(tx: Store, officeId: string, value: string | null)
 
 /** Delete a picture its room no longer names. Held while a backup runs (src/lib/upload-removal.ts). */
 export async function discardWallpaper(officeId: string, version: string | null): Promise<void> {
-  const file = version ? wallpaperPath(officeId, version) : null;
-  if (!file) return;
-  await removeUpload(file).catch((error) => console.error("Failed to delete a replaced wallpaper:", error));
+  if (!version) return;
+  for (const file of [wallpaperPath(officeId, version), wallpaperCardPath(officeId, version)]) {
+    if (file) await removeUpload(file).catch((error) => console.error("Failed to delete a replaced wallpaper:", error));
+  }
 }
 
 /** Old enough that no save is still on its way to naming it. */
@@ -66,7 +73,10 @@ export async function sweepWallpapers(store: Pick<Store, "select">): Promise<voi
     const names = await readdir(wallpaperDirectory());
     const kept = new Set(store.select({ id: offices.id, wallpaper: offices.wallpaper }).from(offices)
       .where(like(offices.wallpaper, "upload:%")).all()
-      .map((room) => `${room.id}.${wallpaperVersion(room.wallpaper)}`));
+      .flatMap((room) => {
+        const name = `${room.id}.${wallpaperVersion(room.wallpaper)}`;
+        return [name, `${name}_c`];
+      }));
     const cutoff = Date.now() - ORPHAN_AGE_MS;
     await Promise.all(names.filter((name) => !kept.has(name)).map(async (name) => {
       const file = path.join(wallpaperDirectory(), name);

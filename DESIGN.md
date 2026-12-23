@@ -226,6 +226,15 @@ Rooms and doors are rectilinear, so Huddle Cafe is too.
   the floor reads as a set of rooms, not one ruled sheet. Depth is the surface step
   (canvas → surface → raised on hover), never a shadow. (The picker's word grid still
   shares walls; it is a table of words, not a floor.)
+- **A room's card takes the colour of its wallpaper.** The picture stands on top and the
+  card below it is tinted from it, as a music player is from a record's sleeve. The picture
+  gives a hue and a strength and nothing else: `.mood` (`src/styles/room-mood.css`) fixes
+  how light every token is, so text stays readable on any picture, and
+  `tests/mood-contrast.test.mjs` checks every hue in both modes. Doors keep their own
+  colours, because those mean something. This is the one place a surface may be tinted;
+  a plain wall keeps the theme's own. No words lie on the picture without a ground, and
+  when a neighbour makes a card taller the picture takes the extra height. An absent
+  person's room has its lights off: the picture dims and the tint fades.
 - **State marks the wall, not the fill.** The room you are in gets
   `shadow-[inset_2px_0_0_var(--accent)]`. Nothing moves and nothing is recoloured.
 
