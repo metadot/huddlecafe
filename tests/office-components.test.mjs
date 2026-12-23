@@ -53,6 +53,14 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
         "@/lib/room-radio/session": {},
         "@/lib/room-radio/audio-graph": { SPECTRUM_BANDS: 24 },
       });
+      // A floor card's wall, with the real catalogue; only the WebGL still is stood in for.
+      if (name === "./room-wall") return loadComponent("src/components/office/room-wall.tsx", React, {}, {
+        ...stubs,
+        "./pattern-still": { PatternStill: ({ pattern }) => React.createElement("canvas", { "data-pattern-still": pattern.id }) },
+        "./wallpaper-layer": { patternGround: () => ({}) },
+      });
+      if (name === "./room-drawing") return loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": dependencies["./door-glyph"] });
+      if (name === "@/lib/wallpapers") return loadComponent("src/lib/wallpapers.ts");
       if (name === "@/lib/presence") return loadComponent("src/lib/presence.ts", React, {}, { "./poll-gate": loadComponent("src/lib/poll-gate.ts") });
       if (name === "@/lib/office-name") return loadComponent("src/lib/office-name.ts");
       if (name === "@/lib/place-words") return loadComponent("src/lib/place-words.ts");
@@ -516,12 +524,13 @@ test("floor names a personal room by its owner beside the title, and the room zo
   assert.ok(cards[0].includes('data-avatar-seed="u1"'), "owner nameplate names the occupied room");
   // Empty personal: the owner is named by a small face beside the title —
   // identity, not occupancy — with their real avatar and no presence dot,
-  // and the room zone itself is outlined empty like any empty room.
+  // and nobody stands in the room itself.
   assert.ok(cards[1].includes('data-avatar-seed="u3"'), "owner identified on their empty room");
   assert.ok(cards[1].includes('data-avatar-size="sm"'), "owner's face is a nameplate, not an occupant");
   assert.ok(cards[1].includes('data-avatar-url="https://www.gravatar.com/avatar/abc?s=160&amp;d=404"'), "owner's real avatar URL passed through");
   assert.ok(cards[1].includes('data-avatar-status=""'), "no presence dot on the nameplate");
-  assert.ok(cards[1].includes("border-dashed"), "empty room zone is outlined, owner not in it");
+  assert.ok(!cards[1].includes("data-in-room"), "nobody stands in the room, its owner included");
+  assert.ok(cards[0].includes("data-in-room"), "the visitor does");
   // Shared and empty: no face at all.
   assert.ok(!cards[2].includes("data-avatar-seed"), "shared room has no nameplate and stays blank while empty");
 });
@@ -585,7 +594,7 @@ test("a room says what entering it will do, for each enter mode", () => {
   assert.match(cards[0], /data-enter-hint="enter"[^>]*>Walk in/, "open door: the click walks in");
   // A knock-first door knocks from its explicit button, never the whole card.
   assert.match(cards[1], /<button[^>]*data-knock[^>]*>[\s\S]*?Knock to enter/, "ask door: an explicit button knocks");
-  assert.ok(!cards[1].includes("absolute inset-0"), "ask door: the whole card is not the knock target");
+  assert.ok(!cards[1].includes("data-primary="), "ask door: the whole card is not the knock target");
   assert.ok(!cards[1].includes("cursor-pointer"), "ask door: the card itself does not invite a click");
   assert.match(cards[2], /data-enter-hint="closed"[^>]*>Can&#x27;t enter/, "shut door: no entry offered");
   assert.ok(cards[2].includes("cursor-not-allowed"), "shut door refuses the pointer");
@@ -633,7 +642,7 @@ test("a knock-first floor card hides who is inside, explains why, and knocks fro
   assert.ok(!idle.includes("1 in"), "occupancy count of an ask-first room is not shown");
   assert.match(idle, /shows the number of people/i, "the card explains its visibility setting");
   assert.match(idle, /<button[^>]*data-knock[^>]*>[\s\S]*?Knock to enter/, "knocking is an explicit labelled button");
-  assert.ok(!idle.includes("absolute inset-0"), "the whole card is not the knock target");
+  assert.ok(!idle.includes("data-primary="), "the whole card is not the knock target");
 
   const waiting = directory({ phase: "waiting", knockId: "k1" }, []);
   assert.match(waiting, /role="status"/, "the knocked state is announced");
@@ -1029,10 +1038,12 @@ test("floor cards share one skeleton: annotation, face zone, ruled footer", () =
   assert.ok(cards[0].includes('data-door-rule="bg-accent"'), "your room's rule is the accent");
   assert.ok(cards[1].includes('data-door-rule="bg-open"'), "open door's rule is open");
   assert.ok(cards[2].includes('data-door-rule="bg-ask"'), "knock-first door's rule is ask");
-  // An empty shared room shows the outline of where a face would sit.
-  assert.ok(cards[5].includes("border-dashed"), "empty shared room is outlined, not blank");
-  assert.ok(cards[2].includes("border-dashed"), "a knock-first room is outlined as hidden, not shown empty or occupied");
-  assert.ok(!cards[4].includes("border-dashed"), "occupied shared room has faces, not an outline");
+  // Every room has a wall to look at, and only a room with someone in it has faces on it.
+  for (const [i, card] of cards.entries()) assert.ok(card.includes("data-room-wall"), `card ${i} has a wall`);
+  assert.ok(cards[4].includes("data-in-room"), "the occupied shared room has faces");
+  assert.ok(!cards[5].includes("data-in-room"), "the empty one has none");
+  assert.ok(!cards[2].includes("data-in-room"), "a hidden one has none either");
+  assert.match(cards[2], /shows the number of people inside/, "and says why");
 });
 
 // Value: protects=your own room says YOURS once, visibly, in the corner —
@@ -2641,13 +2652,13 @@ test('a closed workspace floor offers no walk-in or knock target',()=>{
 });
 
 /** The floor, with who is around decided by `statuses` (null: the first poll has not answered). */
-function floorWith(statuses, { rooms = {}, headcounts = {}, visibility = {}, list = offices } = {}) {
+function floorWith(statuses, { rooms = {}, headcounts = {}, visibility = {}, list = offices, doors = {} } = {}) {
   const stubs = {
     ...liveUi,
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/presence/presence-provider": { usePresence: () => ({ loaded: statuses !== null, statusOf: (id) => statuses?.[id] ?? "offline" }) },
     "./use-room-participants": occupancyStub({ useRoomParticipants: () => rooms }, headcounts, [], visibility),
-    "./use-office-doors": { useOfficeDoors: () => ({}) },
+    "./use-office-doors": { useOfficeDoors: () => doors },
     "./use-knock": { useKnock: () => ({ state: { phase: "idle" }, knock() {}, withdraw() {} }) },
     "./door-control": { DoorControl: () => null },
     "./create-office-dialog": { CreateOfficeDialog: ({ children }) => children },
@@ -2698,6 +2709,52 @@ test("an empty floor names who is around", () => {
   assert.ok(!/Daniel is online\. Walk/.test(quiet.html));
 });
 
+// Value: protects=a room looks like itself on the floor: its picture, and the card in the picture's
+// colour; fails_when=a photo, pattern or upload is not drawn, the full-size file is loaded for a
+// card, a plain wall is tinted, or a change waits for a reload; seam=static markup with a stubbed
+// door feed; no_claim=colours as painted (tests/mood-contrast.test.mjs, the browser)
+test("a floor card wears its room's wallpaper and takes its mood", () => {
+  const dressed = (wallpaper, extra = {}) => floorWith({ u1: "online" }, { list: offices.map((office) => ({ ...office, occupancyVisibility: "people", wallpaper })), ...extra });
+  const photo = dressed("photo:lake").card(titles.o1);
+  assert.match(photo, /<img[^>]*src="\/wallpapers\/lake-card\.webp"/);
+  assert.match(photo, /<img[^>]*loading="lazy"/);
+  assert.match(photo, /<img[^>]*alt=""/);
+  assert.match(photo, /class="[^"]*\bmood\b/);
+  assert.match(photo, /--mood-h:121;--mood-c:0\.09/);
+  const upload = dressed("upload:v1:210.64").card(titles.o1);
+  assert.match(upload, /src="\/api\/offices\/o1\/wallpaper\?v=v1&amp;size=card"/);
+  assert.match(upload, /--mood-h:210;--mood-c:0\.064/);
+  assert.match(dressed("motion:tide").card(titles.o1), /data-pattern-still="tide"/);
+  // Nobody measured it: the picture, on the theme's own surface.
+  const unmeasured = dressed("upload:v1").card(titles.o1);
+  assert.match(unmeasured, /size=card/);
+  assert.doesNotMatch(unmeasured, /--mood-h/);
+  for (const plain of [null, undefined, "photo:gone"]) {
+    const card = dressed(plain).card(titles.o1);
+    assert.match(card, /data-room-drawing/, "a plain wall shows the room's drawing");
+    assert.doesNotMatch(card, /--mood-h|<img/);
+  }
+  // The poll's wallpaper wins, taking one down included.
+  const live = dressed("photo:lake", { doors: { o1: { doorState: "open", wallpaper: "photo:beach" }, o2: { doorState: "ask", wallpaper: null } } });
+  assert.match(live.card(titles.o1), /beach-card/);
+  assert.doesNotMatch(live.card(titles.o2), /lake-card/);
+});
+
+// Value: protects=an absent person's room has its lights off, and a private room never looks empty
+// or occupied; fails_when=away keeps full colour, or presence-only differs with people inside;
+// seam=stubbed presence and occupancy
+test("lights go off when the tenant is away, and a private wall gives nothing away", () => {
+  const list = offices.map((office) => ({ ...office, occupancyVisibility: "people", wallpaper: "photo:lake" }));
+  const on = floorWith({ u1: "online" }, { list }).card(titles.o1);
+  const off = floorWith({ u1: "offline" }, { list }).card(titles.o1);
+  assert.match(on, /data-lights="on"/);
+  assert.match(off, /data-lights="off"/);
+  assert.match(off, /--mood-c:0\.036/, "and the card's colour fades with it");
+  const priv = (rooms) => floorWith({ u1: "online" }, { list, rooms, visibility: { "room-o1": "presence" } }).card(titles.o1);
+  assert.equal(priv({}), priv({ "room-o1": [{ identity: "u9", name: "Visitor", avatarUrl: null }] }));
+  assert.doesNotMatch(priv({}), /data-in-room/);
+});
+
 // Value: protects=trying one pattern after another gives each one's graphics context back, of which
 // a browser allows only a few; fails_when=a pattern change or leaving the room keeps the old
 // renderer, or reuses a canvas whose context was given back (which draws nothing);
@@ -2734,6 +2791,13 @@ test("a moving wallpaper gives its graphics back when it goes", () => {
   assert.equal(canvases.length, 1, "and the old canvas is gone");
   leaveInk();
   assert.equal(live.size + canvases.length, 0);
+});
+
+// Value: protects=the three rooms every new workspace starts with look like what they are;
+// fails_when=one falls back to the plain room; seam=none
+test("the starter rooms have drawings of their own", () => {
+  const { hasDrawing } = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
+  for (const name of ["Common Room", "Theater", "Focus"]) assert.ok(hasDrawing(name), name);
 });
 
 /** The alone screen, with the real drawing and door words. */

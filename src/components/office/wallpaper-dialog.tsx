@@ -6,15 +6,15 @@ import { setRoomWallpaper } from "@/actions/offices";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { shrinkWallpaper } from "@/lib/wallpaper-image";
-import { motionRenderer } from "@/lib/wallpaper-shader";
+import { shrinkWallpaper, type PreparedWallpaper } from "@/lib/wallpaper-image";
 import {
-  MOTION_PATTERNS, PHOTO_GROUPS, STOCK_PHOTOS, WALLPAPER_SOURCE_MAX_BYTES, parseWallpaper, photoThumbAddress, uploadAddress, type MotionPattern,
+  MOTION_PATTERNS, PHOTO_GROUPS, STOCK_PHOTOS, WALLPAPER_SOURCE_MAX_BYTES, parseWallpaper, photoThumbAddress, uploadAddress,
 } from "@/lib/wallpapers";
-import { STILL_SECONDS, patternGround } from "./wallpaper-layer";
+import { PatternStill } from "./pattern-still";
+import { patternGround } from "./wallpaper-layer";
 
 /** What is being tried on: a wallpaper to pick, or a picture from this computer. */
-export type WallpaperDraft = { value: string | null; local?: { url: string; blob: Blob } };
+export type WallpaperDraft = { value: string | null; local?: PreparedWallpaper & { url: string } };
 
 /**
  * Choose what hangs in a room. The room itself is the preview, so the dialog
@@ -63,8 +63,8 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
     }
     setReading(true);
     try {
-      const blob = await shrinkWallpaper(file);
-      if (turn === latestPick.current) onDraft({ value: null, local: { url: URL.createObjectURL(blob), blob } });
+      const prepared = await shrinkWallpaper(file);
+      if (turn === latestPick.current) onDraft({ value: null, local: { ...prepared, url: URL.createObjectURL(prepared.blob) } });
     } catch {
       if (turn === latestPick.current) setError("That file is not a picture Huddle Cafe can read. Try a PNG or JPEG.");
     } finally {
@@ -89,6 +89,8 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
       if (draft.local) {
         const body = new FormData();
         body.set("file", new File([draft.local.blob], "wallpaper", { type: draft.local.blob.type }));
+        body.set("card", new File([draft.local.card], "card", { type: draft.local.card.type }));
+        body.set("mood", `${draft.local.mood.hue} ${draft.local.mood.chroma}`);
         const response = await fetch(`/api/offices/${encodeURIComponent(officeId)}/wallpaper`, { method: "POST", body });
         const data = await response.json().catch(() => null);
         if (!response.ok || typeof data?.wallpaper !== "string") {
@@ -153,7 +155,7 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
             {MOTION_PATTERNS.map((pattern) => (
               <Tile key={pattern.id} label={pattern.label} selected={!draft?.local && chosen === `motion:${pattern.id}`}
                 onPick={() => pick(`motion:${pattern.id}`)} style={patternGround(pattern)}>
-                <PatternThumb pattern={pattern} />
+                <PatternStill pattern={pattern} width={56} height={35} />
               </Tile>
             ))}
           </Group>
@@ -217,22 +219,4 @@ function Tile({ label, selected, onPick, style, children }: {
       ) : null}
     </button>
   );
-}
-
-/** One still of a pattern. Drawn once and copied, so six tiles do not hold six graphics contexts. */
-function PatternThumb({ pattern }: { pattern: MotionPattern }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const shown = canvas.current;
-    if (!shown) return;
-    const scratch = document.createElement("canvas");
-    scratch.width = shown.width;
-    scratch.height = shown.height;
-    const renderer = motionRenderer(scratch);
-    if (!renderer) return;
-    renderer.draw(pattern, STILL_SECONDS);
-    shown.getContext("2d")?.drawImage(scratch, 0, 0);
-    renderer.dispose();
-  }, [pattern]);
-  return <canvas ref={canvas} width={56} height={35} aria-hidden className="absolute inset-0 h-full w-full [image-rendering:pixelated]" />;
 }
