@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@/lib/utils";
 import { shrinkWallpaper, type PreparedWallpaper } from "@/lib/wallpaper-image";
 import {
-  MOTION_PATTERNS, PHOTO_GROUPS, STOCK_PHOTOS, WALLPAPER_SOURCE_MAX_BYTES, parseWallpaper, photoThumbAddress, uploadAddress,
+  MOTION_CONTROLS, MOTION_DEFAULTS, MOTION_PATTERNS, PHOTO_GROUPS, STOCK_PHOTOS, WALLPAPER_SOURCE_MAX_BYTES,
+  motionWallpaper, parseWallpaper, photoThumbAddress, uploadAddress, type MotionSettings,
 } from "@/lib/wallpapers";
 import { PatternStill } from "./pattern-still";
 import { patternGround } from "./wallpaper-layer";
@@ -45,7 +46,8 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
   useEffect(() => () => { if (localUrl) URL.revokeObjectURL(localUrl); }, [localUrl]);
 
   const chosen = draft ? draft.value : current;
-  const upload = parseWallpaper(current);
+  const hanging = parseWallpaper(current);
+  const shown = draft?.local ? null : parseWallpaper(chosen);
   const pick = (value: string | null) => {
     latestPick.current += 1;
     setReading(false);
@@ -125,7 +127,7 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
           event.preventDefault();
           target.focus();
         }}
-        className="bottom-0 top-auto flex max-h-[62dvh] translate-y-0 flex-col gap-0 border-line bg-surface p-0 sm:bottom-auto sm:left-auto sm:right-4 sm:top-1/2 sm:max-h-[calc(100dvh-2rem)] sm:w-96 sm:-translate-y-1/2 sm:translate-x-0"
+        className="bottom-0 top-auto flex max-h-[50dvh] translate-y-0 flex-col gap-0 border-line bg-surface p-0 sm:bottom-auto sm:left-auto sm:right-4 sm:top-1/2 sm:max-h-[calc(100dvh-2rem)] sm:w-96 sm:-translate-y-1/2 sm:translate-x-0"
       >
         <DialogHeader className="border-b border-line p-5 pr-12">
           <DialogTitle className="text-ink">Wallpaper</DialogTitle>
@@ -134,9 +136,9 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           <Group label="Your own">
-            {upload?.kind === "upload" ? (
+            {hanging?.kind === "upload" ? (
               <Tile label="Your picture" selected={!draft} onPick={() => pick(current)}
-                style={{ backgroundImage: `url("${uploadAddress(officeId, upload.version)}")` }} />
+                style={{ backgroundImage: `url("${uploadAddress(officeId, hanging.version)}")` }} />
             ) : null}
             {draft?.local ? <Tile label="New picture" selected onPick={() => {}} style={{ backgroundImage: `url("${draft.local.url}")` }} /> : null}
             <button
@@ -153,12 +155,20 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
           </Group>
           <Group label="Moving">
             {MOTION_PATTERNS.map((pattern) => (
-              <Tile key={pattern.id} label={pattern.label} selected={!draft?.local && chosen === `motion:${pattern.id}`}
-                onPick={() => pick(`motion:${pattern.id}`)} style={patternGround(pattern)}>
+              <Tile key={pattern.id} label={pattern.label} selected={shown?.kind === "motion" && shown.pattern === pattern}
+                // The one that hangs here comes back as it was tuned; the one being tuned stays put.
+                onPick={() => {
+                  if (shown?.kind === "motion" && shown.pattern === pattern) return;
+                  pick(hanging?.kind === "motion" && hanging.pattern === pattern ? current : `motion:${pattern.id}`);
+                }} style={patternGround(pattern)}>
                 <PatternStill pattern={pattern} width={56} height={35} />
               </Tile>
             ))}
           </Group>
+          {shown?.kind === "motion" ? (
+            <MotionSliders name={shown.pattern.label} settings={shown.settings} disabled={saving}
+              onChange={(settings) => pick(motionWallpaper(shown.pattern.id, settings))} />
+          ) : null}
           {PHOTO_GROUPS.map((group) => (
             <Group key={group} label={group}>
               {STOCK_PHOTOS.filter((photo) => photo.group === group).map((photo) => (
@@ -181,6 +191,39 @@ export function WallpaperDialog({ open, officeId, current, draft, onDraft, onSav
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Every setting of the pattern being tried on, live in the room behind the dialog. */
+function MotionSliders({ name, settings, disabled, onChange }: {
+  name: string;
+  settings: MotionSettings;
+  disabled: boolean;
+  onChange: (settings: MotionSettings) => void;
+}) {
+  const tuned = MOTION_CONTROLS.some(({ key }) => settings[key] !== MOTION_DEFAULTS[key]);
+  return (
+    <section aria-label={`Customize ${name}`} data-motion-sliders>
+      <div className="mb-2 flex min-h-6 items-center justify-between gap-3">
+        <h3 className="annot annot-caps text-ink-3">Customize {name}</h3>
+        {tuned ? (
+          <button type="button" disabled={disabled} onClick={() => onChange(MOTION_DEFAULTS)}
+            className="text-xs font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">Reset</button>
+        ) : null}
+      </div>
+      <div>
+        {MOTION_CONTROLS.map(({ key, label, min, max, step }) => (
+          <label key={key} className="flex min-h-8 items-center gap-3 text-xs text-ink-2">
+            <span className="w-28 shrink-0">{label}</span>
+            <input type="range" aria-label={label} min={min} max={max} step={step} value={settings[key]} disabled={disabled}
+              onChange={(event) => onChange({ ...settings, [key]: Number(event.target.value) })}
+              className="min-w-0 flex-1 cursor-pointer accent-accent-text" />
+            <span aria-hidden className="annot w-9 shrink-0 text-right text-ink-3">{step < 1 ? settings[key].toFixed(2) : settings[key]}</span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-5 text-ink-3">It stands still for anyone whose device asks for less motion.</p>
+    </section>
   );
 }
 

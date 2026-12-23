@@ -10,6 +10,7 @@ import { PresenceProvider } from "@/components/presence/presence-provider";
 import { CallPresence } from "@/components/presence/call-presence";
 import { NavDrawerProvider, NavDrawerScrim, NavDrawerToggle } from "@/components/layout/nav-drawer";
 import { VoicePanelProvider } from "@/components/office/voice-panel-context";
+import { CallModerationProvider } from "@/components/office/call-moderation";
 import { CallProvider } from "@/components/office/call-provider";
 import { AppOriginProvider } from "@/components/app-origin";
 import { appUrl, liveKitUrl } from "@/lib/public-urls";
@@ -66,6 +67,7 @@ export default async function MainLayout({
           <VoicePanelProvider>
           {/* Runtime, not build time: one image serves every domain. */}
           <CallProvider liveKitUrl={liveKitUrl()}>
+          <CallModerationProvider canModerate={isInstanceAdmin(user)} currentUserId={user.id}>
             <SessionWatcher userId={user.id} />
             {/* A call is being here: talking in a meeting never reads as Away. */}
             <CallPresence />
@@ -90,6 +92,7 @@ export default async function MainLayout({
             <NavDrawerScrim />
             <NavDrawerToggle />
             <ChatLauncher />
+          </CallModerationProvider>
           </CallProvider>
           </VoicePanelProvider>
           </NavDrawerProvider>

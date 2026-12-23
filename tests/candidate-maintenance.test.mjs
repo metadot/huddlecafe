@@ -39,6 +39,7 @@ test("a candidate runs no mail sender and none of the data-changing workers", as
     "@/lib/mail/outbox": { startMailSender: (_store, _send, policy) => { started.push("mail"); policies.push(policy); } },
     "@/lib/mail/refusal-digest": { refusalDigestPolicy, startRefusalDigestWorker: () => started.push("digest") },
     "@/lib/email": { smtpTransport: async () => {} },
+    "@/lib/wallpaper-files": { sweepWallpapers: async () => {} },
     "@/lib/livekit/eviction": { startCallAccessSweep: () => started.push("sweep") },
     "@/lib/livekit/workspace-effects": { startDeletedRoomRecovery: () => started.push("recovery") },
   })("src/instrumentation.ts");

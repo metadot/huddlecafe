@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { DITHER_DOT, motionRenderer } from "@/lib/wallpaper-shader";
-import { parseWallpaper, photoAddress, photoThumbAddress, uploadAddress, type MotionPattern } from "@/lib/wallpapers";
+import { motionRenderer } from "@/lib/wallpaper-shader";
+import { parseWallpaper, photoAddress, photoThumbAddress, uploadAddress, type MotionPattern, type MotionSettings } from "@/lib/wallpapers";
 
 /** How often a moving pattern is redrawn. It drifts slowly; more would only heat the laptop. */
 const FRAME_MS = 1000 / 20;
 /** Where a still pattern stands, and where a moving one starts. */
-export const STILL_SECONDS = 40;
+export const STILL_CLOCK = 40;
 
 /** What stands in for a pattern before it is drawn, and where it cannot be. */
 export const patternGround = (pattern: MotionPattern): React.CSSProperties => ({
@@ -27,14 +27,14 @@ export function WallpaperLayer({ value, officeId, localUrl }: {
   /** A picture picked but not saved yet, straight from this computer. */
   localUrl?: string;
 }) {
-  const wallpaper = parseWallpaper(value);
+  const wallpaper = useMemo(() => parseWallpaper(value), [value]);
   if (!wallpaper && !localUrl) return null;
   return (
     <div aria-hidden data-room-wallpaper={localUrl ? "local" : value} className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
       {localUrl ? <Picture key={localUrl} src={localUrl} />
         : wallpaper?.kind === "photo" ? <Picture key={value} src={photoAddress(wallpaper.photo.id)} under={photoThumbAddress(wallpaper.photo.id)} />
         : wallpaper?.kind === "upload" ? <Picture key={value} src={uploadAddress(officeId, wallpaper.version)} />
-        : wallpaper?.kind === "motion" ? <MovingPattern pattern={wallpaper.pattern} />
+        : wallpaper?.kind === "motion" ? <MovingPattern pattern={wallpaper.pattern} settings={wallpaper.settings} />
         : null}
       <div className="absolute inset-0 bg-canvas/30" />
     </div>
@@ -60,8 +60,16 @@ function Picture({ src, under }: { src: string; under?: string }) {
   );
 }
 
-function MovingPattern({ pattern }: { pattern: MotionPattern }) {
+function MovingPattern({ pattern, settings }: { pattern: MotionPattern; settings: MotionSettings }) {
   const frameRef = useRef<HTMLDivElement>(null);
+  // Tuned in place: a slider changes these many times a second, and starting
+  // the graphics over for each would stutter.
+  const tuned = useRef(settings);
+  const retune = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    tuned.current = settings;
+    retune.current?.();
+  }, [settings]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -76,22 +84,23 @@ function MovingPattern({ pattern }: { pattern: MotionPattern }) {
     frame.append(canvas);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | null = null;
-    let seconds = STILL_SECONDS;
-    const paint = () => { if (canvas.width && canvas.height) renderer?.draw(pattern, seconds); };
+    let clock = STILL_CLOCK;
+    const paint = () => { if (canvas.width && canvas.height) renderer?.draw(pattern, tuned.current, clock); };
     const fit = () => {
-      canvas.width = Math.ceil(frame.clientWidth / DITHER_DOT);
-      canvas.height = Math.ceil(frame.clientHeight / DITHER_DOT);
+      const { dot } = tuned.current;
+      canvas.width = Math.ceil(frame.clientWidth / dot);
+      canvas.height = Math.ceil(frame.clientHeight / dot);
       // Whole dots only: a fraction of one would shimmer as it is scaled.
-      canvas.style.width = `${canvas.width * DITHER_DOT}px`;
-      canvas.style.height = `${canvas.height * DITHER_DOT}px`;
+      canvas.style.width = `${canvas.width * dot}px`;
+      canvas.style.height = `${canvas.height * dot}px`;
       paint();
     };
     // Moves only while somebody can see it and has not asked for stillness.
     const run = () => {
       if (timer !== null) window.clearInterval(timer);
       timer = null;
-      if (still.matches || document.visibilityState !== "visible" || !renderer) return;
-      timer = window.setInterval(() => { seconds += FRAME_MS / 1000; paint(); }, FRAME_MS);
+      if (still.matches || document.visibilityState !== "visible" || !renderer || !tuned.current.speed) return;
+      timer = window.setInterval(() => { clock += (FRAME_MS / 1000) * pattern.speed * tuned.current.speed; paint(); }, FRAME_MS);
     };
     // A lost context leaves the still colours underneath, and starts over if it comes back.
     const lost = (event: Event) => { event.preventDefault(); renderer = null; canvas.hidden = true; run(); };
@@ -100,11 +109,13 @@ function MovingPattern({ pattern }: { pattern: MotionPattern }) {
     observer.observe(frame);
     fit();
     run();
+    retune.current = () => { fit(); run(); };
     still.addEventListener("change", run);
     document.addEventListener("visibilitychange", run);
     canvas.addEventListener("webglcontextlost", lost);
     canvas.addEventListener("webglcontextrestored", restored);
     return () => {
+      retune.current = null;
       if (timer !== null) window.clearInterval(timer);
       observer.disconnect();
       still.removeEventListener("change", run);

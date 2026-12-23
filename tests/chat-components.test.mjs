@@ -111,7 +111,7 @@ test("transcript renders distinct loading and empty states and ordered labeled m
 });
 
 function composer(props = {}) {
-  const hooks = { ...React, useId: () => "composer", useRef: () => ({ current: null }), useLayoutEffect: () => {} };
+  const hooks = { ...React, useId: () => "composer", useRef: () => ({ current: null }), useLayoutEffect: () => {}, useEffect: () => {} };
   const { ChatInput } = loadComponent("src/components/chat/chat-input.tsx", hooks);
   let sends = 0;
   const changes = [];
@@ -151,13 +151,67 @@ test("composer submission respects IME, newline, blank and pending guards", () =
   }
 });
 
+/** A composer whose effects run, drawn again with other props by `draw`. */
+function mountedComposer(active) {
+  const slots = []; let cursor = 0, effects = [];
+  const field = { style: {}, focus() {}, setSelectionRange() {} };
+  const hooks = { ...React, useId: () => "composer", useLayoutEffect: () => {}, useEffect: (fn) => effects.push(fn),
+    useRef: (initial) => { const i = cursor++; return slots[i] ??= { current: i === 0 ? field : initial }; } };
+  const { ChatInput } = loadComponent("src/components/chat/chat-input.tsx", hooks);
+  const ready = [];
+  const draw = (props) => {
+    cursor = 0; effects = [];
+    ChatInput({ value: "", recipient: "To: Peer", onSend() {}, onChange() {}, onReady: (...args) => ready.push(args), ...props });
+    const before = globalThis.document;
+    globalThis.document = { activeElement: active };
+    try { effects.forEach((fn) => fn()); } finally { globalThis.document = before; }
+  };
+  return { draw, ready, field };
+}
+
+// Value: protects=opening a chat can put you in the message box as soon as it takes typing, once;
+// fails_when=focus is asked of a field still disabled while history loads (which does nothing), or is taken again on a
+// later redraw, away from whatever you moved to; seam=injected hooks; no_claim=browser focus
+test("the composer says once that it is ready, when it can be typed in", () => {
+  const link = { tagName: "A" };
+  const c = mountedComposer(link);
+  c.draw({ disabled: true });
+  assert.deepEqual(c.ready, [], "not while history is loading");
+  c.draw({ disabled: false });
+  assert.deepEqual(c.ready, [[c.field, link]], "with where you were when the chat opened");
+  c.draw({ disabled: true }); c.draw({ disabled: false });
+  assert.equal(c.ready.length, 1);
+});
+
+// Value: protects=the message box takes focus from what opened the chat and never from something being typed in or an
+// open dialog; fails_when=opening a chat leaves you on the link, or history landing late pulls you out of a search or
+// a dialog; seam=fake elements; no_claim=browser focus
+test("the message box takes focus unless you have started on something else", () => {
+  const { focusComposer } = loadComponent("src/lib/composer-focus.ts", React);
+  const node = ({ typing = false, layer = false } = {}) => ({
+    matches: () => typing, closest: () => (layer ? {} : null) });
+  const tries = (active, openedFrom = null) => {
+    let focused = 0;
+    const field = { focus: (options) => { assert.deepEqual(options, { preventScroll: true }); focused++; } };
+    focusComposer(field, openedFrom, { activeElement: active === "field" ? field : active });
+    return focused;
+  };
+  assert.equal(tries(null), 1);
+  assert.equal(tries(node()), 1, "a link, a button or a heading");
+  const search = node({ typing: true });
+  assert.equal(tries(search), 0, "a search begun since");
+  assert.equal(tries(search, search), 1, "but the search that found this chat has done its job");
+  assert.equal(tries(node({ layer: true })), 0, "a dialog or a menu on top");
+  assert.equal(tries("field"), 0, "already there");
+});
+
 // Reported by a user: focus was lost after sending a message. A disabled textarea drops focus to
 // the page, so the pending send makes it read-only instead, and a click on Send hands focus
 // back to the field so the next message can be typed straight away.
 test("composer keeps the field focused across a send", () => {
   let focused = 0;
   const field = { focus: () => focused++, style: {}, setSelectionRange() {} };
-  const hooks = { ...React, useId: () => "composer", useRef: () => ({ current: field }), useLayoutEffect: () => {} };
+  const hooks = { ...React, useId: () => "composer", useRef: () => ({ current: field }), useLayoutEffect: () => {}, useEffect: () => {} };
   const { ChatInput } = loadComponent("src/components/chat/chat-input.tsx", hooks);
   const render = (props) => nodes(ChatInput({ value: "hello", recipient: "To: Peer", onSend() {}, onChange() {}, ...props }));
   const pending = render({ pending: true }).find((n) => n.type === "textarea");
@@ -203,7 +257,7 @@ test("transcript scroll callback excludes clipped rows and hidden or zero-size s
   let firstRef = true;
   const hooks = { ...React, useRef: (initial) => ({ current: firstRef ? (firstRef = false, node) : initial }),
     useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    useCallback: (fn) => fn, useEffect: () => {}, useLayoutEffect: () => {} };
+    useCallback: (fn) => fn, useEffect: () => {}, useLayoutEffect: () => {}, useEffect: () => {} };
   const document = { visibilityState: "visible" };
   const reported = [];
   const { ChatMessageList } = loadComponent("src/components/chat/chat-message-list.tsx", hooks, {

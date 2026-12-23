@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Send, Loader2, ImagePlus, X, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CHAT_IMAGE_ACCEPT, CHAT_IMAGES_PER_MESSAGE, pastedImages } from "@/lib/chat-image-upload";
@@ -21,10 +21,15 @@ interface ChatInputProps {
   notice?: string;
   onAddImages?: (files: File[]) => void;
   onRemoveImage?: (key: string) => void;
+  /**
+   * Called once, when the field first takes typing (it is disabled while
+   * history loads), with what had focus as the chat opened.
+   */
+  onReady?: (field: HTMLTextAreaElement, openedFrom: Element | null) => void;
 }
 
 export function ChatInput({ value, onChange, onSend, recipient, pending = false, disabled = false,
-  images = [], notice, onAddImages, onRemoveImage }: ChatInputProps) {
+  images = [], notice, onAddImages, onRemoveImage, onReady }: ChatInputProps) {
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -40,6 +45,14 @@ export function ChatInput({ value, onChange, onSend, recipient, pending = false,
       pendingCaret.current = null;
     }
   }, [value]);
+  const openedFrom = useRef<Element | null | undefined>(undefined);
+  const announced = useRef(false);
+  useEffect(() => {
+    if (openedFrom.current === undefined) openedFrom.current = document.activeElement;
+    if (disabled || announced.current || !input.current) return;
+    announced.current = true;
+    onReady?.(input.current, openedFrom.current);
+  }, [disabled, onReady]);
   const insertEmoji = (char: string) => {
     const node = input.current;
     const result = insertAtCaret(value, node?.selectionStart ?? value.length, node?.selectionEnd ?? value.length, char);

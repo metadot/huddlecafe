@@ -68,7 +68,7 @@ function world(sqlite) {
           return new Proxy({}, {
             get: (_, method) => async (room) => {
               if (method !== "listParticipants") return [];
-              if (room?.endsWith(bobRoom())) return [{ identity: `${people.bob.id}:tab` }];
+              if (room?.endsWith(bobRoom())) return [{ identity: `${people.bob.id}:tab`, tracks: [] }];
               return [{ identity: people.owner.id, sid: "PA_owner", state: 2 }];
             },
           });
@@ -93,7 +93,7 @@ function world(sqlite) {
   };
   const load = loader(stubs);
   const actions = {};
-  for (const name of ["auth", "deafen", "hands", "invites", "knocks", "messages", "office-messages", "offices",
+  for (const name of ["auth", "call-moderation", "deafen", "hands", "invites", "knocks", "messages", "office-messages", "offices",
     "presence", "push", "room-extensions", "room-radio", "typing", "workspaces", "onboarding", "entry-feedback"]) {
     Object.assign(actions, load(`src/actions/${name}.ts`));
   }
@@ -235,6 +235,13 @@ const calls = [
   // hands.ts, deafen.ts, room-extensions.ts, invites.ts
   { name: "beginWorkspaceInviteRequest", need: "read", call: (a, i) => a.beginWorkspaceInviteRequest(i.ws) },
   { name: "setRaisedHand", need: "call", call: (a, i) => a.setRaisedHand(i.common, true) },
+  { name: "moderateParticipant", need: "call", call: async (a, i) => {
+    // An instance admin's, on top of the room's own access.
+    const before = process.env.INSTANCE_ADMINS;
+    process.env.INSTANCE_ADMINS = people.owner.email;
+    try { return await a.moderateParticipant("disconnect", i.bobOffice, people.bob.id); }
+    finally { if (before === undefined) delete process.env.INSTANCE_ADMINS; else process.env.INSTANCE_ADMINS = before; }
+  } },
   { name: "setDeafened", need: "call", call: (a, i) => a.setDeafened(i.common, true) },
   { name: "commandStopwatch", need: "admin", call: (a, i) => a.commandStopwatch(i.common, { command: "start", expectedExtensionsRevision: i.extensionsRevision, expectedStopwatchRevision: i.stopwatchRevision }) },
   { name: "sendWorkspaceInvites", need: "admin", call: (a, i) => a.sendWorkspaceInvites(i.ws, "new@example.com"),
@@ -260,6 +267,7 @@ const calls = [
   { name: "editMessage", need: "chatWrite", call: (a, i) => a.editMessage(i.conversation, i.dmMessage, "Edited") },
   { name: "deleteMessage", need: "takeBack", call: (a, i) => a.deleteMessage(i.conversation, i.dmMessage) },
   { name: "getConversationsWithUnread", need: "read", call: (a, i) => a.getConversationsWithUnread(undefined, 20, i.ws), allowed: listed("conversation") },
+  { name: "getLatestUnreadConversation", need: "read", as: "bob", call: (a, i) => a.getLatestUnreadConversation(i.ws), allowed: listed("conversation") },
   { name: "getWorkspaceDmUnread", need: "read", as: "bob", call: (a) => a.getWorkspaceDmUnread(), allowed: listed("ws") },
   { name: "getConversation", need: "read", call: (a, i) => a.getConversation(i.conversation) },
   { name: "getUserById", need: "read", call: (a) => a.getUserById(people.bob.id) },

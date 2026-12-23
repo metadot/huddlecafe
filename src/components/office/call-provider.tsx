@@ -86,11 +86,12 @@ export type CallRefusalKind =
   | "knock"
   | "otherTab"
   | "superseded"
+  | "disconnected"
   | "error";
 export interface CallRefusal {
   officeId: string;
   kind: CallRefusalKind;
-  /** Set for `error`, which is the only one without fixed copy. */
+  /** Set for `error` and `disconnected`, which have no fixed copy. */
   message?: string;
   retryAt?: number;
 }
@@ -112,6 +113,8 @@ interface CallValue {
   floorOnScreen: boolean;
   /** Set for a few seconds after an owner or admin moved you to another room. */
   moved: { by: string; name: string } | null;
+  /** Set for a few seconds after an instance admin muted or disconnected you. */
+  notice: string | null;
   /** A page saying "put me in this room". Idempotent for the room you are in. */
   join: (office: CallOffice) => void;
   /** Try the same office again after a refusal. */
@@ -200,6 +203,12 @@ const IN_CALL_FIRST_CHECK_IN_MS = 5 * 1000;
 const OFFICE_PAGE = /^\/workspace\/[^/]+\/office\/[^/]+/;
 /** How long "Ada moved you to Focus" stays up. */
 const MOVED_NOTICE_MS = 6 * 1000;
+/** The same for "Ada muted you", which may land while you are talking. */
+const NOTICE_MS = 8 * 1000;
+/** How long an admin's disconnect may take to land. The server gives up on it at ten seconds. */
+const DISCONNECT_LANDS_MS = 15 * 1000;
+/** Where a word about your call is said, over whichever page you are on. */
+const NOTICE_CLASS = "fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-row border border-line bg-surface px-3 py-2 text-[13px] text-ink shadow-pop";
 
 export function CallProvider({ children, liveKitUrl }: { children: ReactNode; liveKitUrl: string }) {
   const pathname = usePathname();
@@ -284,6 +293,14 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
   const supersededOffice = useRef<string | null>(null);
   /** "Ada moved you to Focus", shown for a few seconds once it has happened. */
   const [moved, setMoved] = useState<{ by: string; name: string } | null>(null);
+  /** "Ada muted you", an object so that saying it twice restarts its time. */
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  /**
+   * The room an instance admin is disconnecting you from, set before the
+   * disconnect lands. It counts for a few seconds only: if removing you then
+   * failed, a later removal is somebody else's doing.
+   */
+  const disconnectedBy = useRef<{ officeId: string; by: string; at: number } | null>(null);
   /** A move on its way: said once that room has let you in, never before. */
   const pendingMove = useRef<{ officeId: string; by: string; name: string } | null>(null);
   /**
@@ -614,6 +631,16 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
     const timer = window.setTimeout(() => setMoved(null), MOVED_NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [moved]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const handleNotice = useCallback((text: string) => setNotice({ text }), []);
+  const handleDisconnectedBy = useCallback((by: string) => {
+    const target = joinedRef.current;
+    if (target) disconnectedBy.current = { officeId: target.id, by, at: Date.now() };
+  }, []);
 
   const handleDisconnected = useCallback((reason?: DisconnectReason) => {
     /**
@@ -634,6 +661,9 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
     // first. Left set, it would answer for the next room instead.
     const supersededHere = !!target && supersededOffice.current === target.id;
     if (supersededHere) supersededOffice.current = null;
+    const ending = disconnectedBy.current;
+    const endedBy = ending && ending.officeId === target?.id && Date.now() - ending.at < DISCONNECT_LANDS_MS ? ending.by : null;
+    disconnectedBy.current = null;
     const left = joinedOffice.current;
     joinedOffice.current = null;
     if (left) reportDisconnectedOffice(left);
@@ -673,6 +703,14 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
       return;
     }
     if (reason === DisconnectReason.ROOM_DELETED) { refuse("deleted"); return; }
+    if (reason === DisconnectReason.PARTICIPANT_REMOVED && endedBy) {
+      // The room's own page says so and waits for Rejoin. On any other page
+      // the call was not the thing on screen, so say it over that one.
+      const text = `${endedBy} disconnected you from ${target.name}.`;
+      setNotice(pathRef.current.includes(`/office/${target.id}`) ? null : { text });
+      refuse("disconnected", text);
+      return;
+    }
     if (reason === DisconnectReason.PARTICIPANT_REMOVED) {
       refuse("removed");
       const era = ++callStateEpoch.current;
@@ -737,21 +775,24 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
   // Nothing to show yet and nothing to explain: still on the way in.
   const connected = joined !== null;
   const connecting = !!office && joined?.id !== office.id && refusal?.officeId !== office.id;
-  const value: CallValue = { office, joined, connected, connecting, refusal, floorOnScreen, moved, join, retry };
+  const value: CallValue = { office, joined, connected, connecting, refusal, floorOnScreen, moved, notice: notice?.text ?? null, join, retry };
 
   return (
     <CallContext.Provider value={value}>
       <RoomContext.Provider value={room}>
-        <CallRuntime office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}>
+        <CallRuntime office={joined} callEnds={callEnds} onSuperseded={handleSuperseded} onMoved={handleMoved}
+          onDisconnected={handleDisconnectedBy} onNotice={handleNotice}>
           {children}
           {moved ? (
             <p
               role="status"
               data-moved-notice
-              className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-row border border-line bg-surface px-3 py-2 text-[13px] text-ink shadow-pop"
+              className={`pointer-events-none ${NOTICE_CLASS}`}
             >
               {moved.by} moved you to {moved.name}
             </p>
+          ) : notice ? (
+            <p role="status" data-call-notice className={`pointer-events-none ${NOTICE_CLASS}`}>{notice.text}</p>
           ) : null}
           <MiniCall />
           {/* Only in a call: with no connection there is nothing to play. */}
@@ -770,11 +811,15 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
  * It wraps the app rather than sitting beside it so the hands it reads are in
  * context for every surface that shows them.
  */
-function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
+function CallRuntime({ office, callEnds, onSuperseded, onMoved, onDisconnected, onNotice, children }: {
   office: CallOffice | null;
   callEnds: number;
   onSuperseded: () => void;
   onMoved: (move: Extract<OfficeSessionMessage, { type: "move" }>) => void;
+  /** An instance admin is ending this session; the disconnect follows. */
+  onDisconnected: (by: string) => void;
+  /** Say something over the page for a few seconds. */
+  onNotice: (text: string) => void;
   children: ReactNode;
 }) {
   const room = useRoomContext();
@@ -889,10 +934,18 @@ function CallRuntime({ office, callEnds, onSuperseded, onMoved, children }: {
       const message = serverSessionMessage(payload, participant, topic);
       if (message?.type === "superseded") onSuperseded();
       else if (message?.type === "move") onMoved(message);
+      else if (message?.type === "disconnected") onDisconnected(message.by);
+      else if (message?.type === "muted") {
+        // LiveKit has muted the track already. This settles what the controls
+        // want too, so an unmute still on its way does not undo it.
+        micSyncRef.current?.turnOff();
+        unmuteIntent.requested(false);
+        onNotice(`${message.by} muted you.`);
+      }
     };
     room.on(RoomEvent.DataReceived, handleData);
     return () => { room.off(RoomEvent.DataReceived, handleData); };
-  }, [room, onSuperseded, onMoved]);
+  }, [room, onSuperseded, onMoved, onDisconnected, onNotice, unmuteIntent]);
 
   // While you are in the call, check in once a minute, hidden tab or not. The
   // participants route sees you in the room and keeps an admission to an

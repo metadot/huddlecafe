@@ -1,19 +1,16 @@
-import type { MotionPattern } from "@/lib/wallpapers";
+import type { MotionPattern, MotionSettings } from "@/lib/wallpapers";
 
 /**
  * Draws an animated wallpaper: slow folds of colour, ordered-dithered between
  * the pattern's four colours, so the picture is made of nothing else.
  *
  * One pixel of the canvas is one dot of the dither, and the page scales the
- * canvas up (DITHER_DOT). That is the look, and it is also why it costs so
+ * canvas up (the Dot size setting). That is the look, and it is also why it costs so
  * little next to a video call: a full screen is about 200,000 pixels.
  *
  * Written here rather than taken from a shader package because the ready-made
  * ones we looked at carry licences this project cannot ship under.
  */
-
-/** CSS pixels per dot. */
-export const DITHER_DOT = 3;
 
 const VERTEX = "attribute vec2 at; void main() { gl_Position = vec4(at, 0.0, 1.0); }";
 
@@ -22,6 +19,12 @@ precision highp float;
 uniform vec2 size;
 uniform float time;
 uniform float scale;
+uniform float distortion;
+uniform float swirl;
+uniform float grain;
+uniform float intensity;
+uniform float rotation;
+uniform vec2 offset;
 uniform vec3 colors[4];
 
 float hash(vec2 p) {
@@ -44,21 +47,31 @@ float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 
 void main() {
-  vec2 p = gl_FragCoord.xy / size.y * scale;
+  // Measured from the middle, so scale, swirl and rotation all turn about it.
+  vec2 q = (gl_FragCoord.xy - 0.5 * size) / size.y - offset;
+  float angle = rotation + swirl * 6.0 * (1.0 - smoothstep(0.0, 1.1, length(q)));
+  q = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * q;
+  // Well inside the noise: near its origin the hash repeats itself.
+  vec2 p = q * scale + 11.0;
   float t = time * 0.05;
   vec2 bend = vec2(folds(p + vec2(t, -t * 0.6)), folds(p + vec2(5.2 - t * 0.7, 1.3 + t)));
-  float value = folds(p + 2.4 * bend + vec2(-t * 0.4, t * 0.3));
+  float value = folds(p + 4.8 * distortion * bend + vec2(-t * 0.4, t * 0.3));
   value = smoothstep(0.22, 0.78, value) * 3.0;
-  float step_ = clamp(floor(value + bayer8(gl_FragCoord.xy)), 0.0, 3.0);
+  float step_ = clamp(floor(value + mix(0.5, bayer8(gl_FragCoord.xy), grain)), 0.0, 3.0);
   vec3 color = step_ < 0.5 ? colors[0] : step_ < 1.5 ? colors[1] : step_ < 2.5 ? colors[2] : colors[3];
+  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, intensity);
   gl_FragColor = vec4(color, 1.0);
 }`;
 
 const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 
 export interface MotionRenderer {
-  /** Draw one moment, at the canvas's current size. */
-  draw: (pattern: MotionPattern, seconds: number) => void;
+  /**
+   * Draw one moment, at the canvas's current size. `clock` is how far the
+   * pattern has drifted, with its speed already counted: were it plain time,
+   * changing the speed would throw the picture somewhere else.
+   */
+  draw: (pattern: MotionPattern, settings: MotionSettings, clock: number) => void;
   dispose: () => void;
 }
 
@@ -85,13 +98,17 @@ export function motionRenderer(canvas: HTMLCanvasElement): MotionRenderer | null
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [size, time, scale, colors] = [uniform("size"), uniform("time"), uniform("scale"), uniform("colors")];
+  const [size, time, scale, offset, rotation, colors] = [uniform("size"), uniform("time"), uniform("scale"), uniform("offset"), uniform("rotation"), uniform("colors")];
+  const plain = (["distortion", "swirl", "grain", "intensity"] as const).map((key) => [key, uniform(key)] as const);
   return {
-    draw(pattern, seconds) {
+    draw(pattern, settings, clock) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(size, canvas.width, canvas.height);
-      gl.uniform1f(time, seconds * pattern.speed);
-      gl.uniform1f(scale, pattern.scale);
+      gl.uniform1f(time, clock);
+      gl.uniform1f(scale, pattern.scale / settings.scale);
+      gl.uniform2f(offset, settings.x, settings.y);
+      gl.uniform1f(rotation, (settings.rotation * Math.PI) / 180);
+      for (const [key, at] of plain) gl.uniform1f(at, settings[key]);
       gl.uniform3fv(colors, new Float32Array(pattern.colors.flatMap(channels)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

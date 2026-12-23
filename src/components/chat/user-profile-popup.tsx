@@ -9,6 +9,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EMPTY_DRAFT, chatDraftKey, useChatPanel } from "./chat-panel";
+import { useCallModeration } from "@/components/office/call-moderation";
+import type { ModerationAction } from "@/actions/call-moderation";
 import { PresenceAvatar } from "@/components/presence/presence-avatar";
 import { usePresence } from "@/components/presence/presence-provider";
 import { PRESENCE_LABEL } from "@/lib/presence";
@@ -33,6 +35,11 @@ interface UserProfilePopupProps {
    * path to dragging their row onto a room.
    */
   moveTo?: { rooms: { id: string; title: string }[]; onMove: (officeId: string) => void };
+  /**
+   * The call they are in, for an instance admin's Mute and Disconnect: the
+   * keyboard and touch path to right-clicking them.
+   */
+  inCall?: { officeId: string; micOn: boolean };
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
 }
@@ -43,11 +50,13 @@ export function UserProfilePopup({
   currentUserId,
   voiceRoom,
   moveTo,
+  inCall,
   side = "right",
   align = "start",
 }: UserProfilePopupProps) {
   const chat = useChatPanel();
   const presence = usePresence();
+  const moderation = useCallModeration();
   const inputId = useId();
   const target = { kind: "person" as const, id: user.id, workspaceId: chat.directoryWorkspace?.id ?? null };
   const draft = chat.drafts[chatDraftKey(target)] ?? EMPTY_DRAFT;
@@ -63,6 +72,13 @@ export function UserProfilePopup({
   const moveTarget = moveTo?.rooms.find((room) => room.id === moveChoice)?.id ?? moveTo?.rooms[0]?.id ?? null;
 
   const isOwnProfile = currentUserId === user.id;
+  const person = inCall && !isOwnProfile && moderation?.canActOn(user.id)
+    ? { officeId: inCall.officeId, identity: user.id, name: user.name, micOn: inCall.micOn } : null;
+  const moderate = (action: ModerationAction) => {
+    if (!person) return;
+    void moderation?.act(action, person);
+    setIsOpen(false);
+  };
   const status = presence.statusOf(user.id);
   const line = presence.lineOf?.(user.id) ?? null;
   // The caller who listed this person under a room knows that room and the
@@ -169,6 +185,20 @@ export function UserProfilePopup({
                   className="h-9 shrink-0 rounded-row bg-surface px-3 text-[13px] font-medium text-ink hover:bg-raised-hover"
                 >
                   Move
+                </Button>
+              </div>
+            ) : null}
+            {person ? (
+              <div className="mt-2.5 flex gap-2">
+                {person.micOn ? (
+                  <Button type="button" variant="secondary" onClick={() => moderate("mute")}
+                    className="h-9 min-w-0 flex-1 rounded-row bg-surface px-3 text-[13px] font-medium text-ink hover:bg-raised-hover">
+                    Mute
+                  </Button>
+                ) : null}
+                <Button type="button" variant="secondary" onClick={() => moderate("disconnect")}
+                  className="h-9 min-w-0 flex-1 rounded-row bg-surface px-3 text-[13px] font-medium text-shut hover:bg-raised-hover">
+                  Disconnect
                 </Button>
               </div>
             ) : null}

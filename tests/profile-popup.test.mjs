@@ -47,7 +47,7 @@ const element = (tag) => function TestElement({ children, ...props }) {
 
 const person = { id: "b", name: "Sam", email: "sam@example.com", avatarUrl: null };
 
-function renderPopup(props = {}, { line = null } = {}) {
+function renderPopup(props = {}, { line = null, moderation = null } = {}) {
   const { UserProfilePopup } = loadComponent("src/components/chat/user-profile-popup.tsx", {
     react: {
       ...React,
@@ -76,6 +76,7 @@ function renderPopup(props = {}, { line = null } = {}) {
       usePresence: () => ({ statusOf: () => "online", callOf: () => null, lineOf: () => line }),
     },
     "@/lib/presence": { PRESENCE_LABEL: { online: "Online", idle: "Away", dnd: "Do not disturb", offline: "Offline" } },
+    "@/components/office/call-moderation": { useCallModeration: () => moderation },
     "next/link": element("a"),
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/lib/utils": { cn: (...parts) => parts.flat(Infinity).filter(Boolean).join(" ") },
@@ -151,4 +152,25 @@ test("an owner or admin can move someone from their profile", () => {
 
   assert.ok(!nodes(renderPopup({ voiceRoom: room })).some((node) => node.type === "select"), "nothing to move with otherwise");
   assert.ok(!nodes(renderPopup({ voiceRoom: room, moveTo: { rooms: [], onMove() {} } })).some((node) => node.type === "select"), "nor with nowhere to go");
+});
+
+// Value: protects=an instance admin can mute and disconnect from the profile, the keyboard and touch way
+// to the right-click menu; fails_when=the buttons are missing, offered to everyone, or name another person;
+// seam=stubbed UI primitives and moderation; no_claim=the server's check (call-moderation.test.mjs)
+test("an instance admin can mute or disconnect someone from their profile", () => {
+  const acted = [];
+  const moderation = { canActOn: (id) => id !== "a", act: (...args) => acted.push(args) };
+  const inCall = { officeId: "o1", micOn: true };
+  const buttons = (tree) => nodes(tree).filter((node) => node.type === "button");
+  const labels = (tree) => buttons(tree).map((node) => textOf(node).join(""));
+  const tree = renderPopup({ voiceRoom: room, inCall }, { moderation });
+  for (const label of ["Mute", "Disconnect"]) buttons(tree).find((node) => textOf(node).join("") === label).props.onClick();
+  const who = { officeId: "o1", identity: "b", name: "Sam", micOn: true };
+  assert.deepEqual(acted, [["mute", who], ["disconnect", who]]);
+  const muted = labels(renderPopup({ voiceRoom: room, inCall: { ...inCall, micOn: false } }, { moderation }));
+  assert.ok(muted.includes("Disconnect") && !muted.some((label) => /mute/i.test(label)), "nothing about the microphone once it is off");
+  for (const without of [renderPopup({ voiceRoom: room, inCall }), renderPopup({ voiceRoom: room }, { moderation }),
+    renderPopup({ voiceRoom: room, inCall, user: { ...person, id: "a" } }, { moderation })]) {
+    assert.ok(!labels(without).includes("Disconnect"));
+  }
 });

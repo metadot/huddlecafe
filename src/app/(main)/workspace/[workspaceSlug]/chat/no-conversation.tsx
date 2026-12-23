@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getConversation } from "@/actions/messages";
+import { getConversation, getLatestUnreadConversation } from "@/actions/messages";
 import { readLastConversation, forgetConversation } from "@/lib/last-conversation";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ export function NoConversation() {
   useEffect(() => {
     if (!workspaceId || !workspaceSlug) return;
     const saved = readLastConversation(userId, workspaceId);
-    if (!saved) return;
     const version = dmNavigationVersion();
     let cancelled = false;
     const cancel = () => { cancelled = true; };
@@ -43,7 +42,20 @@ export function NoConversation() {
     window.addEventListener("popstate", cancel);
     void (async () => {
       try {
-        const result = await getConversation(saved);
+        // A message waiting for you comes before the thread you last read.
+        // Both are asked at once, so having nothing unread costs no time.
+        const last = saved ? getConversation(saved) : null;
+        last?.catch(() => {});
+        const waiting = await getLatestUnreadConversation(workspaceId).catch(() => null);
+        if (cancelled || version !== dmNavigationVersion()) return;
+        if (waiting?.success && waiting.data) {
+          router.replace(waiting.data.workspaceId === null
+            ? `/chat/${encodeURIComponent(waiting.data.id)}`
+            : conversationPath(workspaceSlug, waiting.data.id));
+          return;
+        }
+        if (!saved || !last) return;
+        const result = await last;
         if (cancelled || version !== dmNavigationVersion()) return;
         if (result.success) {
           if (result.data.workspaceId === workspaceId) {

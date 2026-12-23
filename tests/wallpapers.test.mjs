@@ -384,3 +384,70 @@ test("an upload brings a small copy and a mood for its card", async (t) => {
   assert.match((await (await app.upload("tess-office", png(), "image/png", { mood: "12; red" })).json()).wallpaper, /^upload:[^:]+$/, "a mood that is not one is none");
   assert.equal(app.files().length, 2, "the replaced picture took its small copy along");
 });
+
+// Value: protects=a tuned pattern is stored, shared and compared as one short value, and nothing out
+// of range gets near the shader; fails_when=an untouched pattern gains a second spelling, a value a
+// slider cannot make is accepted, or a later build's extra setting blanks the wall; seam=none
+test("a moving wallpaper keeps the settings its sliders were left at", () => {
+  const { MOTION_CONTROLS, MOTION_DEFAULTS, motionWallpaper, parseWallpaper, isPickableWallpaper, wallpaperMood } = wallpapers;
+  assert.equal(motionWallpaper("tide", MOTION_DEFAULTS), "motion:tide");
+  assert.deepEqual(parseWallpaper("motion:tide").settings, MOTION_DEFAULTS);
+  for (const { key, min, max, step } of MOTION_CONTROLS) {
+    assert.ok(MOTION_DEFAULTS[key] >= min && MOTION_DEFAULTS[key] <= max, key);
+    for (const edge of [min, max]) {
+      const settings = { ...MOTION_DEFAULTS, [key]: edge };
+      const value = motionWallpaper("tide", settings);
+      assert.deepEqual(parseWallpaper(value)?.settings, settings, `${key} at ${edge}: ${value}`);
+      assert.equal(isPickableWallpaper(value), true, value);
+      assert.ok(value.length < 80);
+    }
+    // One step past either end is not a setting.
+    for (const wrong of [min - step, max + step]) {
+      assert.equal(isPickableWallpaper(motionWallpaper("tide", { ...MOTION_DEFAULTS, [key]: wrong })), false, `${key} at ${wrong}`);
+    }
+  }
+  const tuned = motionWallpaper("tide", { ...MOTION_DEFAULTS, speed: 0.05 });
+  assert.equal(parseWallpaper(`${tuned}.7`).settings.speed, 0.05, "a setting this build does not know is left alone");
+  for (const bad of ["motion:tide:", "motion:tide:x", "motion:tide:1..2", "motion:tide:9999", `motion:tide:${"1.".repeat(40)}1`, "motion:nope:20"]) assert.equal(isPickableWallpaper(bad), false, bad);
+  // Two spellings of one wall would make the picker think something had changed.
+  assert.equal(isPickableWallpaper("motion:tide:10"), false);
+  // The card fades with the picture.
+  assert.equal(wallpaperMood(motionWallpaper("tide", { ...MOTION_DEFAULTS, intensity: 0 })).chroma, 0);
+  assert.equal(wallpaperMood("motion:tide").chroma, 0.09);
+});
+
+// Value: protects=a floor card's still of a moving wallpaper follows its Dot size, as the room itself does; fails_when=only
+// the room changes when Dot size is tuned; seam=the size the still is drawn at; no_claim=the drawing (checked in a browser)
+test("a moving wallpaper's still is drawn in fewer, bigger dots as Dot size grows", () => {
+  const { MOTION_DEFAULTS, stillSize } = wallpapers;
+  assert.deepEqual(stillSize(160, 64, MOTION_DEFAULTS), { width: 160, height: 64 }, "as given until it is tuned");
+  assert.deepEqual(stillSize(160, 64, { ...MOTION_DEFAULTS, dot: 6 }), { width: 80, height: 32 });
+  assert.deepEqual(stillSize(160, 64, { ...MOTION_DEFAULTS, dot: 2 }), { width: 240, height: 96 });
+  assert.deepEqual(stillSize(1, 1, { ...MOTION_DEFAULTS, dot: 10 }), { width: 1, height: 1 }, "never nothing");
+  assert.match(readFileSync("src/components/office/pattern-still.tsx", "utf8"), /stillSize\(width, height, settings\)/);
+});
+
+// Value: protects=the pace a room starts at is a background's, not a screen saver's;
+// fails_when=the default creeps back up; seam=none; no_claim=how it feels (the browser)
+test("moving wallpapers start slow", () => {
+  assert.ok(wallpapers.MOTION_DEFAULTS.speed <= 0.1);
+  assert.equal(wallpapers.MOTION_CONTROLS.find(({ key }) => key === "speed").min, 0, "and can be stopped");
+});
+
+// Value: protects=a deleted room's picture does not stay on disk waiting for somebody else's upload;
+// fails_when=only an upload sweeps; seam=the sweep as the server's timer calls it, file times by hand
+test("a deleted room's picture goes without anyone uploading another", async (t) => {
+  const app = world(t);
+  await app.upload("tess-office", png(), "image/png", { card: png(640, 400, 7) });
+  app.as("olivia");
+  await app.upload("common", png(), "image/png", { card: png(640, 400, 7) });
+  assert.equal(app.files().length, 4);
+  const old = new Date(Date.now() - 60 * 60_000);
+  for (const name of app.files()) utimesSync(path.join(app.folder, name), old, old);
+  assert.equal((await app.actions.deleteOffice("common")).success, true);
+  const { sweepWallpapers } = loader({ "@/lib/db/schema": schema })("src/lib/wallpaper-files.ts");
+  await sweepWallpapers(app.db);
+  assert.equal(app.files().length, 2);
+  assert.ok(app.files().every((name) => name.startsWith("tess-office.")), "the picture still on a wall is kept");
+  assert.match(readFileSync("src/instrumentation.ts", "utf8"), /sweepWallpapers\(db\)/, "and the server does this on its own");
+});

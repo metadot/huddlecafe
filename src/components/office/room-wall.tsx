@@ -50,7 +50,7 @@ export function RoomWall({ officeId, wallpaper: value, sign, door, lightsOff, pe
       <div aria-hidden className={cn("absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none", lightsOff && "opacity-40 saturate-50")}>
         {wallpaper?.kind === "motion" ? (
           <div className="absolute inset-0" style={patternGround(wallpaper.pattern)}>
-            <PatternStill pattern={wallpaper.pattern} width={160} height={64} />
+            <PatternStill pattern={wallpaper.pattern} settings={wallpaper.settings} width={160} height={64} />
           </div>
         ) : wallpaper ? (
           // eslint-disable-next-line @next/next/no-img-element

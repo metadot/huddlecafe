@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { rememberConversation } from "@/lib/last-conversation";
+import { focusComposer } from "@/lib/composer-focus";
 import { useRouter } from "next/navigation";
 import { ChatView as ConversationView } from "@/components/chat/chat-view";
 import { EMPTY_DRAFT, chatDraftKey, useChatPanel, type ChatTarget } from "@/components/chat/chat-panel";
@@ -39,5 +40,5 @@ export function ChatView({ conversationId, participant, workspaceId }: { convers
     draft={chat.drafts[chatDraftKey(target)] ?? EMPTY_DRAFT} onDraftChange={chat.editDraft} onSend={chat.sendDraft}
     onAddImages={chat.addImages} onRemoveImage={chat.removeImage}
     onRefreshUnread={chat.refreshUnread} onTerminal={chat.denyTarget} onRetryTarget={chat.retryTarget}
-    terminalError={error} typists={chat.typistsFor(target)} />;
+    terminalError={error} typists={chat.typistsFor(target)} onComposerReady={focusComposer} />;
 }
