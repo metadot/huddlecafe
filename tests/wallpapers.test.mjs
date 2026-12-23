@@ -416,6 +416,17 @@ test("a moving wallpaper keeps the settings its sliders were left at", () => {
   assert.equal(wallpaperMood("motion:tide").chroma, 0.09);
 });
 
+// Value: protects=a floor card's still of a moving wallpaper follows its Dot size, as the room itself does; fails_when=only
+// the room changes when Dot size is tuned; seam=the size the still is drawn at; no_claim=the drawing (checked in a browser)
+test("a moving wallpaper's still is drawn in fewer, bigger dots as Dot size grows", () => {
+  const { MOTION_DEFAULTS, stillSize } = wallpapers;
+  assert.deepEqual(stillSize(160, 64, MOTION_DEFAULTS), { width: 160, height: 64 }, "as given until it is tuned");
+  assert.deepEqual(stillSize(160, 64, { ...MOTION_DEFAULTS, dot: 6 }), { width: 80, height: 32 });
+  assert.deepEqual(stillSize(160, 64, { ...MOTION_DEFAULTS, dot: 2 }), { width: 240, height: 96 });
+  assert.deepEqual(stillSize(1, 1, { ...MOTION_DEFAULTS, dot: 10 }), { width: 1, height: 1 }, "never nothing");
+  assert.match(readFileSync("src/components/office/pattern-still.tsx", "utf8"), /stillSize\(width, height, settings\)/);
+});
+
 // Value: protects=the pace a room starts at is a background's, not a screen saver's;
 // fails_when=the default creeps back up; seam=none; no_claim=how it feels (the browser)
 test("moving wallpapers start slow", () => {

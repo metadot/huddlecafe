@@ -205,6 +205,8 @@ const OFFICE_PAGE = /^\/workspace\/[^/]+\/office\/[^/]+/;
 const MOVED_NOTICE_MS = 6 * 1000;
 /** The same for "Ada muted you", which may land while you are talking. */
 const NOTICE_MS = 8 * 1000;
+/** How long an admin's disconnect may take to land. The server gives up on it at ten seconds. */
+const DISCONNECT_LANDS_MS = 15 * 1000;
 /** Where a word about your call is said, over whichever page you are on. */
 const NOTICE_CLASS = "fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-row border border-line bg-surface px-3 py-2 text-[13px] text-ink shadow-pop";
 
@@ -293,8 +295,12 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
   const [moved, setMoved] = useState<{ by: string; name: string } | null>(null);
   /** "Ada muted you", an object so that saying it twice restarts its time. */
   const [notice, setNotice] = useState<{ text: string } | null>(null);
-  /** The room an instance admin is disconnecting you from, set before the disconnect lands. */
-  const disconnectedBy = useRef<{ officeId: string; by: string } | null>(null);
+  /**
+   * The room an instance admin is disconnecting you from, set before the
+   * disconnect lands. It counts for a few seconds only: if removing you then
+   * failed, a later removal is somebody else's doing.
+   */
+  const disconnectedBy = useRef<{ officeId: string; by: string; at: number } | null>(null);
   /** A move on its way: said once that room has let you in, never before. */
   const pendingMove = useRef<{ officeId: string; by: string; name: string } | null>(null);
   /**
@@ -633,7 +639,7 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
   const handleNotice = useCallback((text: string) => setNotice({ text }), []);
   const handleDisconnectedBy = useCallback((by: string) => {
     const target = joinedRef.current;
-    if (target) disconnectedBy.current = { officeId: target.id, by };
+    if (target) disconnectedBy.current = { officeId: target.id, by, at: Date.now() };
   }, []);
 
   const handleDisconnected = useCallback((reason?: DisconnectReason) => {
@@ -655,7 +661,8 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
     // first. Left set, it would answer for the next room instead.
     const supersededHere = !!target && supersededOffice.current === target.id;
     if (supersededHere) supersededOffice.current = null;
-    const endedBy = target && disconnectedBy.current?.officeId === target.id ? disconnectedBy.current.by : null;
+    const ending = disconnectedBy.current;
+    const endedBy = ending && ending.officeId === target?.id && Date.now() - ending.at < DISCONNECT_LANDS_MS ? ending.by : null;
     disconnectedBy.current = null;
     const left = joinedOffice.current;
     joinedOffice.current = null;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { motionRenderer } from "@/lib/wallpaper-shader";
-import { MOTION_DEFAULTS, motionWallpaper, type MotionPattern, type MotionSettings } from "@/lib/wallpapers";
+import { MOTION_DEFAULTS, motionWallpaper, stillSize, type MotionPattern, type MotionSettings } from "@/lib/wallpapers";
 import { STILL_CLOCK } from "./wallpaper-layer";
 
 /** Each still is drawn once per size, however many cards and tiles show it. */
@@ -31,12 +31,13 @@ function still(pattern: MotionPattern, settings: MotionSettings, width: number, 
   return copy;
 }
 
-/** One moment of a moving pattern, `width` by `height` dots, filling its box. */
+/** One moment of a moving pattern, `width` by `height` dots at the default Dot size, filling its box. */
 export function PatternStill({ pattern, settings = MOTION_DEFAULTS, width, height }: { pattern: MotionPattern; settings?: MotionSettings; width: number; height: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const size = stillSize(width, height, settings);
   useEffect(() => {
-    const picture = still(pattern, settings, width, height);
+    const picture = still(pattern, settings, size.width, size.height);
     if (picture) canvas.current?.getContext("2d")?.drawImage(picture, 0, 0);
-  }, [pattern, settings, width, height]);
-  return <canvas ref={canvas} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full object-cover [image-rendering:pixelated]" />;
+  }, [pattern, settings, size.width, size.height]);
+  return <canvas ref={canvas} width={size.width} height={size.height} aria-hidden className="absolute inset-0 h-full w-full object-cover [image-rendering:pixelated]" />;
 }

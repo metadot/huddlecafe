@@ -96,6 +96,16 @@ export const MOTION_DEFAULTS: MotionSettings = {
   speed: 0.1, scale: 1, distortion: 0.5, swirl: 0, grain: 1, dot: 3, intensity: 1, rotation: 0, x: 0, y: 0,
 };
 
+/**
+ * How many dots a still of a pattern is drawn with, from the `width` by
+ * `height` it has at the default Dot size. The drawing itself knows nothing of
+ * that setting: a bigger dot is a smaller drawing, stretched further.
+ */
+export function stillSize(width: number, height: number, { dot }: MotionSettings) {
+  const dots = (length: number) => Math.max(1, Math.round((length * MOTION_DEFAULTS.dot) / dot));
+  return { width: dots(width), height: dots(height) };
+}
+
 /** Each setting as a whole number of slider steps. */
 const inSteps = (settings: MotionSettings) => MOTION_CONTROLS.map(({ key, step }) => Math.round(settings[key] / step)).join(".");
 

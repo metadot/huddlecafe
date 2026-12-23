@@ -2299,6 +2299,20 @@ test("being disconnected by an admin says who did it and waits for you to rejoin
   assert.notEqual(c.value().refusal?.kind, "disconnected");
 });
 
+// Value: protects=an admin's disconnect that never happened is not what a later removal is put down to; fails_when=someone
+// removed from the workspace minutes later is told that admin disconnected them; seam=injected hooks, a fake Room and
+// clock; no_claim=how long LiveKit takes
+test("a disconnect that did not go through is not blamed for a later removal", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const c = await joinedCall({ stateFor: async () => ({ status: "removed" }) });
+  c.runtime().props.onDisconnected("Ada");
+  t.mock.timers.tick(60_000);
+  c.room().handlers.disconnected(REASON.PARTICIPANT_REMOVED);
+  await c.pump();
+  assert.notEqual(c.value().refusal?.kind, "disconnected");
+  assert.equal(c.value().notice, null);
+});
+
 /** CallRuntime alone in a call, with the server's messages, a microphone and its sync recorded. */
 function runtimeWorld() {
   const h = hooks();
