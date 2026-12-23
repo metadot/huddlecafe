@@ -197,10 +197,47 @@ test("a viewer can inspect a shared screen without leaving the stage or changing
   }
 });
 
+test("the toolbar folds into the corner for a shared screen, and opens again", async ({ page, browser, baseURL }) => {
+  const presenter = await browser.newPage({ baseURL });
+  try {
+    await enterRoom(presenter);
+    await enterRoom(page, "Alex");
+    await presenter.evaluate(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d")!;
+        setInterval(() => context.fillRect(0, 0, canvas.width, canvas.height), 100);
+        return canvas.captureStream(10);
+      };
+    });
+    const toolbar = page.locator("[data-room-toolbar]");
+    const invite = toolbar.getByRole("button", { name: "Ask someone in" });
+    await expect(invite).toBeVisible();
+    await presenter.locator("[data-office-controls]").getByRole("button", { name: "Share screen" }).press("Enter");
+    await expect(page.locator("[data-stage-featured] video")).toBeVisible({ timeout: 30_000 });
+    await expect(invite).toBeHidden();
+    // The call's own bar is another one, and keeps every button.
+    await expect(page.locator("[data-office-controls]").getByRole("button", { name: /^Turn (on|off) camera$/ })).toBeVisible();
+    // Folded, it is a corner at the top of the room.
+    const room = (await page.locator("[data-office-view]").boundingBox())!;
+    const corner = (await toolbar.boundingBox())!;
+    expect(corner.y - room.y).toBeLessThan(120);
+    expect(corner.width).toBeLessThan(120);
+    expect(room.x + room.width - (corner.x + corner.width)).toBeLessThan(40);
+    await toolbar.getByRole("button", { name: "Show room controls" }).press("Enter");
+    await expect(invite).toBeVisible();
+    await presenter.locator("[data-office-controls]").getByRole("button", { name: "Stop sharing screen" }).press("Enter");
+    await expect(page.locator("[data-stage-featured]")).toHaveCount(0);
+    await expect(toolbar.getByRole("button", { name: /^(Show|Hide) room controls$/ })).toHaveCount(0);
+  } finally {
+    await presenter.close();
+  }
+});
+
 /** Each call button that is cut off by the screen's edge or has something else over its middle, by its label. */
 const BLOCKED = () => {
   const blocked: string[] = [];
-  for (const button of document.querySelectorAll<HTMLElement>("[data-office-controls] button")) {
+  for (const button of document.querySelectorAll<HTMLElement>("[data-office-controls] button, [data-room-toolbar] button")) {
     const box = button.getBoundingClientRect();
     // Hidden ones (inside LiveKit's closed device menus) are not on screen to press; the named controls are required
     // to be visible above.
@@ -234,14 +271,19 @@ for (const phone of PHONES) {
       for (const name of [/^(Unmute|Mute) microphone$/, "Microphone settings", /^Turn (on|off) camera$/, "Camera settings", "Share screen", "Raise your hand", "Leave office"]) {
         await expect(controls.getByRole("button", { name, exact: typeof name === "string" })).toBeVisible();
       }
+      for (const name of ["Ask someone in", /^Chat/, "Radio"]) await expect(page.locator("[data-room-toolbar]").getByRole("button", { name })).toBeVisible();
       expect(await page.evaluate(BLOCKED)).toEqual([]);
-      // Scrolled to the top of a room taller than the screen, the buttons still stand at the bottom.
-      await page.addStyleTag({ content: ".chat-main > :first-child::after { content: ''; flex: 0 0 100vh }" });
+      // Two bars: the room's at the top, the call's at the bottom.
+      const [top, bottom] = await Promise.all([page.locator("[data-room-toolbar]").boundingBox(), controls.boundingBox()]);
+      expect(top!.y).toBeLessThan(phone.height / 2);
+      expect(Math.abs(bottom!.y + bottom!.height - phone.height)).toBeLessThanOrEqual(1);
+      // In a room taller than the screen, both stay where they are when it scrolls.
+      // (The stage scrolls inside itself, so a real one is only taller by its header, a notice and the call bar.)
+      await page.addStyleTag({ content: "[data-office-stage] { flex: 0 0 100vh !important }" });
       const column = page.locator(".chat-main > :first-child");
+      expect(await page.evaluate(BLOCKED)).toEqual([]);
       await column.evaluate(node => { node.scrollTop = node.scrollHeight; });
       expect(await column.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-      await column.evaluate(node => { node.scrollTop = 0; });
-      expect(await column.evaluate(node => node.scrollTop)).toBe(0);
       expect(await page.evaluate(BLOCKED)).toEqual([]);
     });
   });

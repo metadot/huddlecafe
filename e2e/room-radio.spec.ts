@@ -50,7 +50,7 @@ const toneHz = new Map<string, number>([[stations[2].stream, 2000], [stations[3]
 
 async function broadcasts(page: Page, titles = new Map<string, string>()) {
   // Somebody who keeps the full player open. Left alone it waits behind the
-  // header's Radio button (tests/room-radio.test.mjs).
+  // toolbar's Radio button (tests/room-radio.test.mjs).
   await page.addInitScript(() => {
     const key = "huddlecafe.radio.layout";
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ mode: "full", position: null }));
@@ -467,21 +467,9 @@ test("the amp can close, reopen and float while the same broadcast keeps playing
   await expect(minimize).toBeFocused();
   await expect(preset).toHaveValue("Warm");
   await button(page, "Close radio").click();
-  const header = page.locator("[data-office-header-actions]");
-  const open = header.getByRole("button", { name: "Radio", exact: true });
-  const settings = header.getByRole("button", { name: "Room settings" });
-  const expectRadioBesideSettings = async () => {
-    await expect(open).toHaveText("Radio");
-    await expect(open.locator("svg")).toBeVisible();
-    const radioBox = (await open.boundingBox())!;
-    const cogBox = (await settings.boundingBox())!;
-    const gap = cogBox.x - radioBox.x - radioBox.width;
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThanOrEqual(16);
-    expect(Math.abs((radioBox.y + radioBox.height / 2) - (cogBox.y + cogBox.height / 2))).toBeLessThan(2);
-  };
+  const open = page.locator("[data-room-toolbar]").getByRole("button", { name: "Radio", exact: true });
   await expect(open).toBeFocused();
-  await expectRadioBesideSettings();
+  await expect(open.locator("svg")).toBeVisible();
   await expect(mini).toHaveCount(0);
   await open.press("Enter");
   await expect(minimize).toBeFocused();
@@ -501,7 +489,7 @@ test("the amp can close, reopen and float while the same broadcast keeps playing
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
   await expect(open).toBeVisible({ timeout: 30_000 });
-  await expectRadioBesideSettings();
+  await expect(open.locator("svg")).toBeVisible();
   await open.click();
   await expect(minimize).toBeVisible();
 });

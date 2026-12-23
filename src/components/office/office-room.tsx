@@ -28,6 +28,9 @@ import { useCallModeration } from "./call-moderation";
 import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
+import { RoomToolbar, type RoomSetup } from "./room-toolbar";
+import { useRoomLayout } from "./use-room-layout";
+import { useCompactRoomNavigation } from "@/components/layout/compact-room-navigation";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { CONTROL_BAR_TONE } from "./media-tones";
 import {
@@ -70,7 +73,6 @@ import { handsMessage } from "@/lib/livekit/hands";
 import { useDeafenedIdentities } from "./use-deafened";
 import { shouldMirrorVideo } from "@/lib/livekit/video-mirror";
 import { resolveStageLayout } from "@/lib/stage-layout";
-import type { RoomSetup } from "./room-setup-menu";
 import type { DoorState } from "@/lib/doors";
 
 interface OfficeRoomProps {
@@ -863,14 +865,19 @@ function RoomContent({
   const photos = useMemo(() => new Map((people ?? []).flatMap((person) => person.avatarUrl ? [[person.id, person.avatarUrl] as const] : [])), [people]);
   const voice = useVoicePanel();
   useEffect(() => {
-    if (focusHeading && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-office-header] h2")?.focus();
+    if (focusHeading && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-room-name]")?.focus();
   }, [focusHeading, officeId]);
   // Only on the floor: the shortcuts belong to the room you are looking at,
   // not to every page the call now survives.
   useKeyboardShortcuts({ onToggleMic: voice.toggleMicrophone, onToggleVideo: voice.toggleCamera,
     onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
+  const [view, setView] = useState<HTMLDivElement | null>(null);
+  const layout = useRoomLayout(view);
+  const compact = useCompactRoomNavigation();
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
+  // So does the room's toolbar. It covers part of the stage, so a mouse click in it does not keep it up.
+  const toolbar = useControlsIdle({ bar: "[data-room-toolbar]", clickHolds: false });
   const [radioLauncherHost, setRadioLauncherHost] = useState<HTMLSpanElement | null>(null);
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [thumbnailsHidden, setThumbnailsHidden] = useState(false);
@@ -931,6 +938,11 @@ function RoomContent({
   // before the call is up, when everyone else would still be missing.
   const ownTrack = allDisplayTracks.length === 1 && participants.length === 1 && callState === ConnectionState.Connected
     && allDisplayTracks[0].source === Track.Source.Camera && allDisplayTracks[0].participant.isLocal ? allDisplayTracks[0] : null;
+
+  // Where a screen has the stage, or the window is short, the room's toolbar folds away until it is asked for.
+  const folds = stageLayout.mode === "spotlight" || compact;
+  const [unfolded, setUnfolded] = useState(false);
+  if (unfolded && !folds) setUnfolded(false);
 
   const canToggle = featuredTrack && !featuredTrack.participant.isLocal && stripTracks.length > 0 && !expandedShare;
   const hideStrip = canToggle && thumbnailsHidden;
@@ -1005,7 +1017,7 @@ function RoomContent({
     <RaisedHandsContext.Provider value={raisedIdentities}>
     <DeafenedContext.Provider value={deafenedIdentities}>
     <PhotosContext.Provider value={photos}>
-    <div data-office-view data-lk-theme="default" className="relative isolate flex flex-col h-full bg-canvas">
+    <div ref={setView} data-office-view data-lk-theme="default" className="relative isolate flex flex-col h-full bg-canvas">
       <WallpaperLayer value={shownWallpaper} officeId={officeId} localUrl={wallpaperDraft?.local?.url} />
       {canSetWallpaper ? (
         <WallpaperDialog
@@ -1016,15 +1028,19 @@ function RoomContent({
           onDraft={setWallpaperDraft}
           onSaved={(value) => setJustHung({ value, over: fedWallpaper })}
           onClose={() => setWallpaperOpen(false)}
-          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Room settings"], [aria-label="Change wallpaper"]')}
+          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Change wallpaper"]')}
         />
       ) : null}
 
-      {/* Header */}
-      <RoomHeader
-        roomSetup={roomSetup}
-        onWallpaper={chooseWallpaper}
-        radioLauncherRef={setRadioLauncherHost}
+      {layout === "wide" ? null : (
+        <RoomHeader officeName={officeName} officeDescription={officeDescription} liveDoor={liveDoor} liveOwnDoor={liveOwnDoor} participantCount={participants.length} holdsToolbar={folds && !unfolded} />
+      )}
+
+      {/* On the canvas, like the header: its words must not lie on the wallpaper. */}
+      <div className="bg-canvas px-4 [&>*]:mb-0"><WorkspaceStateNotice workspaceId={workspaceId} /></div>
+      <RoomRadio officeId={officeId} launcherHost={radioLauncherHost} />
+
+      <RoomToolbar
         officeName={officeName}
         officeDescription={officeDescription}
         officeId={officeId}
@@ -1033,20 +1049,24 @@ function RoomContent({
         liveDoor={liveDoor}
         liveOwnDoor={liveOwnDoor}
         participantCount={participants.length}
-        screenShareCount={screenShareVideoTracks.length}
         officeUnread={officeUnread}
-        handError={handError}
-        handsLine={handsLine}
         chatOpenHere={chat.open && chat.office?.id === officeId}
         onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
+        onWallpaper={chooseWallpaper}
+        roomSetup={roomSetup}
+        radioLauncherRef={setRadioLauncherHost}
+        handError={handError}
+        handsLine={handsLine}
+        layout={layout}
+        folds={folds}
+        unfolded={unfolded}
+        onUnfold={setUnfolded}
+        faded={toolbar.idle}
+        holdProps={toolbar.holdProps}
       />
 
-      {/* On the canvas, like the header: its words must not lie on the wallpaper. */}
-      <div className="bg-canvas px-4 [&>*]:mb-0"><WorkspaceStateNotice workspaceId={workspaceId} /></div>
-      <RoomRadio officeId={officeId} launcherHost={radioLauncherHost} />
-
       {/* Video Layout */}
-      <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className="flex-1 p-4 overflow-auto min-h-[400px]">
+      <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className={cn("flex-1 p-4 overflow-auto min-h-[400px]", !folds && "pt-20")}>
         {allDisplayTracks.length === 0 ? (
           // No participants with camera tracks
           <div className="flex items-center justify-center h-full">
@@ -1067,17 +1087,9 @@ function RoomContent({
           <AloneInRoom
             sign={sign}
             door={liveDoor}
-            isMine={Boolean(liveOwnDoor)}
             cameraOn={ownTrack.participant.isCameraEnabled}
             self={<TrackRefContext.Provider value={ownTrack}><SelfInRoom /></TrackRefContext.Provider>}
             hasWallpaper={Boolean(wallpaperDraft?.local || parseWallpaper(shownWallpaper))}
-            people={people}
-            currentUserId={ownTrack.participant.identity}
-            workspaceId={workspaceId}
-            workspaceSlug={workspaceSlug}
-            officeId={officeId}
-            officeName={officeName}
-            onWallpaper={chooseWallpaper}
           />
         ) : !featuredTrack ? (
           // Nobody featured: every tile the same size, a screen included.

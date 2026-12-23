@@ -4,7 +4,7 @@ export function restoreRoomFocus() {
     if (document.activeElement === document.body) {
       (
         document.querySelector<HTMLElement>("[data-extras-visibility]") ??
-        document.querySelector<HTMLElement>("[data-office-header] h2")
+        document.querySelector<HTMLElement>("[data-room-name]")
       )?.focus();
     }
   });

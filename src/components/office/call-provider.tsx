@@ -746,7 +746,7 @@ export function CallProvider({ children, liveKitUrl }: { children: ReactNode; li
    * that room's title moves.
    *
    * A connection happens once, but a title does not hold still: a tenant can
-   * change the sign on their own door from the room header without leaving
+   * change the sign on their own door from the room toolbar without leaving
    * the call, and the room's chat header reads its name from the panel, not
    * from LiveKit. Reporting only on Connected left that header reading the
    * name the room had when they joined.

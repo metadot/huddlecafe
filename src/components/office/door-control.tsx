@@ -4,6 +4,7 @@ import { useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { setDoorState } from "@/actions/offices";
 import type { DoorState } from "@/lib/doors";
 import { cn } from "@/lib/utils";
+import { playSound } from "@/lib/audio/sounds";
 import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
 
 /**
@@ -12,41 +13,21 @@ import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
  * how the control came to call the shut door "Closed" while the floor card,
  * the room list and the room header all called it "Shut". One door, one word.
  */
-const DOORS: DoorState[] = ["open", "ask", "closed"];
+export const DOORS: DoorState[] = ["open", "ask", "closed"];
 
 // The selected pill is --ink on --raised, a pair the checker measures. It used to be
 // the status colour on a 15% tint of itself, which pulls the ground toward the text and
 // landed at 3.5-4.3:1. The glyph beside the label still carries the hue.
 const SELECTED_PILL = "bg-raised text-ink";
 
+export type Door = { shown: DoorState; pending: boolean; error: string | null; choose: (next: DoorState) => void };
+
 /**
- * Set the door on your own office. Shows the choice at once and settles on
- * what the server stored; the action's revalidation refreshes the floor.
- * On the floor card, only the chosen door is named outright; the others are
- * icons that name themselves when hovered or focused, the label sliding out
- * beside the glyph, so it fits the card. `size="md"` is the room header, which
- * spells out all three doors once the header itself (the `room-header`
- * container, not the window) is wide enough to hold them; below that a hovered or
- * focused door names itself in a bubble under the pill, which takes no width. There, the group is a 46px box: 44px pills
- * that clear WCAG 2.5.5, inside a 1px border with no padding, beside a 44px
- * Chat button.
- *
- * One Tab stop (the chosen door); the arrow keys, Home and End move between
- * doors, and Enter or Space chooses the one you are on. That is a deliberate
- * step away from the radio pattern, where arrows choose as they move: here a
- * choice is saved at once and is not free. Opening the door lets in everyone
- * waiting to knock and moving off "Knock first" settles their knocks, so an
- * arrow pressed to look at the options must not do either.
+ * Your own office's door: the one being shown, and how to change it. A choice
+ * shows at once and settles on what the server stored; the action's
+ * revalidation refreshes the floor.
  */
-export function DoorControl({
-  officeId,
-  doorState,
-  size = "sm",
-}: {
-  officeId: string;
-  doorState: DoorState;
-  size?: "sm" | "md";
-}) {
+export function useDoor(officeId: string, doorState: DoorState): Door {
   const [shown, setShown] = useState(doorState);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -57,8 +38,6 @@ export function DoorControl({
     setLastServer(doorState);
     setShown(doorState);
   }
-
-  const pills = useRef<Partial<Record<DoorState, HTMLButtonElement | null>>>({});
 
   const choose = (next: DoorState) => {
     // One change at a time, so a slow earlier choice can't land after (or
@@ -76,6 +55,9 @@ export function DoorControl({
         if (!result.success) {
           rollBack();
           setError(result.error ?? "Could not change your door");
+        } else {
+          // Heard once it is true, so a refused change never sounds done.
+          playSound(next === "open" ? "doorOpen" : next === "ask" ? "doorAsk" : "doorShut");
         }
       } catch {
         // Showing a door the server never stored would mislead the tenant.
@@ -84,6 +66,26 @@ export function DoorControl({
       }
     });
   };
+
+  return { shown, pending, error, choose };
+}
+
+/**
+ * The door on your own floor card. Only the chosen door is named outright; the
+ * others are icons that name themselves when hovered or focused, the label
+ * sliding out beside the glyph, so it fits the card. Inside the office the same
+ * choice is a menu in the room's toolbar (`door-menu.tsx`).
+ *
+ * One Tab stop (the chosen door); the arrow keys, Home and End move between
+ * doors, and Enter or Space chooses the one you are on. That is a deliberate
+ * step away from the radio pattern, where arrows choose as they move: here a
+ * choice is saved at once and is not free. Opening the door lets in everyone
+ * waiting to knock and moving off "Knock first" settles their knocks, so an
+ * arrow pressed to look at the options must not do either.
+ */
+export function DoorControl({ officeId, doorState }: { officeId: string; doorState: DoorState }) {
+  const { shown, pending, error, choose } = useDoor(officeId, doorState);
+  const pills = useRef<Partial<Record<DoorState, HTMLButtonElement | null>>>({});
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // From the pill that has focus, which the arrows may already have moved
@@ -108,7 +110,7 @@ export function DoorControl({
         onKeyDown={onKeyDown}
         aria-label="Your door"
         aria-busy={pending}
-        className={cn("inline-flex rounded-row border border-line bg-canvas", size === "md" ? "p-0" : "p-0.5")}
+        className="inline-flex rounded-row border border-line bg-canvas p-0.5"
       >
         {DOORS.map((value) => {
           const label = DOOR_LOOK[value].label;
@@ -128,8 +130,7 @@ export function DoorControl({
               aria-disabled={pending || undefined}
               onClick={() => choose(value)}
               className={cn(
-                "group/door relative inline-flex items-center whitespace-nowrap rounded-row px-2.5 text-[12px] font-medium transition-colors",
-                size === "md" ? "h-11" : "h-7",
+                "group/door relative inline-flex h-7 items-center whitespace-nowrap rounded-row px-2.5 text-[12px] font-medium transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-text aria-disabled:cursor-wait",
                 selected ? SELECTED_PILL : "text-ink-3 hover:bg-raised-hover hover:text-ink"
               )}
@@ -151,34 +152,11 @@ export function DoorControl({
                   "overflow-hidden whitespace-nowrap transition-all duration-200 ease-out",
                   selected
                     ? "ml-1.5 max-w-36 opacity-100"
-                    : size === "md"
-                      // A wide header names every door at rest. Nothing slides
-                      // there, so the pill under the pointer stays put: in a
-                      // right-aligned row, a label growing on hover pushed it left.
-                      ? "max-w-0 opacity-0 @4xl/room-header:ml-1.5 @4xl/room-header:max-w-36 @4xl/room-header:opacity-100"
-                      : "max-w-0 opacity-0 group-hover/door:ml-1.5 group-hover/door:max-w-36 group-hover/door:opacity-100 group-focus-visible/door:ml-1.5 group-focus-visible/door:max-w-36 group-focus-visible/door:opacity-100"
+                    : "max-w-0 opacity-0 group-hover/door:ml-1.5 group-hover/door:max-w-36 group-hover/door:opacity-100 group-focus-visible/door:ml-1.5 group-focus-visible/door:max-w-36 group-focus-visible/door:opacity-100"
                 )}
               >
                 {label}
               </span>
-              {/*
-                A narrower header names the door in a bubble under the pill,
-                out of the flow. It used to slide the word out in place like
-                the floor card, but the header's controls wrap on their own
-                width: the wider pill pushed the row onto the next line, out
-                from under the pointer, the hover ended, the word slid back,
-                the row came back under the pointer, and it looped for as long
-                as the mouse stayed there. The `aria-label` already names the
-                door, so this is hidden from screen readers.
-              */}
-              {!selected && size === "md" ? (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground opacity-0 transition-opacity duration-150 group-hover/door:opacity-100 group-focus-visible/door:opacity-100 @4xl/room-header:hidden"
-                >
-                  {label}
-                </span>
-              ) : null}
             </button>
           );
         })}

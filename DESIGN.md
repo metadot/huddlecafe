@@ -219,8 +219,8 @@ Rooms and doors are rectilinear, so Huddle Cafe is too.
   which is round because it turns. Not avatars, not count badges, not pills, not floating
   buttons, and never an icon sitting in a tinted circle above a heading.
 - **Hairlines, not shadows.** Surfaces separate with `--line`. `--shadow-panel` and
-  `--shadow-pop` remain for the two surfaces that genuinely float over content (the chat
-  sheet and popovers) and nowhere else.
+  `--shadow-pop` remain for the surfaces that genuinely float over content (the chat
+  sheet, popovers, and the room's toolbar with the notices under it) and nowhere else.
 - **Rooms stand apart.** Each room on the floor is its own panel — a `--surface` fill
   with a full `--line` border at the panel radius, canvas showing between rooms — so
   the floor reads as a set of rooms, not one ruled sheet. Depth is the surface step
