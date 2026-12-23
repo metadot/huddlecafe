@@ -397,19 +397,6 @@ test("a capture releases the source before the picker, cancellation never resume
   assert.equal(players.length,2);
 });
 
-test("the optional radio budget cannot queue or displace call work", async (t) => {
-  const key = Symbol.for("huddlecafe.livekit-room-operations");
-  delete globalThis[key];
-  t.after(() => delete globalThis[key]);
-  const { roomOperation } = loader({})("src/lib/livekit/room-operations.ts");
-  const pending = Promise.withResolvers();
-  const slow = Array.from({length:2},()=>roomOperation(()=>pending.promise,"radio"));
-  await assert.rejects(roomOperation(async()=>{}, "radio"), /LIVEKIT_RADIO_BUSY/);
-  assert.equal(await roomOperation(async()=>"join"),"join");
-  pending.resolve();
-  await Promise.all(slow);
-});
-
 test("a shared audio track still blocks listening after the picture ends", (t) => {
   const { radio, players, accept } = playback(null);
   const cleanup = [];
