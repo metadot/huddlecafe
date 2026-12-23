@@ -29,6 +29,7 @@ import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
 import { RoomToolbar, type RoomSetup } from "./room-toolbar";
+import { focusBack } from "./toolbar-button";
 import { useRoomLayout } from "./use-room-layout";
 import { useCompactRoomNavigation } from "@/components/layout/compact-room-navigation";
 import { useChatPanel } from "@/components/chat/chat-panel";
@@ -1028,7 +1029,7 @@ function RoomContent({
           onDraft={setWallpaperDraft}
           onSaved={(value) => setJustHung({ value, over: fedWallpaper })}
           onClose={() => setWallpaperOpen(false)}
-          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Change wallpaper"]')}
+          returnFocus={() => focusBack(wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Change wallpaper"]'))}
         />
       ) : null}
 

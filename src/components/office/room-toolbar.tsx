@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronUp, Hand, Image as ImageIcon, Info, MessageCircle, Settings, UserPlus } from "lucide-react";
-import type { Ref } from "react";
+import { useLayoutEffect, type Ref } from "react";
 import type { Office } from "@/actions/offices";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { DoorState } from "@/lib/doors";
@@ -12,7 +12,7 @@ import { DoorMenu } from "./door-menu";
 import { InviteMemberToRoomDialog } from "./invite-member-to-room-dialog";
 import { OfficeSettingsDialog } from "./office-settings-dialog";
 import { headcountWords } from "./room-headcount";
-import { FOLDS, ToolbarButton } from "./toolbar-button";
+import { focusBack, FOLDS, ToolbarButton } from "./toolbar-button";
 import type { RoomLayout } from "./use-room-layout";
 
 /** Absent for someone who may not change the room's settings. */
@@ -75,6 +75,13 @@ export function RoomToolbar({
   const folded = folds && !unfolded;
   const inBand = folded && layout === "band";
   const hidden = faded && !inBand;
+  // It can fold at any moment, because somebody else shared a screen. The
+  // button you were on, or that opened the dialog you are in, is gone then.
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    if (folded && at instanceof HTMLElement && at.closest("[data-room-toolbar]")) focusBack(at)?.focus();
+  }, [folded]);
+  const onCloseAutoFocus = folded ? (event: Event) => { event.preventDefault(); focusBack(null)?.focus(); } : undefined;
   const unread = officeUnread > 0 && !chatOpenHere ? (officeUnread > 99 ? "99+" : String(officeUnread)) : null;
   const error = handError ?? (liveOwnDoor ? door.error : null);
   return (
@@ -90,6 +97,8 @@ export function RoomToolbar({
           className={cn(
             "group/toolbar pointer-events-auto flex max-w-full items-center rounded-panel border p-1 transition-opacity duration-300 motion-reduce:transition-none",
             inBand ? "border-transparent" : "border-line bg-surface shadow-pop",
+            // Your own room has one button more than a 320px phone is wide.
+            layout === "band" && "flex-wrap justify-end",
             // Faded, it cannot be hit: a click on what looks like empty space only
             // wakes it, rather than pressing a button nobody could see.
             hidden && "pointer-events-none opacity-0"
@@ -98,7 +107,7 @@ export function RoomToolbar({
         >
           {layout === "wide" ? (
             <div className={cn("w-44 min-w-24 shrink pl-3 pr-2", FOLDS)}>
-              <RoomName name={officeName} description={officeDescription} />
+              <RoomName name={officeName} description={officeDescription} onCloseAutoFocus={onCloseAutoFocus} />
               <p data-office-headcount className="annot flex gap-1.5 truncate text-ink-3">
                 <span>{headcountWords(participantCount, Boolean(liveOwnDoor))}</span>
                 {/* In words, not only a colour: whose door it is decides who can follow you in. Yours is on its own button. */}
@@ -106,8 +115,8 @@ export function RoomToolbar({
               </p>
             </div>
           ) : null}
-          {liveOwnDoor ? <DoorMenu door={door} className={FOLDS} /> : null}
-          <InviteMemberToRoomDialog workspaceId={workspaceId} workspaceSlug={workspaceSlug} officeId={officeId} officeName={officeName}>
+          {liveOwnDoor ? <DoorMenu door={door} className={FOLDS} onCloseAutoFocus={onCloseAutoFocus} /> : null}
+          <InviteMemberToRoomDialog workspaceId={workspaceId} workspaceSlug={workspaceSlug} officeId={officeId} officeName={officeName} onCloseAutoFocus={onCloseAutoFocus}>
             <ToolbarButton label="Ask someone in" data-room-invite className={FOLDS}><UserPlus aria-hidden /></ToolbarButton>
           </InviteMemberToRoomDialog>
           <ToolbarButton
@@ -129,12 +138,12 @@ export function RoomToolbar({
           {radioLauncherRef ? <span ref={radioLauncherRef} className={cn("contents", FOLDS)} /> : null}
           {onWallpaper ? <ToolbarButton label="Change wallpaper" className={FOLDS} onClick={(event) => onWallpaper(event.currentTarget)}><ImageIcon aria-hidden /></ToolbarButton> : null}
           {roomSetup ? (
-            <OfficeSettingsDialog office={roomSetup.office} workspaceSlug={workspaceSlug} canDelete={roomSetup.canDelete}>
+            <OfficeSettingsDialog office={roomSetup.office} workspaceSlug={workspaceSlug} canDelete={roomSetup.canDelete} onCloseAutoFocus={onCloseAutoFocus}>
               <ToolbarButton label="Room settings" className={FOLDS}><Settings aria-hidden /></ToolbarButton>
             </OfficeSettingsDialog>
           ) : null}
           {folds ? (
-            <ToolbarButton label={folded ? "Show room controls" : "Hide room controls"} aria-expanded={!folded} onClick={() => onUnfold(folded)}>
+            <ToolbarButton label={folded ? "Show room controls" : "Hide room controls"} data-room-unfold aria-expanded={!folded} onClick={() => onUnfold(folded)}>
               {folded ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
             </ToolbarButton>
           ) : null}
@@ -160,7 +169,7 @@ export function RoomToolbar({
 }
 
 /** The room's name. It is a button when something is written about the room, which the bar has no line for. */
-function RoomName({ name, description }: { name: string; description: string | null }) {
+function RoomName({ name, description, onCloseAutoFocus }: { name: string; description: string | null; onCloseAutoFocus?: (event: Event) => void }) {
   const heading = "text-sm font-semibold leading-tight text-ink";
   if (!description) return <h2 data-room-name tabIndex={-1} className={cn(heading, "truncate")}>{name}</h2>;
   return (
@@ -174,7 +183,7 @@ function RoomName({ name, description }: { name: string; description: string | n
           </button>
         </PopoverTrigger>
       </h2>
-      <PopoverContent side="bottom" align="start" sideOffset={16} className="w-80">
+      <PopoverContent onCloseAutoFocus={onCloseAutoFocus} side="bottom" align="start" sideOffset={16} className="w-80">
         <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
         <p data-office-description className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">{description}</p>
       </PopoverContent>

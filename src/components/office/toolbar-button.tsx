@@ -9,6 +9,14 @@ import { cn } from "@/lib/utils";
 export const FOLDS = "group-data-[folded]/toolbar:hidden";
 
 /**
+ * Where the focus goes back to when what `button` opened has closed: to it, or,
+ * when the toolbar folded over it meanwhile, to the arrow that opens the toolbar.
+ */
+export function focusBack(button: HTMLElement | null) {
+  return button?.getClientRects().length ? button : document.querySelector<HTMLElement>("[data-room-unfold]") ?? button;
+}
+
+/**
  * One icon in the room's toolbar. Its name is a tooltip, on hover and on
  * keyboard focus, and the label a screen reader reads. Never a `title` as well:
  * the two would show together.

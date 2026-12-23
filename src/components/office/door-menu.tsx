@@ -14,7 +14,7 @@ const MEANS: Record<DoorState, string> = {
 };
 
 /** Your own door, from inside your office: the button shows which it is, the menu changes it. */
-export function DoorMenu({ door, className }: { door: Door; className?: string }) {
+export function DoorMenu({ door, className, onCloseAutoFocus }: { door: Door; className?: string; onCloseAutoFocus?: (event: Event) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -22,7 +22,7 @@ export function DoorMenu({ door, className }: { door: Door; className?: string }
           <DoorGlyph door={door.shown} titled={false} className="[&>svg]:size-5" />
         </ToolbarButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={12} collisionPadding={8} className="w-80 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuContent onCloseAutoFocus={onCloseAutoFocus} side="bottom" align="start" sideOffset={12} collisionPadding={8} className="w-80 max-w-[calc(100vw-1rem)]">
         <DropdownMenuLabel>Your door</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={door.shown}>
           {DOORS.map((value) => (
