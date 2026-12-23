@@ -28,7 +28,11 @@ export type Equalizer = { readonly enabled: boolean } & (
   | { readonly preset: "Custom"; readonly custom: Curve }
 );
 export const defaultEqualizer: Equalizer = { enabled: true, preset: "Loudness" };
-export type RadioLayout = { mode: "full" | "mini" | "closed"; position: { x: number; y: number } | null };
+export type RadioLayout = {
+  /** Null until this person picks one: see `radioMode`. */
+  mode: "full" | "mini" | "closed" | null;
+  position: { x: number; y: number } | null;
+};
 const keys = { equalizer: "huddlecafe.radio.eq", skin: "huddlecafe.radio.skin", layout: "huddlecafe.radio.layout" };
 
 export function readRadioLayout(): RadioLayout {
@@ -39,8 +43,17 @@ export function readRadioLayout(): RadioLayout {
       const position = Number.isFinite(point?.x) && Number.isFinite(point?.y) ? { x: point.x, y: point.y } : null;
       return { mode: saved.mode, position };
     }
-  } catch { /* Start with the full amp when storage is unavailable. */ }
-  return { mode: "full", position: null };
+  } catch { /* No choice to restore when storage is unavailable. */ }
+  return { mode: null, position: null };
+}
+
+/**
+ * How the player shows. Somebody who never chose is not met by a stereo in a
+ * quiet room, only by its button. With music on they get the whole player,
+ * which says what is playing, how to stop it and who can see their address.
+ */
+export function radioMode(layout: RadioLayout, live: boolean): "full" | "mini" | "closed" {
+  return layout.mode ?? (live ? "full" : "closed");
 }
 
 export function isNamedPreset(name: unknown): name is NamedPreset {

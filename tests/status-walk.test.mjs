@@ -20,7 +20,7 @@ const root = process.cwd();
 const schema = loader({})("src/lib/db/schema.ts");
 const { getOfficeRoomName } = loader({})("src/lib/livekit/index.ts");
 const { NextRequest } = createRequire(import.meta.url)("next/server");
-const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "offices/[officeId]/radio", "chat/images/[id]", "viewer/onboarding"];
+const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "offices/[officeId]/radio", "offices/[officeId]/wallpaper", "chat/images/[id]", "viewer/onboarding"];
 
 // Chat pictures live beside the database file; give the walk its own.
 const scratch = mkdtempSync(path.join(tmpdir(), "status-walk-"));
@@ -164,6 +164,11 @@ async function seed() {
   writeFileSync(path.join(scratch, "uploads", picture), "png");
   db.insert(schema.chatImages).values({ id: picture, uploaderId: people.owner.id, mime: "image/png", size: 3, width: 1, height: 1,
     officeMessageId: roomMessage, workspaceId: ws }).run();
+  // And one on its wall, as an upload would have hung it.
+  const pngHeader = Buffer.from("89504e470d0a1a0a0000000d494844520000001000000010", "hex");
+  mkdirSync(path.join(scratch, "uploads", "wallpapers"), { recursive: true });
+  writeFileSync(path.join(scratch, "uploads", "wallpapers", `${common}.walk`), pngHeader);
+  db.update(schema.offices).set({ wallpaper: "upload:walk" }).where(eq(schema.offices.id, common)).run();
   ok(await a.setDoorState(ownerOffice, "ask"), "door asks");
   w.as(people.bob);
   const { knockId } = ok(await a.knockOnOffice(ownerOffice), "bob knocks");
@@ -271,6 +276,9 @@ const calls = [
       type: "tune", stationId: "radio-fish", generation: data.generation ?? "old", expectedRevision: data.revision ?? 0,
     });
   } },
+  { name: "setRoomWallpaper", need: "admin", call: (a, i) => a.setRoomWallpaper(i.ownerOffice, "motion:tide") },
+  { name: "GET offices/[officeId]/wallpaper", need: "read", as: "bob", call: async (a, i, r) => ({ success: (await r["offices/[officeId]/wallpaper"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })).status === 200 }) },
+  { name: "POST offices/[officeId]/wallpaper", need: "admin", call: (a, i, r) => hangPicture(i, r) },
   { name: "GET offices/[officeId]/extensions", need: "read", call: async (a, i, r) => answer(await r["offices/[officeId]/extensions"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })) },
   { name: "GET chat/images/[id]", need: "read", as: "bob", call: async (a, i, r) => answer(await r["chat/images/[id]"].GET(get("/"), { params: Promise.resolve({ id: i.picture }) })) },
   // typing.ts, presence.ts
@@ -286,6 +294,15 @@ async function readRadio(i, routes) {
   const request = get("/");
   request.headers.set("X-Participant-Sid", "PA_owner");
   return answer(await routes["offices/[officeId]/radio"].GET(request, { params: Promise.resolve({ officeId: i.common }) }));
+}
+
+/** The owner puts their own picture on their office's wall. */
+async function hangPicture(i, routes) {
+  const body = new FormData();
+  body.set("file", new File([Buffer.from("89504e470d0a1a0a0000000d494844520000001000000010", "hex")], "wall.png", { type: "image/png" }));
+  const request = new NextRequest("http://huddle.test/", { method: "POST", body });
+  const response = await routes["offices/[officeId]/wallpaper"].POST(request, { params: Promise.resolve({ officeId: i.ownerOffice }) });
+  return { success: response.status === 201 };
 }
 
 // Exported actions the walk leaves out, each with why: none of them reads or
@@ -313,6 +330,7 @@ const outsideAnyWorkspace = {
   reactivateAccount: "a whole account, across workspaces; instance admins only (tests/instance-admin.test.mjs)",
   grantInstanceAdmin: "the install's admins; instance admins only (tests/instance-admin.test.mjs)",
   revokeInstanceAdmin: "the install's admins; instance admins only (tests/instance-admin.test.mjs)",
+  createFakePeople: "development only, in the seeded workspace (tests/dev-tools.test.mjs)",
   "GET health": "the liveness probe",
   "GET radio/[stationId]/now-playing": "public track information for a fixed preset, independent of any room",
   "POST auth/verify": "signs in",

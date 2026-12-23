@@ -49,6 +49,12 @@ const theater = "/workspace/dev-workspace/office/dev-office-1";
 const toneHz = new Map<string, number>([[stations[2].stream, 2000], [stations[3].stream, 63]]);
 
 async function broadcasts(page: Page, titles = new Map<string, string>()) {
+  // Somebody who keeps the full player open. Left alone it waits behind the
+  // header's Radio button (tests/room-radio.test.mjs).
+  await page.addInitScript(() => {
+    const key = "huddlecafe.radio.layout";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ mode: "full", position: null }));
+  });
   const requests: string[] = [];
   await page.route(url => stations.some(s => s.stream === url.href), route => {
     const url = route.request().url();

@@ -17,6 +17,7 @@ export interface RoomHeaderProps {
   previewState?: "loading" | "unavailable" | "private" | "ready";
   headingRef?: Ref<HTMLHeadingElement>;
   roomSetup?: RoomSetup;
+  onWallpaper?: (trigger: HTMLElement | null) => void;
   radioLauncherRef?: Ref<HTMLSpanElement>;
   officeName: string;
   officeDescription: string | null;
@@ -50,6 +51,7 @@ export function RoomHeader({
   previewState,
   headingRef,
   roomSetup,
+  onWallpaper,
   radioLauncherRef,
   officeName,
   officeDescription,
@@ -80,7 +82,7 @@ export function RoomHeader({
       // 432px and the controls squeezed the room's name to 83px. Now the name
       // keeps 16rem and the controls drop to a line of their own instead, and
       // wrap within it when even that is too narrow.
-      className="@container/room-header flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 border-b border-line"
+      className="@container/room-header flex flex-wrap items-center justify-between gap-x-4 gap-y-3 bg-canvas px-4 py-3 border-b border-line"
     >
       {/*
         One row, not a stack. The name, who is here and the description used to
@@ -123,7 +125,7 @@ export function RoomHeader({
       </div>
       {!previewState && <div data-office-header-actions className="ms-auto flex flex-wrap items-center gap-2 sm:gap-3">
         {radioLauncherRef && <span ref={radioLauncherRef} className="contents" />}
-        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} /> : null}
+        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} onWallpaper={onWallpaper} /> : null}
         {/*
           Raised hands and a failed hand change sit in this row, not in rows of
           their own under the title. As rows they put 23px above the stage and

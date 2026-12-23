@@ -37,6 +37,8 @@ test("Public conversion is durable and preserves existing workspace data on repl
   const sqlite = upgradeFixture(t);
   const before = Object.fromEntries(["workspace_members", "offices", "office_messages", "mail_outbox", "user_notices"].map((table) => [table, sqlite.prepare(`SELECT * FROM ${table}`).all()]));
   applyMigrations(sqlite, path.resolve("drizzle"));
+  // Added since, and empty on a room from before it (tests/wallpapers.test.mjs).
+  before.offices = before.offices.map((office) => ({ ...office, wallpaper: null }));
   assert.deepEqual(sqlite.prepare("SELECT id,access_mode,public_conversion_version,first_team_pending,invite_code FROM workspaces ORDER BY id").all(), [
     { id: "private", access_mode: "invite_only", public_conversion_version: null, first_team_pending: 0, invite_code: "private-code" },
     { id: "public", access_mode: "invite_only", public_conversion_version: 1, first_team_pending: 0, invite_code: "keep-code" },

@@ -72,6 +72,39 @@ the colour values are used; no file from these projects is copied.
 | Everforest Dark, Everforest Light | [sainnhe/everforest](https://github.com/sainnhe/everforest) | MIT, Copyright (c) sainnhe |
 | Rosé Pine, Rosé Pine Dawn | [rose-pine/rose-pine-theme](https://github.com/rose-pine/rose-pine-theme) | MIT, Copyright (c) Rosé Pine |
 
+## Room wallpapers
+
+The photos in `public/wallpapers/` come from [Unsplash](https://unsplash.com) and are under
+the [Unsplash License](https://unsplash.com/license), not this repository's: they may be used,
+changed and shared at no cost, but not sold unaltered or gathered into a service that competes
+with Unsplash. Each is cropped to 1600 x 1000 with a small version beside it. The second column
+is the photo's name on `images.unsplash.com`.
+
+| File | Source |
+| --- | --- |
+| `mountains.webp` | `photo-1506905925346-21bda4d32df4` |
+| `beach.webp` | `photo-1507525428034-b723cf961d3e` |
+| `lake.webp` | `photo-1472214103451-9374bd1c798e` |
+| `desert.webp` | `photo-1509316785289-025f5b846b35` |
+| `canyon.webp` | `photo-1464822759023-fed622ff2c3b` |
+| `aurora.webp` | `photo-1531366936337-7c912a4589a7` |
+| `forest.webp` | `photo-1441974231531-c6227db76b6e` |
+| `ocean-waves.webp` | `photo-1518837695005-2083093ee35b` |
+| `city-skyline.webp` | `photo-1477959858617-67f85cf4f1df` |
+| `night-lights.webp` | `photo-1519501025264-65ba15a82390` |
+| `bridge.webp` | `photo-1449824913935-59a10b8d2000` |
+| `architecture.webp` | `photo-1486406146926-c627a92ad1ab` |
+| `gradient-waves.webp` | `photo-1557672172-298e090bd0f1` |
+| `paint-swirl.webp` | `photo-1541701494587-cb58502866ab` |
+| `color-splash.webp` | `photo-1550859492-d5da9d8e45f3` |
+| `neon-lines.webp` | `photo-1557682250-33bd709cbe85` |
+| `minimal-desk.webp` | `photo-1497366216548-37526070297c` |
+| `plants.webp` | `photo-1459411552884-841db9b3cc2a` |
+| `coffee.webp` | `photo-1495474472287-4d71bcdd2085` |
+| `library.webp` | `photo-1524758631624-e2822e304c36` |
+
+The moving patterns are drawn by the project's own shader (`src/lib/wallpaper-shader.ts`).
+
 ## App icons
 
 The cup icon (`src/app/favicon.ico`, `src/app/apple-icon.png`, `public/icon-*.png`) and

@@ -85,6 +85,7 @@ export function InviteButton({
   session,
   sent = false,
   onSent,
+  label = "Invite",
 }: {
   officeId: string;
   memberId: string;
@@ -98,6 +99,8 @@ export function InviteButton({
   sent?: boolean;
   /** Told which opening the send belonged to: one can finish after the dialog closed. */
   onSent?: (memberId: string, session: string) => void;
+  /** What the button says before it is pressed. */
+  label?: string;
 }) {
   const [state, setState] = useState<"idle" | "sending" | "sent">(sent ? "sent" : "idle");
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export function InviteButton({
         variant="ghost"
         onClick={send}
         disabled={state !== "idle"}
-        aria-label={state === "sent" ? `Invited ${memberName}` : `Invite ${memberName}`}
+        aria-label={state === "sent" ? `Invited ${memberName}` : `${label} ${memberName}`}
         className={cn(
           "text-ink-2 hover:bg-raised-hover hover:text-ink",
           state === "sent" && "text-open hover:text-open disabled:opacity-100"
@@ -141,7 +144,7 @@ export function InviteButton({
         ) : (
           <>
             <Send className="mr-1 h-4 w-4" />
-            {state === "sending" ? "Sending…" : "Invite"}
+            {state === "sending" ? "Sending…" : label}
           </>
         )}
       </Button>

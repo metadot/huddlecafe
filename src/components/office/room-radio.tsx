@@ -11,7 +11,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
-import { playerSkins, readRadioLayout, savePlayerSetting, type RadioLayout } from "@/lib/room-radio/player-settings";
+import { playerSkins, radioMode, readRadioLayout, savePlayerSetting, type RadioLayout } from "@/lib/room-radio/player-settings";
 import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
 import { cn } from "@/lib/utils";
 import { RadioContext } from "./radio-runtime";
@@ -184,6 +184,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   const phone = useIsPhone();
   const room = view.room;
   const live = stations.find(s => s.id === room?.stationId);
+  const mode = radioMode(layout, !!live);
   const station = live ?? preset;
   const selectedSkin = playerSkins.find(skin => skin.id === view.skin) ?? playerSkins[0];
   const artwork = "artwork" in selectedSkin ? selectedSkin.artwork : undefined;
@@ -237,14 +238,14 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
     if (room) choose(stations[index], room);
   }
 
-  if (layout.mode === "closed") return launcherHost && createPortal(
+  if (mode === "closed") return launcherHost && createPortal(
     <Button ref={windowKey} type="button" variant="outline" data-room-radio
       className="h-11 shrink-0 px-3" onClick={() => switchMode("full")}>
       <Radio aria-hidden /> Radio
     </Button>, launcherHost
   );
 
-  const compact = layout.mode === "mini";
+  const compact = mode === "mini";
   const sizeLabel = compact ? "Expand radio" : "Switch to mini player";
   const windowControls = <>
     <button ref={windowKey} type="button" className="radio-key radio-window-key" aria-label={sizeLabel}
@@ -268,7 +269,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
     </p>}
   </>;
   if (compact) return <FloatingRadio skin={view.skin} artwork={!!artwork} position={layout.position}
-    onMove={position => saveLayout({ ...layout, position })} controls={<>{vuMeters}{windowControls}</>}>
+    onMove={position => saveLayout({ mode, position })} controls={<>{vuMeters}{windowControls}</>}>
     <div className="radio-mini-body">
       {display}
       {transport}

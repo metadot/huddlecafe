@@ -5,7 +5,7 @@ import { InviteRoomPreview } from "./invite-room-preview";
 import { MicrophoneRecovery } from "./microphone-recovery";
 import { SharedScreenViewer } from "./shared-screen-viewer";
 
-import { createContext, useContext, useState, useEffect, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useMemo, useRef } from "react";
 import {
   MediaDeviceMenu,
   DisconnectButton,
@@ -17,10 +17,11 @@ import {
   useTrackRefContext,
   isTrackReference,
   useIsSpeaking,
+  useConnectionState,
 } from "@livekit/components-react";
 import type { TrackReferenceOrPlaceholder } from "@livekit/components-react";
 import "@livekit/components-styles";
-import { Track } from "livekit-client";
+import { ConnectionState, Track } from "livekit-client";
 import Link from "next/link";
 import { useVoicePanel } from "./voice-panel-context";
 import { useCall, useCallHands, type CallRefusal } from "./call-provider";
@@ -59,6 +60,11 @@ import { useWorkspaceState } from "@/components/workspace/workspace-state-store"
 import { WorkspaceStateNotice } from "@/components/workspace/workspace-state-notice";
 import { RoomHeader } from "./room-header";
 import { RoomRadio } from "./room-radio";
+import { AloneInRoom } from "./alone-in-room";
+import { WallpaperDialog, type WallpaperDraft } from "./wallpaper-dialog";
+import { WallpaperLayer } from "./wallpaper-layer";
+import { useRoomPeople } from "./use-room-people";
+import { hungWallpaper, parseWallpaper, type JustHung } from "@/lib/wallpapers";
 import { handsMessage } from "@/lib/livekit/hands";
 import { useDeafenedIdentities } from "./use-deafened";
 import { shouldMirrorVideo } from "@/lib/livekit/video-mirror";
@@ -71,6 +77,10 @@ interface OfficeRoomProps {
   roomSetup?: RoomSetup;
   officeId: string;
   officeName: string;
+  /** The word on the door, or a shared room's own name: what its drawing shows. */
+  sign: string;
+  /** What hung on the wall when the page was rendered. */
+  wallpaper: string | null;
   officeDescription: string | null;
   workspaceId: string;
   workspaceSlug: string;
@@ -127,6 +137,8 @@ export function OfficeRoom({
   roomSetup,
   officeId,
   officeName,
+  sign,
+  wallpaper,
   officeDescription,
   workspaceId,
   workspaceSlug,
@@ -194,6 +206,8 @@ export function OfficeRoom({
       focusHeading={invitePreview}
       roomSetup={roomSetup}
       officeName={officeName}
+      sign={sign}
+      wallpaper={wallpaper}
       officeDescription={officeDescription}
       officeId={officeId}
       workspaceId={workspaceId}
@@ -415,6 +429,27 @@ function ScreenShareTile({ isThumbnail = false, isSelected = false, onClick }: S
   );
 }
 
+/** Each person's photo by their id, for the tiles: the call knows only a name. */
+const PhotosContext = createContext<ReadonlyMap<string, string>>(new Map());
+
+/**
+ * Someone's face where their camera would be: their initials, and their photo
+ * over them once it has loaded. A photo that is missing leaves the initials.
+ */
+function TileFace({ identity, name, className }: { identity: string; name: string; className: string }) {
+  const photo = useContext(PhotosContext).get(identity);
+  const [missing, setMissing] = useState<string | null>(null);
+  return (
+    <div style={avatarTint(identity)} className={cn("avatar-tint relative flex items-center justify-center overflow-hidden rounded-sm font-semibold text-ink", className)}>
+      {getInitials(name)}
+      {photo && photo !== missing ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt="" draggable={false} onError={() => setMissing(photo)} className="absolute inset-0 h-full w-full object-cover" />
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Get initials from a name
  */
@@ -518,8 +553,8 @@ function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbn
       <TileAudioBadges name={name} micOn={participant.isMicrophoneEnabled} deafened={deafened} />
       <div
         className={cn(
-          "relative h-full w-full cursor-pointer rounded-lg overflow-hidden transition-all",
-          "hover:ring-2 hover:ring-accent-text/50 hover:scale-[1.02]",
+          "relative h-full w-full rounded-lg overflow-hidden transition-all",
+          onClick && "cursor-pointer hover:ring-2 hover:ring-accent-text/50 hover:scale-[1.02]",
           isSelected && "ring-2 ring-accent-text",
           isSpeaking && "ring-2 ring-open/80"
         )}
@@ -536,12 +571,7 @@ function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbn
         ) : (
           <div className="h-full w-full flex items-center justify-center bg-surface">
             {/* Avatar scales with container */}
-            <div
-              style={avatarTint(participant.identity)}
-              className="avatar-tint aspect-square flex h-[40%] max-h-20 min-h-10 items-center justify-center rounded-sm text-xl font-semibold text-ink"
-            >
-              {getInitials(name)}
-            </div>
+            <TileFace identity={participant.identity} name={name} className="aspect-square h-[40%] max-h-20 min-h-10 text-xl" />
           </div>
         )}
         {/* Name overlay */}
@@ -551,6 +581,23 @@ function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbn
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** You, alone in the room: your camera as others would see it, or your picture. */
+function SelfInRoom() {
+  const { localParticipant } = useLocalParticipant();
+  const trackRef = useTrackRefContext();
+  const handRaised = useHandRaisedBy(localParticipant.identity);
+  const deafened = useDeafenedBy(localParticipant.identity);
+  const name = localParticipant.name || localParticipant.identity;
+  if (localParticipant.isCameraEnabled && isTrackReference(trackRef)) return <ParticipantThumbnail />;
+  return (
+    <div className="relative h-full w-full rounded-sm ring-4 ring-surface">
+      {handRaised && <RaisedHandBadge name={name} />}
+      <TileAudioBadges name={name} micOn={localParticipant.isMicrophoneEnabled} deafened={deafened} />
+      <TileFace identity={localParticipant.identity} name={name} className="h-full w-full text-3xl" />
     </div>
   );
 }
@@ -615,12 +662,7 @@ function FeaturedView({ trackRef, onClick, thumbnailToggle }: FeaturedViewProps)
           ) : (
             <div className="h-full w-full flex items-center justify-center">
               <div data-featured-person className="text-center">
-                <div
-                  style={avatarTint(participant.identity)}
-                  className="avatar-tint mx-auto mb-4 flex h-32 w-32 items-center justify-center rounded-sm text-5xl font-semibold text-ink"
-                >
-                  {getInitials(name)}
-                </div>
+                <TileFace identity={participant.identity} name={name} className="mx-auto mb-4 h-32 w-32 text-5xl" />
                 <span className="text-lg font-medium text-ink">{name}</span>
                 <p className="text-sm text-ink-2 mt-1">Camera is off</p>
               </div>
@@ -730,6 +772,8 @@ interface RoomContentProps {
   focusHeading?: boolean;
   roomSetup?: RoomSetup;
   officeName: string;
+  sign: string;
+  wallpaper: string | null;
   officeDescription: string | null;
   officeId: string;
   workspaceId: string;
@@ -742,6 +786,8 @@ function RoomContent({
   focusHeading,
   roomSetup,
   officeName,
+  sign,
+  wallpaper,
   officeDescription,
   officeId,
   workspaceId,
@@ -750,17 +796,36 @@ function RoomContent({
   doorState,
 }: RoomContentProps) {
   const chat = useChatPanel();
+  const callState = useConnectionState();
   // The door as it is now, not as the page was rendered: changed from another
   // tab or the floor, it should read right here too.
   const liveDoors = useOfficeDoors(workspaceId);
   const liveDoor = doorState ? liveDoors[officeId]?.doorState ?? doorState : undefined;
   const liveOwnDoor = ownDoorState ? liveDoors[officeId]?.doorState ?? ownDoorState : undefined;
+  // The wall as it is now: what is being tried on in the picker, else what was
+  // just saved here, else the feed, which shows everyone else's changes.
+  const fedWallpaper = liveDoors[officeId] ? liveDoors[officeId].wallpaper : wallpaper;
+  const [justHung, setJustHung] = useState<JustHung | null>(null);
+  const [wallpaperDraft, setWallpaperDraft] = useState<WallpaperDraft | null>(null);
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
+  const wallpaperTrigger = useRef<HTMLElement | null>(null);
+  // Once the feed has moved on, that save is history: were it kept, somebody
+  // hanging the old one again would look like the feed never having moved.
+  if (justHung && justHung.over !== fedWallpaper) setJustHung(null);
+  const hung = hungWallpaper(fedWallpaper, justHung);
+  const shownWallpaper = wallpaperDraft ? wallpaperDraft.value : hung;
+  const chooseWallpaper = roomSetup ? (trigger: HTMLElement | null) => {
+    wallpaperTrigger.current = trigger;
+    setWallpaperOpen(true);
+  } : undefined;
   // Unread for *this* room, polled the way the sidebar polls every room. The
   // badge used to read `chat.officeUnread`, which the panel zeroes unless its
   // own office is the one open — so the only room whose unread you could not
   // see was the one you were standing in.
   const officeUnread = useOfficeUnread(workspaceId)[officeId] ?? 0;
   const participants = useParticipants();
+  const people = useRoomPeople(workspaceId, participants.map((participant) => participant.identity));
+  const photos = useMemo(() => new Map((people ?? []).flatMap((person) => person.avatarUrl ? [[person.id, person.avatarUrl] as const] : [])), [people]);
   const voice = useVoicePanel();
   useEffect(() => {
     if (focusHeading && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-office-header] h2")?.focus();
@@ -826,6 +891,11 @@ function RoomContent({
       : stageLayout.stripKeys
           .map((key) => allDisplayTracks.find((track) => getTrackKey(track) === key))
           .filter((track): track is TrackReferenceOrPlaceholder => !!track);
+
+  // Only you, and nothing on screen: the room itself, not one huge tile. Not
+  // before the call is up, when everyone else would still be missing.
+  const ownTrack = allDisplayTracks.length === 1 && participants.length === 1 && callState === ConnectionState.Connected
+    && allDisplayTracks[0].source === Track.Source.Camera && allDisplayTracks[0].participant.isLocal ? allDisplayTracks[0] : null;
 
   const canToggle = featuredTrack && !featuredTrack.participant.isLocal && stripTracks.length > 0 && !expandedShare;
   const hideStrip = canToggle && thumbnailsHidden;
@@ -899,11 +969,26 @@ function RoomContent({
   return (
     <RaisedHandsContext.Provider value={raisedIdentities}>
     <DeafenedContext.Provider value={deafenedIdentities}>
-    <div data-office-view data-lk-theme="default" className="flex flex-col h-full bg-canvas">
+    <PhotosContext.Provider value={photos}>
+    <div data-office-view data-lk-theme="default" className="relative isolate flex flex-col h-full bg-canvas">
+      <WallpaperLayer value={shownWallpaper} officeId={officeId} localUrl={wallpaperDraft?.local?.url} />
+      {roomSetup ? (
+        <WallpaperDialog
+          open={wallpaperOpen}
+          officeId={officeId}
+          current={hung}
+          draft={wallpaperDraft}
+          onDraft={setWallpaperDraft}
+          onSaved={(value) => setJustHung({ value, over: fedWallpaper })}
+          onClose={() => setWallpaperOpen(false)}
+          returnFocus={() => wallpaperTrigger.current?.isConnected ? wallpaperTrigger.current : document.querySelector<HTMLElement>('[aria-label="Room settings"]')}
+        />
+      ) : null}
 
       {/* Header */}
       <RoomHeader
         roomSetup={roomSetup}
+        onWallpaper={chooseWallpaper}
         radioLauncherRef={setRadioLauncherHost}
         officeName={officeName}
         officeDescription={officeDescription}
@@ -921,7 +1006,8 @@ function RoomContent({
         onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
       />
 
-      <WorkspaceStateNotice workspaceId={workspaceId} />
+      {/* On the canvas, like the header: its words must not lie on the wallpaper. */}
+      <div className="bg-canvas px-4 [&>*]:mb-0"><WorkspaceStateNotice workspaceId={workspaceId} /></div>
       <RoomRadio officeId={officeId} launcherHost={radioLauncherHost} />
 
       {/* Video Layout */}
@@ -929,7 +1015,7 @@ function RoomContent({
         {allDisplayTracks.length === 0 ? (
           // No participants with camera tracks
           <div className="flex items-center justify-center h-full">
-            <div className="text-center">
+            <div className="rounded-panel border border-line bg-surface px-6 py-5 text-center">
               {/*
                 This shows when no camera is on, which is not the same as an
                 empty room: people talk in here with their cameras off all day.
@@ -942,6 +1028,22 @@ function RoomContent({
               </p>
             </div>
           </div>
+        ) : ownTrack ? (
+          <AloneInRoom
+            sign={sign}
+            door={liveDoor}
+            isMine={Boolean(liveOwnDoor)}
+            cameraOn={ownTrack.participant.isCameraEnabled}
+            self={<TrackRefContext.Provider value={ownTrack}><SelfInRoom /></TrackRefContext.Provider>}
+            hasWallpaper={Boolean(wallpaperDraft?.local || parseWallpaper(shownWallpaper))}
+            people={people}
+            currentUserId={ownTrack.participant.identity}
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
+            officeId={officeId}
+            officeName={officeName}
+            onWallpaper={chooseWallpaper}
+          />
         ) : !featuredTrack ? (
           // Nobody featured: every tile the same size, a screen included.
           <ParticipantGrid
@@ -1003,7 +1105,7 @@ function RoomContent({
       <RoomExtras key={officeId} officeId={officeId} screenShareCount={screenShareVideoTracks.length} onExpandedChange={setExpandedShare} />
 
       {/* Control Bar */}
-      <div id="room-media-feedback" role="status" className="px-4 py-3 text-base text-shut empty:hidden">{voice.mediaError && <><p>{voice.mediaError}</p><MicrophoneRecovery message={voice.mediaError} /></>}</div>
+      <div id="room-media-feedback" role="status" className="bg-canvas px-4 py-3 text-base text-shut empty:hidden">{voice.mediaError && <><p>{voice.mediaError}</p><MicrophoneRecovery message={voice.mediaError} /></>}</div>
       <div
         data-office-controls
         data-idle={controls.idle && !voice.mediaError ? "" : undefined}
@@ -1070,6 +1172,7 @@ function RoomContent({
         </DisconnectButton>
       </div>
     </div>
+    </PhotosContext.Provider>
     </DeafenedContext.Provider>
     </RaisedHandsContext.Provider>
   );
