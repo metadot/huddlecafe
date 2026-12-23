@@ -1,4 +1,5 @@
 @import "../styles/room-extensions.css";
+@import "../styles/room-mood.css";
 @import "../styles/room-radio.css";
 @import "../styles/radio-faceplates.css";
 @import "../styles/radio-cover-art.css";
@@ -316,6 +317,14 @@ html:has([data-voice-panel]) [data-rail-user-menu] {
 
 html:has([data-voice-panel]) [data-rail-list] {
   padding-bottom: var(--voice-panel-height, 4.5rem);
+}
+
+/* In development the tools link ends the rail instead, so it is what makes room. */
+html:has([data-voice-panel]) [data-rail-dev-tools] {
+  margin-bottom: var(--voice-panel-height, 4.5rem);
+}
+html:has([data-voice-panel]) [data-rail-list]:has(+ [data-rail-dev-tools]) {
+  padding-bottom: 0.75rem;
 }
 
 

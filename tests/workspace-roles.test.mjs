@@ -1730,19 +1730,19 @@ test("members can read every office's door, outsiders get nothing", async (t) =>
 // fails_when=flags survive workspace closure or leak across workspaces; seam=stubbed radio store.
 test("the door feed shares only a radio flag for rooms in an open workspace", async (t) => {
   const db = workspaceDatabase(t);
-  db.insert(schema.offices).values({ id: "shared", workspaceId: "ws", name: "Common Room" }).run();
+  db.insert(schema.offices).values({ id: "shared", workspaceId: "ws", name: "Common Room", wallpaper: null }).run();
   const onAir = new Set(["shared", "other-workspace-room"]);
   const radio = { radioOnAir: (id) => onAir.has(id) };
   const { getOfficeDoors } = officeActionsFor(db, user, radio);
   const seen = await getOfficeDoors("ws");
-  assert.deepEqual(seen.shared, { doorState: "open", radioOn: true });
+  assert.deepEqual(seen.shared, { doorState: "open", wallpaper: null, radioOn: true });
   assert.equal(seen["other-workspace-room"], undefined);
   assert.deepEqual(await officeActionsFor(db, outsider, radio).getOfficeDoors("ws"), {});
   onAir.delete("shared");
-  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open" });
+  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open", wallpaper: null });
   onAir.add("shared");
   db.update(schema.workspaces).set({ roomsClosedAt: new Date() }).where(eq(schema.workspaces.id, "ws")).run();
-  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open" });
+  assert.deepEqual((await getOfficeDoors("ws")).shared, { doorState: "open", wallpaper: null });
 });
 
 // Value: protects=a room and tenancy move together: deleting a tenant's room makes them a

@@ -3,7 +3,7 @@
 import { useCompactRoomNavigation } from "@/components/layout/compact-room-navigation";
 
 import { useEffect, useState, type Ref } from "react";
-import { Hand, MessageCircle, Monitor, UserPlus } from "lucide-react";
+import { Hand, Image as ImageIcon, MessageCircle, Monitor, UserPlus } from "lucide-react";
 import type { DoorState } from "@/lib/doors";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -17,6 +17,7 @@ export interface RoomHeaderProps {
   previewState?: "loading" | "unavailable" | "private" | "ready";
   headingRef?: Ref<HTMLHeadingElement>;
   roomSetup?: RoomSetup;
+  onWallpaper?: (trigger: HTMLElement | null) => void;
   radioLauncherRef?: Ref<HTMLSpanElement>;
   officeName: string;
   officeDescription: string | null;
@@ -50,6 +51,7 @@ export function RoomHeader({
   previewState,
   headingRef,
   roomSetup,
+  onWallpaper,
   radioLauncherRef,
   officeName,
   officeDescription,
@@ -80,7 +82,7 @@ export function RoomHeader({
       // 432px and the controls squeezed the room's name to 83px. Now the name
       // keeps 16rem and the controls drop to a line of their own instead, and
       // wrap within it when even that is too narrow.
-      className="@container/room-header flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 border-b border-line"
+      className="@container/room-header flex flex-wrap items-center justify-between gap-x-4 gap-y-3 bg-canvas px-4 py-3 border-b border-line"
     >
       {/*
         One row, not a stack. The name, who is here and the description used to
@@ -123,7 +125,18 @@ export function RoomHeader({
       </div>
       {!previewState && <div data-office-header-actions className="ms-auto flex flex-wrap items-center gap-2 sm:gap-3">
         {radioLauncherRef && <span ref={radioLauncherRef} className="contents" />}
-        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} /> : null}
+        {roomSetup ? <RoomSetupMenu {...roomSetup} workspaceSlug={workspaceSlug} onWallpaper={onWallpaper} /> : onWallpaper ? (
+          // Somebody else's room, which this person may decorate and nothing more.
+          <button
+            type="button"
+            aria-label="Change wallpaper"
+            title="Change wallpaper"
+            onClick={(event) => onWallpaper(event.currentTarget)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-row text-ink-3 transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+          >
+            <ImageIcon aria-hidden className="h-4 w-4" />
+          </button>
+        ) : null}
         {/*
           Raised hands and a failed hand change sit in this row, not in rows of
           their own under the title. As rows they put 23px above the stage and

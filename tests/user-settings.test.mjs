@@ -392,12 +392,15 @@ test("room header customization is offered only in your own room or shared rooms
       "@/components/office/office-room":{OfficeRoom:Room},
       "@/components/office/floor-transition":{FloorTransition:element("div")},
       "@/lib/slug":slugLib,
-      "@/lib/place-words":{officeTitle:()=>"Room"},
+      "@/lib/place-words":{officeTitle:()=>"Room",placeWordOf:()=>"Office"},
     });
     const tree=await Page({params:Promise.resolve({workspaceSlug:"design-team",officeId:"o"})});
     const setup=nodes(tree).find(node=>node.type===Room).props.roomSetup;
     assert.equal(Boolean(setup),expected,`owner=${ownerId} role=${role}`);
     if(expected) assert.equal(setup.office,office);
+    // The wallpaper has a wider rule than the settings: the one the server keeps
+    // (canControlRoom), which lets whoever runs the workspace decorate any room.
+    assert.equal(nodes(tree).find(node=>node.type===Room).props.canSetWallpaper,ownerId==="me"||role!=="user",`wallpaper: owner=${ownerId} role=${role}`);
   }
 });
 

@@ -30,7 +30,9 @@ const STATIC_FILES = new Set([
 
 // Room extras artwork and its licence: one level deep, no dots but the extension.
 const ROOM_EXTENSION_ASSET = /^\/room-extensions\/[A-Za-z0-9-]+\.(?:svg|txt)$/;
+// The stock wallpapers and their small versions, named the same way.
+const WALLPAPER_PHOTO = /^\/wallpapers\/[a-z-]+\.webp$/;
 
 export function isStaticFile(pathname: string): boolean {
-  return STATIC_FILES.has(pathname) || ROOM_EXTENSION_ASSET.test(pathname);
+  return STATIC_FILES.has(pathname) || ROOM_EXTENSION_ASSET.test(pathname) || WALLPAPER_PHOTO.test(pathname);
 }

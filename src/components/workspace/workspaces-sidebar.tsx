@@ -21,7 +21,7 @@ import { usePresence } from "@/components/presence/presence-provider";
 import { initials } from "@/lib/avatar";
 import { statusWords } from "@/lib/presence";
 import { workspacePath } from "@/lib/slug";
-import { Plus, UserPlus, MessageCircle, Home } from "lucide-react";
+import { Plus, UserPlus, MessageCircle, Home, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const subscribeToNothing = () => () => {};
@@ -71,6 +71,7 @@ export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instan
   const hqHref = currentWorkspace ? workspacePath(currentWorkspace.slug) : null;
   const messagesHref = currentWorkspace ? workspacePath(currentWorkspace.slug, "chat") : "/chat";
   const onHq = hqHref !== null && pathname === hqHref;
+  const onDevTools = pathname === "/dev" || pathname.startsWith("/dev/");
 
   return (
     <div
@@ -231,6 +232,30 @@ export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instan
           <TooltipContent side="right" sideOffset={10} className={card}>Join a workspace</TooltipContent>
         </Tooltip>
       </div>
+
+      {/* The pages it leads to exist on the development server only (next.config.ts).
+          globals.css lifts it clear of the voice panel. */}
+      {process.env.NODE_ENV === "development" ? (
+        <div data-rail-dev-tools className="shrink-0 border-t border-line px-3 py-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link href="/dev"
+                aria-label="Dev tools"
+                aria-current={onDevTools ? "page" : undefined}
+                className={cn(railItem, railItemLayout, "relative",
+                  onDevTools
+                    ? "bg-raised text-ink"
+                    : "text-ink-2 hover:bg-raised-hover hover:text-ink")}>
+                {onDevTools ? (
+                  <span aria-hidden className="absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 bg-accent" />
+                ) : null}
+                <Wrench aria-hidden className="h-[18px] w-[18px] shrink-0" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10} className={card}>Dev tools</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : null}
 
       {/* User menu (hidden by globals.css while the voice panel shows the same avatar) */}
       <div data-rail-user-menu className="shrink-0 border-t border-line p-3">

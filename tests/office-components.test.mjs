@@ -53,6 +53,14 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
         "@/lib/room-radio/session": {},
         "@/lib/room-radio/audio-graph": { SPECTRUM_BANDS: 24 },
       });
+      // A floor card's wall, with the real catalogue; only the WebGL still is stood in for.
+      if (name === "./room-wall") return loadComponent("src/components/office/room-wall.tsx", React, {}, {
+        ...stubs,
+        "./pattern-still": { PatternStill: ({ pattern }) => React.createElement("canvas", { "data-pattern-still": pattern.id }) },
+        "./wallpaper-layer": { patternGround: () => ({}) },
+      });
+      if (name === "./room-drawing") return loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": dependencies["./door-glyph"] });
+      if (name === "@/lib/wallpapers") return loadComponent("src/lib/wallpapers.ts");
       if (name === "@/lib/presence") return loadComponent("src/lib/presence.ts", React, {}, { "./poll-gate": loadComponent("src/lib/poll-gate.ts") });
       if (name === "@/lib/office-name") return loadComponent("src/lib/office-name.ts");
       if (name === "@/lib/place-words") return loadComponent("src/lib/place-words.ts");
@@ -135,6 +143,7 @@ const liveUi = {
   "@/actions/offices": { moveMemberToOffice: async () => ({ success: true }), setDoorState: async () => ({ success: true }) },
   // Real words: a stub that invents its own hides exactly the drift this suite now guards.
   "./door-glyph": { DOOR_LOOK: realDoorLook, DoorGlyph: () => null },
+  "@/components/chat/chat-panel": { TypingDots: () => null, useChatPanel: () => ({ openDM: async () => true, typistsFor: () => [], navigationError: null, open: false }) },
 };
 
 // Added by a coverage audit.
@@ -515,12 +524,13 @@ test("floor names a personal room by its owner beside the title, and the room zo
   assert.ok(cards[0].includes('data-avatar-seed="u1"'), "owner nameplate names the occupied room");
   // Empty personal: the owner is named by a small face beside the title —
   // identity, not occupancy — with their real avatar and no presence dot,
-  // and the room zone itself is outlined empty like any empty room.
+  // and nobody stands in the room itself.
   assert.ok(cards[1].includes('data-avatar-seed="u3"'), "owner identified on their empty room");
   assert.ok(cards[1].includes('data-avatar-size="sm"'), "owner's face is a nameplate, not an occupant");
   assert.ok(cards[1].includes('data-avatar-url="https://www.gravatar.com/avatar/abc?s=160&amp;d=404"'), "owner's real avatar URL passed through");
   assert.ok(cards[1].includes('data-avatar-status=""'), "no presence dot on the nameplate");
-  assert.ok(cards[1].includes("border-dashed"), "empty room zone is outlined, owner not in it");
+  assert.ok(!cards[1].includes("data-in-room"), "nobody stands in the room, its owner included");
+  assert.ok(cards[0].includes("data-in-room"), "the visitor does");
   // Shared and empty: no face at all.
   assert.ok(!cards[2].includes("data-avatar-seed"), "shared room has no nameplate and stays blank while empty");
 });
@@ -584,7 +594,7 @@ test("a room says what entering it will do, for each enter mode", () => {
   assert.match(cards[0], /data-enter-hint="enter"[^>]*>Walk in/, "open door: the click walks in");
   // A knock-first door knocks from its explicit button, never the whole card.
   assert.match(cards[1], /<button[^>]*data-knock[^>]*>[\s\S]*?Knock to enter/, "ask door: an explicit button knocks");
-  assert.ok(!cards[1].includes("absolute inset-0"), "ask door: the whole card is not the knock target");
+  assert.ok(!cards[1].includes("data-primary="), "ask door: the whole card is not the knock target");
   assert.ok(!cards[1].includes("cursor-pointer"), "ask door: the card itself does not invite a click");
   assert.match(cards[2], /data-enter-hint="closed"[^>]*>Can&#x27;t enter/, "shut door: no entry offered");
   assert.ok(cards[2].includes("cursor-not-allowed"), "shut door refuses the pointer");
@@ -632,7 +642,7 @@ test("a knock-first floor card hides who is inside, explains why, and knocks fro
   assert.ok(!idle.includes("1 in"), "occupancy count of an ask-first room is not shown");
   assert.match(idle, /shows the number of people/i, "the card explains its visibility setting");
   assert.match(idle, /<button[^>]*data-knock[^>]*>[\s\S]*?Knock to enter/, "knocking is an explicit labelled button");
-  assert.ok(!idle.includes("absolute inset-0"), "the whole card is not the knock target");
+  assert.ok(!idle.includes("data-primary="), "the whole card is not the knock target");
 
   const waiting = directory({ phase: "waiting", knockId: "k1" }, []);
   assert.match(waiting, /role="status"/, "the knocked state is announced");
@@ -1028,10 +1038,12 @@ test("floor cards share one skeleton: annotation, face zone, ruled footer", () =
   assert.ok(cards[0].includes('data-door-rule="bg-accent"'), "your room's rule is the accent");
   assert.ok(cards[1].includes('data-door-rule="bg-open"'), "open door's rule is open");
   assert.ok(cards[2].includes('data-door-rule="bg-ask"'), "knock-first door's rule is ask");
-  // An empty shared room shows the outline of where a face would sit.
-  assert.ok(cards[5].includes("border-dashed"), "empty shared room is outlined, not blank");
-  assert.ok(cards[2].includes("border-dashed"), "a knock-first room is outlined as hidden, not shown empty or occupied");
-  assert.ok(!cards[4].includes("border-dashed"), "occupied shared room has faces, not an outline");
+  // Every room has a wall to look at, and only a room with someone in it has faces on it.
+  for (const [i, card] of cards.entries()) assert.ok(card.includes("data-room-wall"), `card ${i} has a wall`);
+  assert.ok(cards[4].includes("data-in-room"), "the occupied shared room has faces");
+  assert.ok(!cards[5].includes("data-in-room"), "the empty one has none");
+  assert.ok(!cards[2].includes("data-in-room"), "a hidden one has none either");
+  assert.match(cards[2], /shows the number of people inside/, "and says why");
 });
 
 // Value: protects=your own room says YOURS once, visibly, in the corner —
@@ -1128,6 +1140,21 @@ test("HQ sits in the leftmost rail above Messages, and the room list no longer c
   assert.ok(hqLink[0].includes('href="/design-team"'), "HQ links to the current workspace's floor");
   assert.ok(hqLink[0].includes('aria-current="page"'), "HQ is current on the floor");
   assert.ok(onFloor.indexOf('aria-label="HQ') < onFloor.indexOf("Messages"), "HQ stands above the chat entry");
+
+  // Dev tools stand at the foot of the rail in development, and nowhere else.
+  assert.ok(!onFloor.includes("Dev tools"), "no dev tools outside development");
+  const mode = process.env.NODE_ENV;
+  process.env.NODE_ENV = "development";
+  try {
+    const link = (html) => html.match(/<a[^>]*aria-label="Dev tools"[^>]*>/)?.[0] ?? "";
+    assert.match(link(renderRail("/design-team")), /href="\/dev"/);
+    assert.doesNotMatch(link(renderRail("/design-team")), /aria-current/);
+    assert.match(link(renderRail("/dev/sounds")), /aria-current="page"/, "current on every tool's page");
+    assert.doesNotMatch(link(renderRail("/developers")), /aria-current/);
+  } finally {
+    if (mode === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = mode;
+  }
 
   // The workspace avatar carries its unread chat count as a badge.
   assert.ok(onFloor.includes('aria-label="Design Team, 3 unread"'), "the avatar names its unread count");
@@ -2058,6 +2085,16 @@ function renderHeader(props = {}) {
   return { html, glyphs };
 }
 
+// Value: protects=whoever runs the workspace can redecorate a colleague's room, which has no
+// settings menu for them; fails_when=the wallpaper goes back to living only in that menu, or shows
+// twice where the menu is offered; seam=stubbed menu; no_claim=who is allowed (user-settings test)
+test("room header: the wallpaper has a button of its own where there is no settings menu", () => {
+  const button = /<button[^>]*aria-label="Change wallpaper"/;
+  assert.match(renderHeader({ onWallpaper() {} }).html, button);
+  assert.doesNotMatch(renderHeader({ onWallpaper() {}, roomSetup: { office: {}, canDelete: false } }).html, button);
+  assert.doesNotMatch(renderHeader().html, button);
+});
+
 // Value: protects=the door is named in visible words in somebody else's room, in the
 // annotation voice and the door's own hue, and is NOT said twice in your own office
 // where the control already names it; fails_when=the word goes back to a title/sr-only
@@ -2612,4 +2649,216 @@ test('a closed workspace floor offers no walk-in or knock target',()=>{
  const {RoomDirectory}=loadComponent('src/components/office/room-directory.tsx',React,{},stubs);
  const html=renderToStaticMarkup(React.createElement(RoomDirectory,{workspaceId:'w',workspaceSlug:'w',workspaceName:'Work',offices,canManage:true,currentUserId:'me'}));
  assert.ok(!html.includes('aria-label="Go into'));assert.ok(!html.includes('aria-label="Knock to enter'));assert.ok(html.includes('Rooms closed'));
+});
+
+/** The floor, with who is around decided by `statuses` (null: the first poll has not answered). */
+function floorWith(statuses, { rooms = {}, headcounts = {}, visibility = {}, list = offices, doors = {} } = {}) {
+  const stubs = {
+    ...liveUi,
+    "next/navigation": { useRouter: () => ({ push() {} }) },
+    "@/components/presence/presence-provider": { usePresence: () => ({ loaded: statuses !== null, statusOf: (id) => statuses?.[id] ?? "offline" }) },
+    "./use-room-participants": occupancyStub({ useRoomParticipants: () => rooms }, headcounts, [], visibility),
+    "./use-office-doors": { useOfficeDoors: () => doors },
+    "./use-knock": { useKnock: () => ({ state: { phase: "idle" }, knock() {}, withdraw() {} }) },
+    "./door-control": { DoorControl: () => null },
+    "./create-office-dialog": { CreateOfficeDialog: ({ children }) => children },
+  };
+  const { RoomDirectory } = loadComponent("src/components/office/room-directory.tsx", React, {}, stubs);
+  const html = renderToStaticMarkup(React.createElement(RoomDirectory, {
+    workspaceId: "w", workspaceSlug: "w", workspaceName: "Work", offices: list, canManage: false, currentUserId: "me",
+  }));
+  return { html, card: (title) => html.split("<li").slice(1).find((card) => card.includes(`>${title}<`)) };
+}
+
+// Value: protects=a knock is only promised to be heard when the person whose door it is can hear
+// it, and a message is offered first when they cannot; fails_when=the card says "They'll hear your
+// knock" of someone away or offline, or claims away before presence has answered;
+// seam=stubbed presence; no_claim=opening the conversation
+test("a knock-first room says when nobody would hear the knock, and offers a message instead", () => {
+  const here = floorWith({ u2: "online" }).card(titles.o2);
+  assert.match(here, /hear your knock/);
+  assert.ok(!here.includes("data-message-instead"));
+  for (const status of ["offline", "idle"]) {
+    const away = floorWith({ u2: status }).card(titles.o2);
+    assert.ok(!/They’ll hear your knock/.test(away), status);
+    assert.match(away, /Sam is away\. A message may reach them sooner\./);
+    assert.match(away, /data-message-instead[^>]*>[\s\S]*?Message Sam/);
+    assert.match(away, /data-knock/, "knocking is still possible");
+  }
+  const unknown = floorWith(null).card(titles.o2);
+  assert.ok(!/is away/.test(unknown), "nothing is claimed before the first poll");
+});
+
+// Value: protects=the floor says who is around when no room has anyone in it, and never calls a
+// colleague who is online "at rest"; fails_when=the words go back to "at rest", or a private
+// room's setting is given away by the headline; seam=stubbed presence and occupancy
+test("an empty floor names who is around", () => {
+  const list = offices.map((office) => ({ ...office, occupancyVisibility: "people" }));
+  const one = floorWith({ u1: "online", u2: "idle" }, { list });
+  assert.match(one.html, /Nobody is in a room yet/);
+  assert.match(one.html, /Daniel is online\./);
+  assert.match(one.card(titles.o1), /data-annot="Online"/);
+  assert.match(one.card(titles.o2), /data-annot="away"/);
+  assert.match(floorWith({ u1: "online", u2: "online" }, { list }).html, /Daniel and Sam are online\./);
+  assert.match(floorWith({ u1: "dnd" }, { list }).card(titles.o1), /data-annot="Do not disturb"/);
+  assert.match(floorWith(null, { list }).card(titles.o1), /data-annot="empty"/);
+  assert.ok(!/at rest/.test(one.html + floorWith(null, { list }).html));
+  // A room that shows presence only keeps the neutral headline.
+  const quiet = floorWith({ u1: "online" }, { list, visibility: { "room-o1": "presence" } });
+  assert.match(quiet.html, /Choose a room/);
+  assert.ok(!/Daniel is online\. Walk/.test(quiet.html));
+});
+
+// Value: protects=a room looks like itself on the floor: its picture, and the card in the picture's
+// colour; fails_when=a photo, pattern or upload is not drawn, the full-size file is loaded for a
+// card, a plain wall is tinted, or a change waits for a reload; seam=static markup with a stubbed
+// door feed; no_claim=colours as painted (tests/mood-contrast.test.mjs, the browser)
+test("a floor card wears its room's wallpaper and takes its mood", () => {
+  const dressed = (wallpaper, extra = {}) => floorWith({ u1: "online" }, { list: offices.map((office) => ({ ...office, occupancyVisibility: "people", wallpaper })), ...extra });
+  const photo = dressed("photo:lake").card(titles.o1);
+  assert.match(photo, /<img[^>]*src="\/wallpapers\/lake-card\.webp"/);
+  assert.match(photo, /<img[^>]*loading="lazy"/);
+  assert.match(photo, /<img[^>]*alt=""/);
+  assert.match(photo, /class="[^"]*\bmood\b/);
+  assert.match(photo, /--mood-h:121;--mood-c:0\.09/);
+  const upload = dressed("upload:v1:210.64").card(titles.o1);
+  assert.match(upload, /src="\/api\/offices\/o1\/wallpaper\?v=v1&amp;size=card"/);
+  assert.match(upload, /--mood-h:210;--mood-c:0\.064/);
+  assert.match(dressed("motion:tide").card(titles.o1), /data-pattern-still="tide"/);
+  // Nobody measured it: the picture, on the theme's own surface.
+  const unmeasured = dressed("upload:v1").card(titles.o1);
+  assert.match(unmeasured, /size=card/);
+  assert.doesNotMatch(unmeasured, /--mood-h/);
+  for (const plain of [null, undefined, "photo:gone"]) {
+    const card = dressed(plain).card(titles.o1);
+    assert.match(card, /data-room-drawing/, "a plain wall shows the room's drawing");
+    assert.doesNotMatch(card, /--mood-h|<img/);
+  }
+  // The poll's wallpaper wins, taking one down included.
+  const live = dressed("photo:lake", { doors: { o1: { doorState: "open", wallpaper: "photo:beach" }, o2: { doorState: "ask", wallpaper: null } } });
+  assert.match(live.card(titles.o1), /beach-card/);
+  assert.doesNotMatch(live.card(titles.o2), /lake-card/);
+});
+
+// Value: protects=an absent person's room has its lights off, and a private room never looks empty
+// or occupied; fails_when=away keeps full colour, or presence-only differs with people inside;
+// seam=stubbed presence and occupancy
+test("lights go off when the tenant is away, and a private wall gives nothing away", () => {
+  const list = offices.map((office) => ({ ...office, occupancyVisibility: "people", wallpaper: "photo:lake" }));
+  const on = floorWith({ u1: "online" }, { list }).card(titles.o1);
+  const off = floorWith({ u1: "offline" }, { list }).card(titles.o1);
+  assert.match(on, /data-lights="on"/);
+  assert.match(off, /data-lights="off"/);
+  assert.match(off, /--mood-c:0\.036/, "and the card's colour fades with it");
+  const priv = (rooms) => floorWith({ u1: "online" }, { list, rooms, visibility: { "room-o1": "presence" } }).card(titles.o1);
+  assert.equal(priv({}), priv({ "room-o1": [{ identity: "u9", name: "Visitor", avatarUrl: null }] }));
+  assert.doesNotMatch(priv({}), /data-in-room/);
+});
+
+// Value: protects=trying one pattern after another gives each one's graphics context back, of which
+// a browser allows only a few; fails_when=a pattern change or leaving the room keeps the old
+// renderer, or reuses a canvas whose context was given back (which draws nothing);
+// seam=recorded effect with stand-in DOM and renderer; no_claim=WebGL itself (the browser)
+test("a moving wallpaper gives its graphics back when it goes", () => {
+  const live = new Set();
+  const used = [];
+  const canvases = [];
+  const quiet = { addEventListener() {}, removeEventListener() {} };
+  const frame = { clientWidth: 300, clientHeight: 150, append: (canvas) => canvases.push(canvas) };
+  const effects = [];
+  const react = { ...React, useRef: () => ({ current: frame }), useEffect: (effect) => { effects.push(effect); }, useState: (value) => [value, () => {}] };
+  const catalogue = loadComponent("src/lib/wallpapers.ts");
+  const { WallpaperLayer } = loadComponent("src/components/office/wallpaper-layer.tsx", react, {
+    document: { ...quiet, visibilityState: "visible", createElement: () => { const canvas = { ...quiet, style: {}, remove() { canvases.splice(canvases.indexOf(canvas), 1); } }; return canvas; } },
+    window: { matchMedia: () => ({ ...quiet, matches: true }), setInterval, clearInterval },
+    ResizeObserver: class { observe() {} disconnect() {} },
+  }, {
+    "@/lib/wallpapers": catalogue,
+    "@/lib/wallpaper-shader": { DITHER_DOT: 3, motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
+  });
+  const show = (value) => {
+    const moving = nodes(WallpaperLayer({ value, officeId: "o1" })).find((node) => node.type?.name === "MovingPattern");
+    moving.type(moving.props);
+    return effects.at(-1)();
+  };
+  const leaveTide = show("motion:tide");
+  assert.equal(live.size, 1);
+  leaveTide();
+  assert.equal(live.size, 0, "the first pattern's graphics are given back");
+  const leaveInk = show("motion:ink");
+  assert.equal(live.size, 1);
+  assert.equal(new Set(used).size, 2, "the next one draws on a canvas of its own");
+  assert.equal(canvases.length, 1, "and the old canvas is gone");
+  leaveInk();
+  assert.equal(live.size + canvases.length, 0);
+});
+
+// Value: protects=the three rooms every new workspace starts with look like what they are;
+// fails_when=one falls back to the plain room; seam=none
+test("the starter rooms have drawings of their own", () => {
+  const { hasDrawing } = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
+  for (const name of ["Common Room", "Theater", "Focus"]) assert.ok(hasDrawing(name), name);
+});
+
+/** The alone screen, with the real drawing and door words. */
+function aloneScreen(props = {}, statuses = { u1: "online", u2: "idle", u3: "dnd", me: "online" }) {
+  const drawing = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
+  const { AloneInRoom } = loadComponent("src/components/office/alone-in-room.tsx", React, {}, {
+    "@/components/presence/presence-provider": { usePresence: () => ({ loaded: statuses !== null, statusOf: (id) => statuses?.[id] ?? "offline", lineOf: () => null, callOf: () => null }) },
+    "@/components/presence/presence-avatar": { PresenceAvatar: ({ seed }) => React.createElement("i", { "data-face": seed }) },
+    "./invite-member-to-room-dialog": {
+      InviteButton: ({ memberId, label }) => React.createElement("button", { "data-ask": memberId }, label),
+      InviteMemberToRoomDialog: ({ children }) => React.createElement("span", { "data-invite-dialog": "" }, children),
+    },
+    "./room-drawing": drawing,
+  });
+  return renderToStaticMarkup(React.createElement(AloneInRoom, {
+    sign: "Garage", door: "open", isMine: true, cameraOn: false, self: React.createElement("b", { "data-self": "" }), hasWallpaper: false,
+    people: ["me", "u1", "u2", "u3"].map((id) => ({ id, name: id.toUpperCase(), avatarUrl: null })),
+    currentUserId: "me", workspaceId: "w", workspaceSlug: "w", officeId: "o1", officeName: "Garage", ...props,
+  }));
+}
+
+// Value: protects=alone in a room you see the room, what your door says and who can be asked in
+// with one press; fails_when=someone away, on do-not-disturb or you yourself is offered, or the
+// words disagree with the door; seam=stubbed presence and invite; no_claim=layout (browser)
+test("alone in a room: the room, the door's words, and only people who can come", () => {
+  const html = aloneScreen();
+  assert.match(html, /data-room-drawing="Garage"/);
+  assert.match(html, /data-self/);
+  assert.match(html, /Your door is open/);
+  assert.deepEqual([...html.matchAll(/data-ask="([^"]+)"/g)].map((match) => match[1]), ["u1"]);
+  assert.match(html, />Ask in</);
+  assert.match(html, /Ask someone else/);
+  assert.match(aloneScreen({ door: "ask" }), /People knock first/);
+  assert.match(aloneScreen({ door: "closed" }), /Your door is shut/);
+  for (const elsewhere of [aloneScreen({ isMine: false }), aloneScreen({ isMine: false, door: undefined, sign: "Lobby" })]) {
+    assert.ok(!/Your door|Nobody can walk in/.test(elsewhere), "not your door, so nothing is said about it");
+  }
+  const nobody = aloneScreen({}, { me: "online" });
+  assert.match(nobody, /Nobody else is online/);
+  assert.match(nobody, /Ask someone who’s away/);
+  for (const early of [aloneScreen({ people: null }), aloneScreen({}, null)]) {
+    assert.ok(!/Nobody else is online/.test(early), "nothing is claimed before both have been read");
+  }
+});
+
+// Value: protects=a wallpaper takes the drawing's place, and only someone who may decorate is
+// offered to; fails_when=both are drawn over each other or a guest sees the button; seam=none
+test("alone in a room: a wallpaper replaces the drawing, and only a decorator may change it", () => {
+  const hung = aloneScreen({ hasWallpaper: true, onWallpaper() {} });
+  assert.ok(!hung.includes("data-room-drawing"));
+  assert.match(hung, /Change the wallpaper/);
+  assert.match(aloneScreen({ onWallpaper() {} }), /Hang a wallpaper/);
+  assert.ok(!aloneScreen().includes("data-alone-wallpaper"));
+});
+
+// Value: protects=every sign in the picker has a room of its own, and a named room shows its
+// name; fails_when=a sign is added without a drawing; seam=none; no_claim=how it looks
+test("every sign on the picker is drawn, and a room with its own name wears it", () => {
+  const { undrawnSigns } = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
+  assert.deepEqual(undrawnSigns(), []);
+  const lobby = aloneScreen({ sign: "Lobby", door: undefined, isMine: false });
+  assert.match(lobby, /data-room-drawing="plain"/);
+  assert.match(lobby, />Lobby<\/text>/);
 });

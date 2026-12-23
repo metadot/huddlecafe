@@ -8,8 +8,13 @@ import { OfficeSettingsDialog } from "./office-settings-dialog";
 
 export type RoomSetup = { office: Office; canDelete: boolean };
 
-export function RoomSetupMenu({ office, canDelete, workspaceSlug }: RoomSetup & { workspaceSlug: string }) {
+export function RoomSetupMenu({ office, canDelete, workspaceSlug, onWallpaper }: RoomSetup & {
+  workspaceSlug: string;
+  /** Open the wallpaper picker; the cog is where focus returns afterwards. */
+  onWallpaper?: (trigger: HTMLElement | null) => void;
+}) {
   const cog = useRef<HTMLButtonElement>(null);
+  const choosingWallpaper = useRef(false);
   return (
     <OfficeSettingsDialog
       office={office}
@@ -32,8 +37,13 @@ export function RoomSetupMenu({ office, canDelete, workspaceSlug }: RoomSetup & 
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
-            if (isOpen) event.preventDefault();
+            // The dialog that is opening takes the focus.
+            if (isOpen || choosingWallpaper.current) event.preventDefault();
+            choosingWallpaper.current = false;
           }}>
+            {onWallpaper ? (
+              <DropdownMenuItem onSelect={() => { choosingWallpaper.current = true; onWallpaper(cog.current); }}>Change wallpaper</DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={open}>Customize your room</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

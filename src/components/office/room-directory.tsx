@@ -11,19 +11,21 @@ import { useRouter } from "next/navigation";
 import { type Office } from "@/actions/offices";
 import { PresenceAvatar } from "@/components/presence/presence-avatar";
 import { usePresence } from "@/components/presence/presence-provider";
+import { useChatPanel } from "@/components/chat/chat-panel";
 import { useRoomOccupancy } from "./use-room-participants";
 import { useOfficeDoors } from "./use-office-doors";
 import { OfficeRadioIndicator } from "./radio-indicator";
 import { useKnock } from "./use-knock";
 import { DoorControl } from "./door-control";
 import { CreateOfficeDialog } from "./create-office-dialog";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { itemVariants, listVariants } from "@/lib/motion";
 import { getOfficeRoomName } from "@/lib/livekit";
 import { isHandRaised } from "@/lib/livekit/hands";
-import { ArrowRight, DoorOpen, Hand, Mic, Plus, MonitorUp, Users } from "lucide-react";
+import { ArrowRight, DoorOpen, Hand, MessageCircle, Mic, Plus, MonitorUp, Users } from "lucide-react";
 import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
-import { officeTitle } from "@/lib/place-words";
+import { RoomWall, moodProps } from "./room-wall";
+import { officeTitle, placeWordOf } from "@/lib/place-words";
 import { PRESENCE_LABEL } from "@/lib/presence";
 import { canSeeOccupants } from "@/lib/doors";
 import { cn } from "@/lib/utils";
@@ -36,6 +38,15 @@ interface RoomDirectoryProps {
   /** The owner or an admin, who can create rooms. */
   canManage: boolean;
   currentUserId: string;
+}
+
+/** "Ana is online.", "Ana and Sam are online.", "Ana, Sam and 3 others are online." Empty for nobody. */
+function onlineLine(names: string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return `${names[0]} is online. `;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are online. `;
+  const others = names.length - 2;
+  return `${names[0]}, ${names[1]} and ${others} ${others === 1 ? "other" : "others"} are online. `;
 }
 
 type Participant = ReturnType<typeof useRoomOccupancy>["people"][string][number];
@@ -57,10 +68,15 @@ export function RoomDirectory({
   currentUserId,
 }: RoomDirectoryProps) {
   const { people: participantsByRoom, headcounts, admitted, visibility = {}, staleRooms } = useRoomOccupancy(offices);
+  const presence = usePresence();
   const liveDoors = useOfficeDoors(workspaceId);
   const roomsClosed = useWorkspaceState(workspaceId)?.status === "closed";
   // The server render is the starting point; polled doors win once they arrive.
-  const withLiveDoor = (office: Office): Office => ({ ...office, doorState: liveDoors[office.id]?.doorState ?? office.doorState });
+  const withLiveDoor = (office: Office): Office => {
+    const live = liveDoors[office.id];
+    // A null wallpaper is news too: it was taken down.
+    return live ? { ...office, doorState: live.doorState, wallpaper: live.wallpaper } : office;
+  };
   const peopleIn = (office: Office) => participantsByRoom[getOfficeRoomName(office.id)] ?? [];
   const headcountIn = (office: Office): number | null => headcounts[getOfficeRoomName(office.id)] ?? null;
   // The poll's visibility follows settings changes in other tabs.
@@ -76,6 +92,13 @@ export function RoomDirectory({
   const hasHiddenRoom = offices.some((office) => hiddenFrom(office) && headcountIn(office) === null);
   const presenceOnlyIn = (office: Office) => (visibility[getOfficeRoomName(office.id)] ?? office.occupancyVisibility) === "presence" && hiddenFrom(office);
   const hasPresenceOnly = offices.some(presenceOnlyIn);
+
+  // Who could be asked in, for a floor with nobody in a room: presence, which
+  // everyone here can already see, and never a word about any room.
+  const online = presence.loaded
+    ? offices.filter((office) => office.ownerId !== null && office.ownerId !== currentUserId && presence.statusOf(office.ownerId) === "online")
+      .map((office) => office.ownerName ?? office.name)
+    : [];
 
   // Your own office leads, then everyone else's in their stored order.
   const personal = offices
@@ -98,7 +121,7 @@ export function RoomDirectory({
               ? `${around} ${around === 1 ? "person is" : "people are"} around. Walk into an open door, or knock where it asks.`
               : hasHiddenRoom
                 ? "Some rooms show only their occupancy. Walk into an open door, or knock where it asks."
-                : "Walk into a room and anyone who drops in later lands in audio with you."}
+                : `${onlineLine(online)}Walk into a room and anyone who drops in later lands in audio with you.`}
           </p>
         </div>
         {around > 0 && !hasPresenceOnly ? (
@@ -174,7 +197,7 @@ export function RoomDirectory({
                   <OfficeCard
                     key={office.id}
                     index={index}
-                    office={office}
+                    office={withLiveDoor(office)}
                     radioOn={liveDoors[office.id]?.radioOn}
                     people={peopleIn(office)}
                     occupantsHidden={hiddenFrom(office)}
@@ -245,6 +268,7 @@ function OfficeCard({
   roomsClosed: boolean;
 }) {
   const presence = usePresence();
+  const chat = useChatPanel();
   const router = useRouter();
   const roomPath = useRoomPath();
   const href = roomPath(workspaceSlug, office.id);
@@ -269,6 +293,11 @@ function OfficeCard({
   const away = !isShared && !isMine && (presenceOnly || roomEmpty) && presence.loaded
     && (ownerStatus === "offline" || ownerStatus === "idle");
 
+  // Only the person whose door it is can answer a knock, whoever else is
+  // inside, so this is about them alone and says nothing about the room.
+  const nobodyToKnockFor = !isShared && !isMine && presence.loaded && (ownerStatus === "offline" || ownerStatus === "idle");
+  const ownerName = office.ownerName ?? office.name;
+
   // What a click here does. A shut door refuses and an open door walks in,
   // said on hover (and keyboard focus) because they used to look alike
   // until clicked. A knock-first door does not use the whole card: it has
@@ -288,7 +317,7 @@ function OfficeCard({
     ? office.ownerId && presence.loaded ? PRESENCE_LABEL[ownerStatus] : "presence only"
     : hidden
     ? HIDDEN_ROOM_COPY[hidden].annotation(hiddenCount ?? 0)
-    : visiblePeople.length > 0 ? `${visiblePeople.length} in` : isMine ? "yours" : isShared ? "empty" : away ? "away" : "at rest";
+    : visiblePeople.length > 0 ? `${visiblePeople.length} in` : isMine ? "yours" : isShared || !presence.loaded ? "empty" : away ? "away" : PRESENCE_LABEL[ownerStatus];
   // The footer's rule carries the door's hue beside its words, so the state
   // is never colour alone (DESIGN.md#writing).
   const ruleClass = isMine
@@ -311,31 +340,40 @@ function OfficeCard({
         ? { text: DOOR_LOOK[door].label, tone: DOOR_LOOK[door].tone }
         : null;
 
+  const mood = moodProps(office.wallpaper, away);
+
   return (
     <motion.li
+      style={mood.style}
       variants={itemVariants}
       custom={index}
       /*
        * A room of its own: a surface panel with a hairline all round, standing
        * apart from its neighbours on the canvas. Depth is the surface step
        * (canvas, then surface, then raised under the pointer), never a shadow;
-       * the room you are standing in is marked by an inset rule on the wall,
-       * which does not move anything.
+       * your own room is marked by an inset rule on the wall, which does not
+       * move anything. The wallpaper retints all of it (`.mood`).
        */
       className={cn(
-        "group relative flex min-h-46 flex-col rounded-panel border border-line bg-surface p-4.5 transition-colors",
+        mood.className,
+        "group relative flex flex-col rounded-panel border border-line bg-surface transition-colors",
         closedToMe ? "cursor-not-allowed" : door === "ask" && !isMine ? "" : "cursor-pointer",
-        isMine && "shadow-[inset_2px_0_0_var(--accent)]",
-        closedToMe && !away && "shadow-[inset_2px_0_0_var(--shut)]",
         !closedToMe && "has-[[data-primary]:hover]:bg-raised"
       )}
     >
+      <RoomWall officeId={office.id} wallpaper={office.wallpaper} sign={isShared ? office.name : placeWordOf(office.placeWord)}
+        door={door ?? undefined} lightsOff={away} people={visiblePeople} />
+      {/* Over the picture, which would cover a rule drawn on the card itself. */}
+      {isMine || (closedToMe && !away) ? (
+        <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-panel", isMine ? "shadow-[inset_2px_0_0_var(--accent)]" : "shadow-[inset_2px_0_0_var(--shut)]")} />
+      ) : null}
+      <div className="flex shrink-0 flex-col p-4">
       <div className="flex items-center justify-between gap-2">
         {!isShared && office.ownerId ? (
           // The owner's face as a nameplate: it says whose room this is and
           // nothing more — no presence dot, and small beside the title, so it
           // never reads as someone in the room. That reading belongs to the
-          // faces in the room zone below, and to them alone.
+          // faces on the wall above, and to them alone.
           <PresenceAvatar
             size="sm"
             name={office.ownerName ?? office.name}
@@ -360,65 +398,44 @@ function OfficeCard({
         <p className="mt-0.5 line-clamp-1 text-xs text-ink-3">{office.description}</p>
       ) : null}
 
-      <div className="mt-3 mb-3 flex min-h-16 items-start gap-2">
-        {occupantsHidden ? (
-          <div className="flex items-start gap-2.5">
-            <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xs border border-dashed border-line">
-              <Users className="h-6 w-6 text-ink-3" />
-            </span>
-            <p className="max-w-[16rem] text-[12px] leading-5 text-ink-3">
-              {presenceOnly ? office.ownerId ? presence.loaded ? `${office.ownerName ?? office.name} is ${PRESENCE_LABEL[ownerStatus]}.` : "Checking their presence…" : "This room hides its occupants." : HIDDEN_ROOM_COPY[hidden ?? "unknown"].body(hiddenCount ?? 0)}
-            </p>
-          </div>
-        ) : visiblePeople.length > 0 ? (
-          <>
-            {/*
-              Beside each other, never stacked: an overlapped face covers the
-              previous face's presence dot, which sits in exactly the corner
-              the next tile lands on. More than two faces step down a size so
-              four still fit the card.
-            */}
-            <span className="flex gap-2">
-              <AnimatePresence initial={false}>
-              {visiblePeople.slice(0, 4).map((person) => (
-                <motion.span key={person.identity} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} className="inline-flex">
-                <PresenceAvatar
-                  size={visiblePeople.length > 2 ? "lg" : "xl"}
-                  name={person.name}
-                  seed={person.identity}
-                  avatarUrl={person.avatarUrl}
-                  status={presence.statusOf(person.identity)}
-                  ring="ring-surface"
-                />
-                </motion.span>
-              ))}
-              </AnimatePresence>
-            </span>
-            {visiblePeople.length > 4 ? <span className="text-[12px] text-ink-3">+{visiblePeople.length - 4}</span> : null}
-          </>
-        ) : (
-          // Empty, and drawn that way: the outline of where a face would sit,
-          // so the room reads as deliberately empty rather than unfinished.
-          // The owner's nameplate above has already said whose it is.
-          <span aria-hidden className="block h-14 w-14 rounded-xs border border-dashed border-line" />
-        )}
-      </div>
+      {occupantsHidden ? (
+        <p className="mt-2 flex items-start gap-2 text-[12px] leading-5 text-ink-3">
+          <Users aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+          {presenceOnly ? office.ownerId ? presence.loaded ? `${office.ownerName ?? office.name} is ${PRESENCE_LABEL[ownerStatus]}.` : "Checking their presence…" : "This room hides its occupants." : HIDDEN_ROOM_COPY[hidden ?? "unknown"].body(hiddenCount ?? 0)}
+        </p>
+      ) : null}
 
       {!roomsClosed && door === "ask" && !isMine && knock.phase !== "waiting" ? (
-        <div className="relative z-10 mt-2 mb-3">
+        <div className="relative z-10 mt-3">
+          <div className="flex flex-wrap gap-2">
+          {nobodyToKnockFor && office.ownerId ? (
+            <button
+              type="button"
+              data-message-instead
+              onClick={() => void chat.openDM(office.ownerId!)}
+              className="inline-flex h-9 items-center gap-2 rounded-row bg-accent px-3.5 text-[13px] font-medium text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              <MessageCircle aria-hidden className="h-4 w-4" />
+              {`Message ${ownerName}`}
+            </button>
+          ) : null}
           <button
             type="button"
             data-knock
             disabled={knock.phase === "knocking"}
             onClick={() => void knockNow()}
             aria-label={`Knock to enter ${title}`}
-            className="inline-flex h-9 items-center gap-2 rounded-row bg-accent px-3.5 text-[13px] font-medium text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-row px-3.5 text-[13px] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
+              nobodyToKnockFor ? "border border-line text-ink-2 hover:bg-raised hover:text-ink" : "bg-accent text-accent-ink hover:bg-accent-hover"
+            )}
           >
-            <DoorGlyph door="ask" className="text-accent-ink [&>svg]:h-4 [&>svg]:w-4" />
-            {knock.phase === "knocking" ? "Knocking…" : "Knock to enter"}
+            <DoorGlyph door="ask" className={cn("[&>svg]:h-4 [&>svg]:w-4", nobodyToKnockFor ? "text-ink-2" : "text-accent-ink")} />
+            {knock.phase === "knocking" ? "Knocking…" : nobodyToKnockFor ? "Knock anyway" : "Knock to enter"}
           </button>
+          </div>
           <p className="mt-2 text-[12px] leading-5 text-ink-3">
-            They&rsquo;ll hear your knock. No answer, it lapses.
+            {nobodyToKnockFor ? `${ownerName} is away. A message may reach them sooner.` : "They’ll hear your knock. No answer, it lapses."}
           </p>
         </div>
       ) : null}
@@ -427,7 +444,7 @@ function OfficeCard({
         <div
           role="status"
           aria-live="polite"
-          className="relative z-10 mt-2 mb-3 rounded-row border border-ask/60 bg-raised px-3 py-2.5"
+          className="relative z-10 mt-3 rounded-row border border-ask/60 bg-raised px-3 py-2.5"
         >
           <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
             <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-xs bg-ask" />
@@ -445,25 +462,27 @@ function OfficeCard({
           </button>
         </div>
       ) : knock.phase === "declined" ? (
-        <p role="status" className="relative z-10 mt-2 mb-3 rounded-row border border-shut/50 bg-raised px-3 py-2.5 text-[13px] font-medium text-ink">
+        <p role="status" className="relative z-10 mt-3 rounded-row border border-shut/50 bg-raised px-3 py-2.5 text-[13px] font-medium text-ink">
           Not right now. Try again later, or send them a message.
         </p>
       ) : knock.phase === "lapsed" ? (
-        <p role="status" className="relative z-10 mt-2 mb-3 rounded-row border border-line bg-raised px-3 py-2.5 text-[13px] font-medium text-ink">
+        <p role="status" className="relative z-10 mt-3 rounded-row border border-line bg-raised px-3 py-2.5 text-[13px] font-medium text-ink">
           No answer. They may be away — try again later, or send them a message.
         </p>
       ) : knock.phase === "error" ? (
-        <p role="alert" className="relative z-10 mt-2 mb-3 rounded-row border border-shut/50 bg-raised px-3 py-2.5 text-[13px] font-medium text-shut">
+        <p role="alert" className="relative z-10 mt-3 rounded-row border border-shut/50 bg-raised px-3 py-2.5 text-[13px] font-medium text-shut">
           {knock.message}
         </p>
       ) : null}
 
       {isMine ? (
-        <div className="relative z-10 mt-3 mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
           <DoorControl officeId={office.id} doorState={office.doorState} />
         </div>
       ) : null}
 
+      {/* The gap above the footer, on every card, whatever stands between. */}
+      <div aria-hidden className="h-3 shrink-0" />
       <div className="mt-auto flex items-center gap-2 border-t border-line pt-2.5">
         <span data-door-rule={ruleClass} aria-hidden className={cn("h-3 w-0.5 shrink-0", ruleClass)} />
         {/* Your own door is on the switch above, so its state is not repeated here. */}
@@ -502,6 +521,7 @@ function OfficeCard({
             <Mic aria-label="Someone has their mic on" className="h-4 w-4 text-open" />
           ) : null}
         </span>
+      </div>
       </div>
 
       {/* Walk-in rooms are one big target; a knock-first room is not — its

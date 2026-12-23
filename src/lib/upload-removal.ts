@@ -3,7 +3,7 @@ import path from "node:path";
 import { chatImageDirectory } from "./chat-images";
 
 /**
- * Deleting an uploaded file (a chat image, a replaced profile picture) while `huddlecafe backup` runs.
+ * Deleting an uploaded file (a chat image, a replaced profile picture or wallpaper) while `huddlecafe backup` runs.
  *
  * The backup's snapshot (scripts/snapshot.mjs) hard-links the data directory's files before it copies the database
  * and again after. A file uploaded after the first pass and deleted before the second would be in neither, though
@@ -15,7 +15,7 @@ import { chatImageDirectory } from "./chat-images";
  * by a copied database and is unlinked at once by its caller.
  *
  * Found in review: the list is only ever trusted for upload files (a chat image in uploads/, a picture in
- * uploads/avatars/), never any other path, whatever it holds; a stage older than STALE_STAGE_MS is a backup that was
+ * uploads/avatars/ or uploads/wallpapers/), never any other path, whatever it holds; a stage older than STALE_STAGE_MS is a backup that was
  * killed, not one running; a list claimed by a removal that crashed is picked up again; and a removal that failed
  * stays on the list.
  */
@@ -41,7 +41,7 @@ export function removable(file: string): boolean {
   const dir = path.dirname(resolved);
   const name = path.basename(resolved);
   if (dir === uploads) return /^[A-Za-z0-9_-]{10,64}$/.test(name);
-  if (dir === path.join(uploads, "avatars")) return /^[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{1,32}$/.test(name);
+  if (dir === path.join(uploads, "avatars") || dir === path.join(uploads, "wallpapers")) return /^[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{1,32}$/.test(name);
   return false;
 }
 

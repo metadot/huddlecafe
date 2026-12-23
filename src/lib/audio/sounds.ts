@@ -14,6 +14,11 @@ export type SoundType =
   | "screenViewed"
   | "screenShareOff";
 
+type SoundDefinition = {
+  volume: number;
+  tones: Array<{ frequency: number; duration: number; delay: number }>;
+};
+
 // Audio context singleton
 let audioContext: AudioContext | null = null;
 
@@ -25,53 +30,9 @@ function getAudioContext(): AudioContext {
 }
 
 /**
- * Play a tone with the given frequency and duration
- */
-function playTone(
-  frequency: number,
-  duration: number,
-  volume: number = 0.3,
-  type: OscillatorType = "sine"
-): void {
-  try {
-    const ctx = getAudioContext();
-
-    // Resume context if suspended (browser autoplay policy)
-    if (ctx.state === "suspended") {
-      ctx.resume();
-    }
-
-    const oscillator = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(ctx.destination);
-
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
-
-    // Fade in
-    gainNode.gain.setValueAtTime(0, ctx.currentTime);
-    gainNode.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.01);
-
-    // Fade out
-    gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + duration);
-
-    oscillator.start(ctx.currentTime);
-    oscillator.stop(ctx.currentTime + duration);
-  } catch (error) {
-    // Silently fail if audio is not available
-    console.debug("Audio playback failed:", error);
-  }
-}
-
-/**
  * Play a sequence of tones
  */
-function playToneSequence(
-  tones: Array<{ frequency: number; duration: number; delay: number }>,
-  volume: number = 0.25
-): void {
+function playToneSequence({ tones, volume }: SoundDefinition): void {
   try {
     const ctx = getAudioContext();
 
@@ -102,73 +63,77 @@ function playToneSequence(
 }
 
 /**
- * Sound definitions - Discord-inspired tones
+ * Sound definitions - Discord-inspired tones. Data rather than functions, so the
+ * development sounds page (/dev/sounds) can compare them.
  */
-const sounds: Record<SoundType, () => void> = {
+export const CALL_SOUNDS: Record<SoundType, SoundDefinition> = {
   // Room join - ascending two-note chime (like Discord)
-  join: () => {
-    playToneSequence([
+  join: {
+    volume: 0.2,
+    tones: [
       { frequency: 587.33, duration: 0.1, delay: 0 },    // D5
       { frequency: 880, duration: 0.15, delay: 0.08 },   // A5
-    ], 0.2);
+    ],
   },
 
   // Room leave - descending two-note chime
-  leave: () => {
-    playToneSequence([
-      { frequency: 880, duration: 0.1, delay: 0 },       // A5
+  leave: {
+    volume: 0.2,
+    tones: [
+      { frequency: 880, duration: 0.1, delay: 0 },        // A5
       { frequency: 587.33, duration: 0.15, delay: 0.08 }, // D5
-    ], 0.2);
+    ],
   },
 
   // Mute - low pop sound
-  mute: () => {
-    playTone(280, 0.06, 0.22, "sine");
-  },
+  mute: { volume: 0.22, tones: [{ frequency: 280, duration: 0.06, delay: 0 }] },
 
   // Unmute - higher pop sound
-  unmute: () => {
-    playTone(620, 0.06, 0.22, "sine");
-  },
+  unmute: { volume: 0.22, tones: [{ frequency: 620, duration: 0.06, delay: 0 }] },
 
   // Camera off - shutter close sound (two quick descending tones)
-  cameraOff: () => {
-    playToneSequence([
+  cameraOff: {
+    volume: 0.18,
+    tones: [
       { frequency: 800, duration: 0.04, delay: 0 },
       { frequency: 500, duration: 0.06, delay: 0.03 },
-    ], 0.18);
+    ],
   },
 
   // Camera on - shutter open sound (two quick ascending tones)
-  cameraOn: () => {
-    playToneSequence([
+  cameraOn: {
+    volume: 0.18,
+    tones: [
       { frequency: 500, duration: 0.04, delay: 0 },
       { frequency: 800, duration: 0.06, delay: 0.03 },
-    ], 0.18);
+    ],
   },
 
   // Screen share on - subtle ascending
-  screenShareOn: () => {
-    playToneSequence([
+  screenShareOn: {
+    volume: 0.15,
+    tones: [
       { frequency: 440, duration: 0.06, delay: 0 },
       { frequency: 554.37, duration: 0.08, delay: 0.05 },
-    ], 0.15);
+    ],
   },
 
   // A lighter, higher reply when someone opens the shared screen.
-  screenViewed: () => {
-    playToneSequence([
+  screenViewed: {
+    volume: 0.12,
+    tones: [
       { frequency: 659.25, duration: 0.08, delay: 0 },
       { frequency: 987.77, duration: 0.14, delay: 0.07 },
-    ], 0.12);
+    ],
   },
 
   // Screen share off - subtle descending
-  screenShareOff: () => {
-    playToneSequence([
+  screenShareOff: {
+    volume: 0.15,
+    tones: [
       { frequency: 554.37, duration: 0.06, delay: 0 },
       { frequency: 440, duration: 0.08, delay: 0.05 },
-    ], 0.15);
+    ],
   },
 };
 
@@ -176,7 +141,8 @@ const sounds: Record<SoundType, () => void> = {
  * Play a sound effect
  */
 export function playSound(type: SoundType): void {
-  sounds[type]?.();
+  const sound = CALL_SOUNDS[type];
+  if (sound) playToneSequence(sound);
 }
 
 /**

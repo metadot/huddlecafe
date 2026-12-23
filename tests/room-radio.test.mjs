@@ -601,3 +601,21 @@ test("replacing a participant SID keeps a caller’s personal audio choices", (t
   assert.equal(next.get().muted, true);
   assert.equal(next.get().volume, 65);
 });
+
+// Value: protects=walking into a quiet room is not met by a large stereo, while a room with music
+// on still shows what is playing and how to stop it; fails_when=the full player opens for someone
+// who never asked, or a saved choice is ignored; seam=stubbed localStorage; no_claim=the player's look
+test("the radio waits to be opened, unless the room has it on or you chose otherwise", t => {
+  const { readRadioLayout, radioMode } = loader({})("src/lib/room-radio/player-settings.ts");
+  const storage = new Map();
+  globalThis.window = { localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) } };
+  t.after(() => { delete globalThis.window; });
+  const fresh = readRadioLayout();
+  assert.equal(radioMode(fresh, false), "closed");
+  assert.equal(radioMode(fresh, true), "full");
+  for (const mode of ["full", "mini", "closed"]) {
+    storage.set("huddlecafe.radio.layout", JSON.stringify({ mode, position: null }));
+    assert.equal(radioMode(readRadioLayout(), false), mode);
+    assert.equal(radioMode(readRadioLayout(), true), mode);
+  }
+});

@@ -16,9 +16,11 @@ import { getOfficeRoomName } from "@/lib/livekit";
 import { askSessionsToMove, closeRooms, scheduleRoomClosures } from "@/lib/livekit/eviction";
 import { revalidatePath } from "next/cache";
 import { extensionsPatchSchema, revisionSchema } from "@/lib/room-extensions/validation";
-import { applySelectionDiff, conflict, readRoomExtensions, roomAuthority, unexpectedFailure } from "@/lib/room-extensions/server";
+import { applySelectionDiff, canControlRoom, conflict, readRoomExtensions, roomAuthority, unexpectedFailure } from "@/lib/room-extensions/server";
 import { failure, type ExtensionResult, type RoomPatch } from "@/lib/room-extensions/types";
 import { roomExtensionsEnabled } from "@/lib/room-extensions/config";
+import { isPickableWallpaper } from "@/lib/wallpapers";
+import { discardWallpaper, swapWallpaper } from "@/lib/wallpaper-files";
 
 import { sanitizeOfficeName } from "@/lib/office-name";
 
@@ -92,6 +94,8 @@ export type Office = {
   /** The tenant whose office this is, or null for a shared room. */
   ownerId: string | null;
   doorState: "open" | "ask" | "closed";
+  /** What hangs behind the call (src/lib/wallpapers.ts); null is a plain wall. */
+  wallpaper: string | null;
   /**
    * The owner's current name and picture, read live so a personal office
    * follows a rename. Null for shared rooms.
@@ -540,9 +544,41 @@ export async function setDoorState(officeId: string, doorState: string): Promise
   }
 }
 
-/** The signs visible outside each room. Tuning persists even in an empty room. */
+/**
+ * Hang one of the bundled wallpapers in a room, or take the wallpaper down
+ * (null). An uploaded picture goes through its own route, which carries the
+ * file. The same people as the room's other settings: its tenant, and whoever
+ * runs the workspace.
+ */
+export async function setRoomWallpaper(officeId: string, wallpaper: string | null): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Your session expired. Sign in again." };
+  if (!idSchema.safeParse(officeId).success) return { success: false, error: "Office not found" };
+  if (!isPickableWallpaper(wallpaper)) return { success: false, error: "Pick one of the wallpapers." };
+
+  try {
+    const result = db.transaction((tx) => {
+      const authority = roomAuthority(tx, user.id, officeId);
+      if (!authority) return { success: false as const, error: "Office not found" };
+      if (!canControlRoom(authority, user.id)) {
+        return { success: false as const, error: "Only the person whose room it is, or whoever runs the workspace, can change its wallpaper." };
+      }
+      return { success: true as const, replaced: swapWallpaper(tx, officeId, wallpaper) };
+    });
+    if (!result.success) return result;
+    await discardWallpaper(officeId, result.replaced);
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to change a room's wallpaper:", error);
+    return { success: false, error: "The wallpaper could not be saved. Please try again." };
+  }
+}
+
+/** What anyone passing a room can see of it. Tuning persists even in an empty room. */
 export async function getOfficeDoors(workspaceId: string): Promise<Record<string, {
   doorState: Office["doorState"];
+  wallpaper: string | null;
   radioOn?: true;
 }>> {
   const user = await getCurrentUser();
@@ -551,12 +587,12 @@ export async function getOfficeDoors(workspaceId: string): Promise<Record<string
   if (!can.read) return {};
 
   const rows = db
-    .select({ id: offices.id, doorState: offices.doorState })
+    .select({ id: offices.id, doorState: offices.doorState, wallpaper: offices.wallpaper })
     .from(offices)
     .where(eq(offices.workspaceId, workspaceId))
     .all();
-  return Object.fromEntries(rows.map(({ id, doorState }) => [
-    id, { doorState, ...(can.call && radioOnAir(id) && { radioOn: true as const }) },
+  return Object.fromEntries(rows.map(({ id, doorState, wallpaper }) => [
+    id, { doorState, wallpaper, ...(can.call && radioOnAir(id) && { radioOn: true as const }) },
   ]));
 }
 

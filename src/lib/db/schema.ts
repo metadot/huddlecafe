@@ -1,5 +1,6 @@
 import { foreignKey, sqliteTable, text, integer, primaryKey, index, uniqueIndex, check, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
+import { randomWallpaper } from "../wallpapers";
 
 // Users table
 export const users = sqliteTable("users", {
@@ -423,6 +424,12 @@ export const offices = sqliteTable(
     doorState: text("door_state", { enum: ["open", "ask", "closed"] })
       .notNull()
       .default("open"),
+    /**
+     * What hangs on the wall behind the call: a value `src/lib/wallpapers.ts`
+     * reads, or null for a plain wall. Every new room, however it is made,
+     * draws one of the stock photos; rooms from before this stay plain.
+     */
+    wallpaper: text("wallpaper").$defaultFn(() => randomWallpaper()),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()

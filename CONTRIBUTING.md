@@ -102,6 +102,14 @@ accounts and workspace edits are preserved. Use one in a normal window and the o
 be two people: sign in as Alex and knock on Admin's door. To sign in as Sam, ask for a magic
 link and open it in Mailpit. Magic links are also printed in the Next.js terminal.
 
+### Dev tools
+
+The wrench at the bottom of the left navigation opens **Dev tools** (`/dev`), on the development
+server only. **UI sounds** plays every sound in the app and flags one used twice. **Create 50
+users** adds invented people to Huddle Cafe Dev, each with an office, plus random chat in the
+shared rooms and private messages to you. Each press adds 50 more; `make db-reload-dev` starts
+over. Sign in as any of them with a magic link opened in Mailpit.
+
 ### Try room radio
 
 With `make dev` running, join Theater as Admin and join the same room as Alex in a second browser.

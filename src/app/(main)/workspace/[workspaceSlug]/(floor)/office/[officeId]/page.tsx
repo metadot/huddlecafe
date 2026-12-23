@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { OfficeRoom } from "@/components/office/office-room";
 import { FloorTransition } from "@/components/office/floor-transition";
 import { workspacePath } from "@/lib/slug";
-import { officeTitle } from "@/lib/place-words";
+import { officeTitle, placeWordOf } from "@/lib/place-words";
 
 interface OfficePageProps {
   params: Promise<{ workspaceSlug: string; officeId: string }>;
@@ -60,10 +60,16 @@ export default async function OfficePage({ params, searchParams }: OfficePagePro
           roomSetup={office.ownerId === user.id || (office.ownerId === null && (workspace.isOwner || workspace.role === "admin"))
             ? { office, canDelete: workspace.isOwner || workspace.role === "admin" }
             : undefined}
+          // Wider than the settings, as on the server (canControlRoom): whoever
+          // runs the workspace may decorate anybody's room.
+          canSetWallpaper={office.ownerId === user.id || workspace.isOwner || workspace.role === "admin"}
           officeId={office.id}
           // A personal office goes by its tenant's current name and the sign
           // on their door.
           officeName={officeTitle(office)}
+          // What the room is drawn as while its wall is plain.
+          sign={office.ownerId ? placeWordOf(office.placeWord) : office.name}
+          wallpaper={office.wallpaper}
           // Set only in your own office, so the door control appears nowhere else.
           ownDoorState={office.ownerId === user.id ? office.doorState : undefined}
           // Any person's office shows its door beside its name.
