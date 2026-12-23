@@ -48,6 +48,9 @@ const CALL_LABELS: Record<SoundType, string> = {
   cameraOn: "Camera on",
   screenShareOn: "Screen share starts",
   screenViewed: "Someone opens your shared screen",
+  doorOpen: "You open your door",
+  doorAsk: "You set your door to Knock first",
+  doorShut: "You shut your door",
   screenShareOff: "Screen share stops",
 };
 

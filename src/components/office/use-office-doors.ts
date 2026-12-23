@@ -31,7 +31,7 @@ const feed = createWorkspaceFeed<Doors>({
  * door changed in another browser would read wrong until a reload. Empty until
  * the first poll answers; callers fall back to the server-rendered door.
  *
- * The room list, the floor and the room header all show doors at once, so the
+ * The room list, the floor and the room toolbar all show doors at once, so the
  * poll belongs to the workspace rather than to each of them — see
  * `workspace-feed.ts`.
  */

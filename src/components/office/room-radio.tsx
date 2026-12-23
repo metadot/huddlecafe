@@ -20,6 +20,7 @@ import { RadioVuMeters } from "./radio-vu-meters";
 import { RadioEqualizer } from "./radio-equalizer";
 import { PresetReadout, VolumeDial } from "./radio-faceplate";
 import { FloatingRadio } from "./floating-radio";
+import { focusBack, FOLDS, ToolbarButton } from "./toolbar-button";
 
 type Station = (typeof stations)[number];
 type View = ReturnType<RadioSession["get"]>;
@@ -168,7 +169,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   const windowKey = useRef<HTMLButtonElement>(null);
   const focusOnSwitch = useRef(false);
   useLayoutEffect(() => {
-    if (focusOnSwitch.current) windowKey.current?.focus();
+    if (focusOnSwitch.current) focusBack(windowKey.current)?.focus();
     focusOnSwitch.current = false;
   }, [layout.mode]);
   function saveLayout(next: RadioLayout) {
@@ -239,10 +240,9 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   }
 
   if (mode === "closed") return launcherHost && createPortal(
-    <Button ref={windowKey} type="button" variant="outline" data-room-radio
-      className="h-11 shrink-0 px-3" onClick={() => switchMode("full")}>
-      <Radio aria-hidden /> Radio
-    </Button>, launcherHost
+    <ToolbarButton ref={windowKey} label="Radio" data-room-radio className={FOLDS} onClick={() => switchMode("full")}>
+      <Radio aria-hidden />
+    </ToolbarButton>, launcherHost
   );
 
   const compact = mode === "mini";

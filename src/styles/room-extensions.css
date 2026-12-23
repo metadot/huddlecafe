@@ -310,7 +310,7 @@
   [data-office-view]:has([data-room-extras]) [data-office-header] {
     min-height: 44px;
     padding-block: 4px;
-    padding-left: 52px;
+    padding-left: 62px;
   }
   [data-office-view]:has([data-room-extras]) [data-office-header] h2 {
     font-size: 15px;
@@ -482,22 +482,4 @@ html[data-extras-compact] [data-office-header] h2 {
 }
 html[data-extras-compact] [data-office-headcount] {
   display: none;
-}
-html[data-extras-compact] [data-office-header-actions] {
-  flex-wrap: nowrap;
-  flex: none;
-}
-html[data-extras-compact] [data-office-header-actions] [role="radio"] {
-  min-width: 44px;
-  min-height: 44px;
-  justify-content: center;
-  padding: 8px;
-}
-html[data-extras-compact]
-  [data-office-header-actions]
-  [role="radio"]
-  > span:last-child {
-  max-width: 0;
-  margin-left: 0;
-  opacity: 0;
 }

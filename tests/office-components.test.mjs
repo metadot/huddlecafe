@@ -43,6 +43,8 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
     },
     "@/components/motion/animated": { AnimatedBadge: element("span") },
     "./call-moderation": { useCallModeration: () => null },
+    "@/lib/audio/sounds": { playSound() {} },
+    "@/lib/keyboard-focus": { focusedByKeyboard: () => true },
     ...stubs,
   };
   const sourceModule = { exports: {} };
@@ -826,45 +828,54 @@ test("door control calls the middle door knock first", () => {
   assert.doesNotMatch(controlSource, /label: "/, "no second copy of the door words");
 });
 
-// Value: protects=the door control is a radio group a keyboard can drive — one Tab stop,
-// arrows between doors — that keeps focus while a change saves, and that names every door
-// in a wide room header while the floor card keeps its reveal; fails_when=every pill is
-// a Tab stop again, pills go back to `disabled` (focus falls to the page body for the
-// length of the save), the header pills drop under 44px, or the floor card's pills start
-// spelling themselves out where there is no room; why_new=the group took three Tab
-// presses and ignored the arrow keys; seam=static markup, with the key handler read off
-// the source; no_claim=the container query firing, which needs layout
-test("door control: one tab stop, arrow keys, and every door named in a wide header", () => {
+// Value: protects=the floor card's door control is a radio group a keyboard can drive — one Tab stop, arrows between
+// doors — that keeps focus while a change saves; fails_when=every pill is a Tab stop again, or pills go back to
+// `disabled` (focus falls to the page body for the length of the save); seam=static markup, with the key handler read
+// off the source; no_claim=none
+test("door control: one tab stop and arrow keys", () => {
   const stubs = {
     "@/actions/offices": { setDoorState: async () => ({ success: true }) },
     "./door-glyph": { DOOR_LOOK: realDoorLook, DoorGlyph: () => null },
   };
   const { DoorControl } = loadComponent("src/components/office/door-control.tsx", React, {}, stubs);
-  const header = renderToStaticMarkup(React.createElement(DoorControl, { officeId: "o1", doorState: "ask", size: "md" }));
-  const pill = (label) => header.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))[0];
+  const card = renderToStaticMarkup(React.createElement(DoorControl, { officeId: "o1", doorState: "ask" }));
+  const pill = (label) => card.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))[0];
   assert.match(pill("Knock first"), /tabindex="0"/, "the chosen door is the one Tab stop");
   assert.match(pill("Shut"), /tabindex="-1"/, "the others are reached with the arrow keys");
   assert.match(pill("Come in anytime"), /tabindex="-1"/);
-  assert.ok(!/ disabled=""/.test(header), "never disabled, which would drop the focus that chose it");
-  assert.match(pill("Shut"), /h-11/, "44px pills in the header (WCAG 2.5.5)");
-  const shutLabel = header.match(/<span[^>]*>Shut<\/span>/)[0];
-  assert.match(shutLabel, /@4xl\/room-header:max-w-36/, "a wide header names the unchosen door at rest");
-  assert.match(shutLabel, /@4xl\/room-header:opacity-100/);
-  // Below that, the word must not slide out in the row: the wider pill wrapped the
-  // header's controls out from under the pointer and the hover looped.
-  assert.doesNotMatch(shutLabel, /group-hover\/door:max-w/, "no in-flow reveal in the header");
-  assert.match(header, /<span aria-hidden="true" class="[^"]*absolute[^"]*group-hover\/door:opacity-100[^"]*@4xl\/room-header:hidden[^"]*">Shut<\/span>/,
-    "a narrow header names the door in a bubble out of the flow");
-
-  const card = renderToStaticMarkup(React.createElement(DoorControl, { officeId: "o1", doorState: "ask" }));
-  assert.ok(!card.includes("@4xl/room-header"), "the floor card keeps its hover reveal");
-  assert.match(card, /group-hover\/door:max-w-36/, "the floor card still slides the word out");
-
+  assert.ok(!/ disabled=""/.test(card), "never disabled, which would drop the focus that chose it");
   const source = activeSource("src/components/office/door-control.tsx");
   for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"]) {
     assert.ok(source.includes(`"${key}"`), `${key} moves between doors`);
   }
   assert.match(source, /if \(next === shown \|\| pending\) return;/, "a second change waits for the first");
+});
+
+// Value: protects=setting your door is heard, each door in its own voice, once the server has it;
+// fails_when=a door is silent, two doors sound alike, or a change that was refused or never arrived sounds done;
+// seam=stubbed action and sounds, the component called as a function; no_claim=how it sounds
+test("door control: each door has its own sound, played only when the door really changed", async () => {
+  const setDoor = async (next, answer) => {
+    const played = [];
+    let work = null;
+    const hooks = { ...React, useState: (init) => [init, () => {}], useRef: (init) => ({ current: init }), useTransition: () => [false, (run) => { work = run(); }] };
+    const { DoorControl } = loadComponent("src/components/office/door-control.tsx", hooks, {}, {
+      "@/actions/offices": { setDoorState: async () => answer() },
+      "@/lib/audio/sounds": { playSound: (name) => played.push(name) },
+      "./door-glyph": { DOOR_LOOK: realDoorLook, DoorGlyph: () => null },
+    });
+    const pills = nodes(DoorControl({ officeId: "o1", doorState: next === "open" ? "ask" : "open" })).filter((n) => n.props.role === "radio");
+    pills.find((n) => n.key === next).props.onClick();
+    assert.deepEqual(played, [], "not before it is saved");
+    await work;
+    return played;
+  };
+  const yes = () => ({ success: true });
+  assert.deepEqual(await setDoor("open", yes), ["doorOpen"]);
+  assert.deepEqual(await setDoor("ask", yes), ["doorAsk"]);
+  assert.deepEqual(await setDoor("closed", yes), ["doorShut"]);
+  assert.deepEqual(await setDoor("closed", () => ({ success: false, error: "No" })), []);
+  assert.deepEqual(await setDoor("closed", () => { throw new Error("offline"); }), []);
 });
 
 // Value: protects=the arrow keys, Home and End move focus between the doors without
@@ -891,7 +902,7 @@ test("door control: arrows move between doors without choosing one; a click choo
       useRef: (init) => ({ current: init }),
     };
     const { DoorControl } = loadComponent("src/components/office/door-control.tsx", hooks, {}, stubs);
-    const tree = DoorControl({ officeId: "o1", doorState, size: "md" });
+    const tree = DoorControl({ officeId: "o1", doorState });
     const group = [tree.props.children].flat().find((child) => child?.props?.role === "radiogroup");
     const pills = [group.props.children].flat(2).filter((child) => child?.props?.role === "radio");
     const nodes = {};
@@ -1409,66 +1420,16 @@ test("people listed in a room end in the same action slot, so their icons line u
   assert.ok(!rows[0].includes("aria-label=\"Message"), "your own row has no Message button");
 });
 
-// Value: protects=someone alone in a room is shown how to bring a person in
-// (a user report), and the words each occupancy is reported in;
-// fails_when=the alone room only says "1 person in room" with the invite
-// hidden behind a bare header icon, the prompt stays once a second person is
-// there, your own office is reported as an absence rather than as yours, or a
-// call that has not connected claims an occupancy of zero;
-// seam=static markup of the headcount line, with the existing invite dialog
-// stubbed to mark what it wraps.
-test("a room you are alone in offers to invite someone", () => {
-  const stubs = {
-    "./invite-member-to-room-dialog": {
-      InviteMemberToRoomDialog: ({ children, officeId }) => React.createElement("span", { "data-invite-dialog": officeId }, children),
-    },
-  };
-  const { RoomHeadcount } = loadComponent("src/components/office/room-headcount.tsx", React, {}, stubs);
-  const props = { workspaceId: "w1", workspaceSlug: "dev", officeId: "o1", officeName: "Team Room" };
-  const alone = renderToStaticMarkup(React.createElement(RoomHeadcount, { ...props, count: 1 }));
-  assert.ok(alone.includes("just you here"), alone);
-  assert.match(alone, /<span data-invite-dialog="o1"><button[^>]*type="button"[^>]*>.*Ask someone in<\/button><\/span>/);
-  // Your own office is named, not counted: being alone in the room that is
-  // yours is the ordinary case, not a shortfall to report.
-  const ownOffice = renderToStaticMarkup(React.createElement(RoomHeadcount, { ...props, count: 1, isOwnOffice: true }));
-  assert.ok(ownOffice.includes("yours") && !ownOffice.includes("just you here"), ownOffice);
-  assert.ok(ownOffice.includes("Ask someone in"), "the way to bring someone in is still offered");
-  const together = renderToStaticMarkup(React.createElement(RoomHeadcount, { ...props, count: 2 }));
-  assert.ok(together.includes("2 here"), together);
-  assert.ok(!together.includes("Ask someone in"), "no prompt once someone else is here");
-  // The dialog stays mounted across 1 → 2 people: an invite left open while
-  // the first guest walks in must not snap shut (found in review).
-  assert.ok(together.includes('data-invite-dialog="o1"'), "invite dialog stays mounted with company");
-  // Nobody at all, not even you, means the call has not connected: say that
-  // rather than reporting the room as holding zero people.
-  const connecting = renderToStaticMarkup(React.createElement(RoomHeadcount, { ...props, count: 0 }));
-  assert.ok(connecting.includes("connecting…") && !connecting.includes("Ask someone in"), connecting);
-});
-
-// Value: protects=keyboard focus has somewhere to land when the alone prompt's
-// button is gone (found in review); fails_when=the first guest arrives while
-// the invite is open and closing it drops focus to the page body; seam=the
-// dialog's onCloseAutoFocus handler, called with a stubbed document.
-test("closing the invite after the first guest arrives returns focus to the header invite", () => {
-  let dialogProps;
-  const stubs = {
-    "./invite-member-to-room-dialog": {
-      InviteMemberToRoomDialog: (props) => { dialogProps = props; return React.createElement("span", null, props.children); },
-    },
-  };
-  let focused = null;
-  const headerInvite = { focus: () => { focused = "header"; } };
-  const page = { alonePrompt: null };
-  const document = { querySelector: (sel) => sel === "[data-invite-alone]" ? page.alonePrompt : sel === "[data-room-invite]" ? headerInvite : null };
-  const { RoomHeadcount } = loadComponent("src/components/office/room-headcount.tsx", React, { document }, stubs);
-  renderToStaticMarkup(React.createElement(RoomHeadcount, { count: 2, workspaceId: "w1", workspaceSlug: "dev", officeId: "o1", officeName: "Team Room" }));
-  let prevented = false;
-  dialogProps.onCloseAutoFocus({ preventDefault: () => { prevented = true; } });
-  assert.ok(prevented && focused === "header", "focus goes to the header invite button");
-  // Still alone: Radix returns focus to the prompt itself, untouched.
-  page.alonePrompt = {}; prevented = false; focused = null;
-  dialogProps.onCloseAutoFocus({ preventDefault: () => { prevented = true; } });
-  assert.ok(!prevented && focused === null, "the prompt's own focus return is left alone");
+// Value: protects=the words each occupancy is reported in; fails_when=your own office is reported as an absence
+// rather than as yours, or a call that has not connected claims an occupancy of zero; seam=none; no_claim=none
+test("who is here is said in words, and your own empty office is yours", () => {
+  const { headcountWords } = loadComponent("src/components/office/room-headcount.ts");
+  assert.equal(headcountWords(1, false), "just you here");
+  assert.equal(headcountWords(1, true), "yours");
+  assert.equal(headcountWords(2, true), "2 here");
+  assert.equal(headcountWords(0, true), "connecting…");
+  assert.equal(headcountWords(0, false, "ready"), "No one is in this room yet");
+  assert.equal(headcountWords(4, false, "private"), "Who’s here is private");
 });
 
 // Value: protects=the mic menu still lists audio inputs through LiveKit's MediaDeviceSelect, lets long
@@ -2042,8 +2003,6 @@ test("sidebar meta line: each fact is one unbreakable chunk, the dot is gone, th
 // and one of them passed against source where the fix it guarded was commented
 // out. RoomHeader is a pure function of already-computed values, so the suite
 // renders it like any other component.
-const inviteStub = ({ children }) => React.createElement("span", { "data-invite-dialog": "" }, children);
-
 /**
  * Source with `//` comments stripped. A plain grep over source passes against the
  * very line someone commented out — that is exactly how the header's old dismiss
@@ -2059,41 +2018,154 @@ function activeSource(relativePath) {
 
 function renderHeader(props = {}) {
   const glyphs = [];
-  const stubs = {
-    "./room-setup-menu": {RoomSetupMenu: () => null},
+  const { RoomHeader } = loadComponent("src/components/office/room-header.tsx", React, {}, {
     "./door-glyph": {
       DOOR_LOOK: realDoorLook,
       DoorGlyph: ({ door, titled }) => { glyphs.push({ door, titled }); return React.createElement("i", { "data-glyph": door }); },
     },
-    "./door-control": { DoorControl: ({ officeId, doorState }) => React.createElement("div", { "data-door-control": `${officeId}:${doorState}` }) },
-    "./invite-member-to-room-dialog": { InviteMemberToRoomDialog: inviteStub },
-    // The real headcount, so "yours" vs "just you here" is its own words, not a stub's.
-    "./room-headcount": loadComponent("src/components/office/room-headcount.tsx", React, {},
-      { "./invite-member-to-room-dialog": { InviteMemberToRoomDialog: inviteStub } }),
-    "@/components/ui/tooltip": {
-      Tooltip: ({ children }) => React.createElement(React.Fragment, null, children),
-      TooltipTrigger: ({ children }) => React.createElement(React.Fragment, null, children),
-      TooltipContent: ({ children }) => React.createElement("span", { "data-tooltip": "" }, children),
-    },
-  };
-  const { RoomHeader } = loadComponent("src/components/office/room-header.tsx", React, {}, stubs);
-  const html = renderToStaticMarkup(React.createElement(RoomHeader, {
-    officeName: "Alex’s Office", officeDescription: null, officeId: "o1",
-    workspaceId: "w1", workspaceSlug: "dev", participantCount: 1,
-    screenShareCount: 0, officeUnread: 0, handError: null, handsLine: null,
-    chatOpenHere: false, onOpenChat() {}, ...props,
-  }));
+    // The real words, so "yours" vs "just you here" is not a stub's.
+    "./room-headcount": loadComponent("src/components/office/room-headcount.ts"),
+  });
+  const html = renderToStaticMarkup(React.createElement(RoomHeader, { officeName: "Alex’s Office", officeDescription: null, participantCount: 1, ...props }));
   return { html, glyphs };
 }
 
-// Value: protects=whoever runs the workspace can redecorate a colleague's room, which has no
-// settings menu for them; fails_when=the wallpaper goes back to living only in that menu, or shows
-// twice where the menu is offered; seam=stubbed menu; no_claim=who is allowed (user-settings test)
-test("room header: the wallpaper has a button of its own where there is no settings menu", () => {
-  const button = /<button[^>]*aria-label="Change wallpaper"/;
-  assert.match(renderHeader({ onWallpaper() {} }).html, button);
-  assert.doesNotMatch(renderHeader({ onWallpaper() {}, roomSetup: { office: {}, canDelete: false } }).html, button);
-  assert.doesNotMatch(renderHeader().html, button);
+/** The room's toolbar, with its tooltips written out and its dialogs reduced to their triggers. */
+function renderToolbar(props = {}, stubs = {}) {
+  const passThrough = ({ children }) => React.createElement(React.Fragment, null, children);
+  const tooltip = { Tooltip: passThrough, TooltipTrigger: passThrough, TooltipContent: ({ children }) => React.createElement("span", { "data-tooltip": "" }, children) };
+  const { RoomToolbar } = loadComponent("src/components/office/room-toolbar.tsx", React, {}, {
+    "./toolbar-button": loadComponent("src/components/office/toolbar-button.tsx", React, {}, { "@/components/ui/tooltip": tooltip }),
+    "./door-menu": { DoorMenu: ({ door }) => React.createElement("button", { "data-door-menu": door.shown }) },
+    "./door-control": { useDoor: (officeId, doorState) => ({ shown: doorState, pending: false, error: props.doorError ?? null, choose() {} }) },
+    "./door-glyph": { DOOR_LOOK: realDoorLook },
+    "./room-headcount": loadComponent("src/components/office/room-headcount.ts"),
+    "./invite-member-to-room-dialog": { InviteMemberToRoomDialog: passThrough },
+    "./office-settings-dialog": { OfficeSettingsDialog: passThrough },
+    "@/components/ui/popover": { Popover: passThrough, PopoverTrigger: passThrough, PopoverContent: ({ children }) => React.createElement("div", { "data-popover": "" }, children) },
+    ...stubs,
+  });
+  return renderToStaticMarkup(React.createElement(RoomToolbar, {
+    officeName: "Alex’s Office", officeDescription: null, officeId: "o1", workspaceId: "w1", workspaceSlug: "dev",
+    participantCount: 1, officeUnread: 0, handError: null, handsLine: null, chatOpenHere: false, onOpenChat() {},
+    layout: "wide", folds: false, unfolded: false, onUnfold() {}, faded: false, holdProps: {}, ...props,
+  }));
+}
+
+// Value: protects=every room action is in one toolbar, an icon whose name is a tooltip and a label, and only the ones
+// this person may use; fails_when=an action goes missing or back to a band of its own, an icon loses its name, or
+// someone else's door or settings are offered; seam=static markup, dialogs stubbed; no_claim=who is allowed (page test)
+test("room toolbar: each action is an icon named on hover, and only yours are there", () => {
+  const all = renderToolbar({ liveDoor: "closed", liveOwnDoor: "closed", onWallpaper() {}, roomSetup: { office: {}, canDelete: false } });
+  assert.match(all, /data-door-menu="closed"/, "your door");
+  for (const name of ["Ask someone in", "Chat", "Change wallpaper", "Room settings"]) {
+    assert.match(all, new RegExp(`<button[^>]*aria-label="${name}"[^>]*><svg`), `${name} is an icon`);
+    assert.ok(all.includes(`<span data-tooltip="">${name}</span>`), `${name} is said on hover`);
+    assert.ok(!all.includes(`title="${name}"`), "and not by a second, native tooltip");
+  }
+  // The two bars stay apart: the call's own buttons are in the bar below, whatever is added here.
+  assert.ok(!/icrophone|amera|Leave|data-office-controls/.test(all), "nothing of the call's is in it");
+  const bar = activeSource("src/components/office/office-room.tsx").split("data-office-controls")[1];
+  for (const control of ["microphone", "camera", "leave"]) assert.ok(bar.includes(`data-call-control="${control}"`), `${control} is in the call bar`);
+  assert.ok(!bar.includes("<RoomToolbar"));
+  const guest = renderToolbar({ liveDoor: "ask" });
+  for (const absent of ["data-door-menu", "Change wallpaper", "Room settings"]) assert.ok(!guest.includes(absent), `no ${absent} for a guest`);
+  assert.match(guest, /aria-label="Ask someone in"/);
+});
+
+// Value: protects=a shared screen gets the room: the toolbar shrinks to the chat and can be opened again;
+// fails_when=the whole toolbar covers a presentation, or a folded one has no way back;
+// seam=static markup, folding is a class; no_claim=where it stands (browser)
+test("room toolbar: it folds while somebody presents", () => {
+  const FOLDS = "group-data-[folded]/toolbar:hidden";
+  const shown = (html, name) => !html.includes("data-folded") || !html.match(new RegExp(`<button[^>]*aria-label="${name}[^>]*>`))[0].includes(FOLDS);
+  const open = renderToolbar();
+  assert.ok(!open.includes("data-folded") && !open.includes("Show room controls"));
+  assert.ok(shown(open, "Ask someone in"));
+  const folded = renderToolbar({ folds: true });
+  assert.match(folded, /data-folded/);
+  assert.ok(!shown(folded, "Ask someone in"));
+  assert.ok(shown(folded, "Chat"), "a message can still be read");
+  assert.match(folded, /aria-label="Show room controls"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*aria-label="Show room controls"/);
+  const again = renderToolbar({ folds: true, unfolded: true });
+  assert.ok(!again.includes("data-folded") && shown(again, "Ask someone in"));
+  assert.match(again, /aria-label="Hide room controls"/);
+});
+
+// Value: protects=the room is named in the toolbar where it fits, with who is here and somebody else's door in words;
+// fails_when=the name is lost with the header band, is said twice, or the heading focus lands on is gone;
+// seam=static markup; no_claim=widths (browser)
+test("room toolbar: it carries the room's name where there is width for it", () => {
+  const wide = renderToolbar({ liveDoor: "ask", participantCount: 3 });
+  assert.match(wide, /<h2[^>]*data-room-name[^>]*tabindex="-1"[^>]*>Alex’s Office<\/h2>/);
+  assert.match(wide, />3 here</);
+  assert.match(wide, /class="[^"]*text-ask[^"]*"[^>]*>Knock first</, "somebody else's door, in its colour");
+  assert.ok(!renderToolbar({ liveDoor: "ask", liveOwnDoor: "ask" }).includes("Knock first"), "yours is on its button");
+  const described = renderToolbar({ officeDescription: "Standup at 10:00\nQuiet after 14:00" });
+  assert.match(described, /<h2[^>]*data-room-name[^>]*><button/, "the name opens what was written about the room");
+  assert.match(described, /data-popover="">.*Standup at 10:00\nQuiet after 14:00/s);
+  assert.ok(!renderToolbar({ layout: "band" }).includes("data-room-name"), "narrower, the slim header has it");
+});
+
+// Value: protects=a raised hand, a failed one and a door that would not change are said over the stage, take no room
+// from it, and stay up when the buttons fade; fails_when=they move the video, fade with the bar, or the live region is
+// only mounted with its first message; seam=static markup; no_claim=the two-minute lowering (use-raised-hand)
+test("room toolbar: hands and errors stand under the buttons and do not fade with them", () => {
+  const idle = renderToolbar({ faded: true });
+  assert.match(idle, /<p role="status" aria-live="polite" class="[^"]*empty:hidden[^"]*"><\/p>/);
+  const up = renderToolbar({ handsLine: "Sam raised a hand", faded: true });
+  assert.ok(up.indexOf("data-room-notices") > up.lastIndexOf("</button>"), "under the toolbar, outside the part that fades");
+  assert.match(up, /data-room-toolbar[^>]*opacity-0/);
+  const both = renderToolbar({ handsLine: "Sam raised a hand", handError: "Try again." });
+  assert.match(both, /role="alert"[^>]*>Try again\.</);
+  assert.ok(!both.includes("Sam raised a hand"), "the error takes the hands line's place");
+  assert.match(renderToolbar({ liveDoor: "open", liveOwnDoor: "open", doorError: "Could not change your door" }), /role="alert"[^>]*>Could not change your door</);
+});
+
+// Value: protects=on a phone, where nothing fades, the folded toolbar stands in the room's name band and never over a
+// shared screen; fails_when=it goes back over the stage, fades in the band, or the band's words run under it;
+// seam=rendered markup; no_claim=pixels, which e2e/room-layout.spec.ts looks at
+test("toolbar: folded in a narrow room, it moves into the name band", () => {
+  const folded = renderToolbar({ layout: "band", folds: true, faded: true });
+  assert.match(folded, /data-in-band/);
+  assert.doesNotMatch(folded, /opacity-0/, "it covers nothing there, so it stays");
+  for (const props of [{ layout: "band" }, { layout: "band", folds: true, unfolded: true }, { layout: "wide", folds: true }]) assert.doesNotMatch(renderToolbar(props), /data-in-band/);
+  assert.match(renderHeader({ holdsToolbar: true }).html, /pr-28/);
+  assert.doesNotMatch(renderHeader().html, /pr-28/);
+});
+
+// Value: protects=the door is changed from the toolbar, each choice saying what it means, and the button says which it
+// is now; fails_when=a door has no explanation, the words drift from DOOR_LOOK, or choosing does nothing;
+// seam=menu parts stubbed to plain elements; no_claim=Radix's keyboard handling
+test("door menu: three doors, what each means, and the button names yours", () => {
+  const chosen = [];
+  const plain = (tag) => function Plain({ children, ...props }) { return React.createElement(tag, { "data-value": props.value, "data-tip": props.label, onSelect: props.onSelect }, children); };
+  const { DoorMenu } = loadComponent("src/components/office/door-menu.tsx", React, {}, {
+    "@/components/ui/dropdown-menu": { DropdownMenu: plain("div"), DropdownMenuTrigger: plain("div"), DropdownMenuContent: plain("div"),
+      DropdownMenuLabel: plain("div"), DropdownMenuRadioGroup: plain("div"), DropdownMenuRadioItem: plain("li") },
+    "./toolbar-button": { ToolbarButton: plain("button") },
+    "./door-control": { DOORS: ["open", "ask", "closed"] },
+    "./door-glyph": { DOOR_LOOK: realDoorLook, DoorGlyph: () => null },
+  });
+  const tree = DoorMenu({ door: { shown: "closed", pending: false, error: null, choose: (door) => chosen.push(door) } });
+  const html = renderToStaticMarkup(tree);
+  assert.match(html, /data-tip="Your door: Shut"/);
+  for (const [door, words] of [["open", "Anyone can walk in"], ["ask", "You hear a knock"], ["closed", "Nobody can walk in or knock"]]) {
+    assert.match(html, new RegExp(`data-value="${door}".*${realDoorLook[door].label}.*${words}`, "s"));
+  }
+  assert.doesNotMatch(readFileSync(path.resolve("src/components/office/door-menu.tsx"), "utf8"), /"(Shut|Knock first|Come in anytime)"/, "no second copy of the door words");
+  nodes(tree).find((node) => node.props.value === "ask").props.onSelect();
+  assert.deepEqual(chosen, ["ask"]);
+});
+
+// Value: protects=the room's name leaves the toolbar where there is no width for it, and a phone always keeps the row
+// its menu button stands in; fails_when=the toolbar is wider than the room, or the menu button covers somebody's tile;
+// seam=none; no_claim=that the width fits (browser)
+test("room layout: the name moves to a slim header in a narrow room", () => {
+  const { roomLayout } = loadComponent("src/components/office/use-room-layout.ts", React, {}, { "@/components/layout/nav-drawer": { useIsPhone: () => false } });
+  assert.equal(roomLayout(1100, false), "wide");
+  assert.equal(roomLayout(1100, true), "band", "the menu button needs somewhere to stand");
+  assert.equal(roomLayout(432, false), "band");
 });
 
 // Value: protects=the door is named in visible words in somebody else's room, in the
@@ -2112,12 +2184,10 @@ test("room header: somebody else's door is a word on the page; your own is said 
   }
   assert.ok(!other.html.includes("sr-only"), "and not duplicated into a screen-reader-only span");
   assert.deepEqual(other.glyphs, [{ door: "ask", titled: false }], "the glyph carries no repeating title");
-  assert.ok(!other.html.includes("data-door-control"), "no door control in a room that is not yours");
 
   const mine = renderHeader({ liveDoor: "closed", liveOwnDoor: "closed" });
   assert.match(mine.html, /<span class="sr-only">, shut<\/span>/, "your own door is named for screen readers");
   assert.ok(!/>Shut</.test(mine.html), "but not a second visible word beside the control");
-  assert.match(mine.html, /data-door-control="o1:closed"/, "the control is there to set it");
   assert.deepEqual(mine.glyphs, [], "nor a second glyph: the control already shows yours");
 
   const shared = renderHeader({});
@@ -2133,17 +2203,18 @@ test("room header: somebody else's door is a word on the page; your own is said 
 // the cap is dropped, or aria-controls points at a panel that is not in the page;
 // why_new=the badge was structurally unable to fire before this change; seam=none;
 // no_claim=the polling itself, covered by use-office-unread's single-feed behaviour
-test("room header: the chat badge shows this room's unread, and aria-controls follows the panel", () => {
-  assert.ok(!/>0<\/span>/.test(renderHeader({ officeUnread: 0 }).html), "nothing to say, no badge");
-  assert.match(renderHeader({ officeUnread: 3 }).html, />3<\/span>/, "three waiting");
-  assert.match(renderHeader({ officeUnread: 250 }).html, />99\+<\/span>/, "capped");
-  const closed = renderHeader({ officeUnread: 3, chatOpenHere: false });
-  assert.ok(!closed.html.includes('aria-controls'), "the panel is not in the page, so nothing names it");
-  assert.match(renderHeader({ chatOpenHere: true }).html, /aria-controls="huddlecafe-chat-panel"/, "open: named");
+test("room toolbar: the chat badge shows this room's unread, and aria-controls follows the panel", () => {
+  assert.ok(!/>0<\/span>/.test(renderToolbar({ officeUnread: 0 })), "nothing to say, no badge");
+  assert.match(renderToolbar({ officeUnread: 3 }), />3<\/span>/, "three waiting");
+  assert.match(renderToolbar({ officeUnread: 250 }), />99\+<\/span>/, "capped");
+  const closed = renderToolbar({ officeUnread: 3, chatOpenHere: false });
+  assert.match(closed, /aria-label="Chat, 3 unread"/, "and a screen reader hears it");
+  assert.ok(!closed.includes('aria-controls'), "the panel is not in the page, so nothing names it");
+  assert.match(renderToolbar({ chatOpenHere: true }), /aria-controls="huddlecafe-chat-panel"/, "open: named");
   // Not while you are reading it: the count covers every unread in the room, but
   // only what reaches the viewport is marked read, so an open and caught-up
   // thread would otherwise sit under a number with no action behind it.
-  assert.ok(!/>3<\/span>/.test(renderHeader({ officeUnread: 3, chatOpenHere: true }).html),
+  assert.ok(!/>3<\/span>/.test(renderToolbar({ officeUnread: 3, chatOpenHere: true })),
     "no badge on the button that opens the panel already open on this room");
   // The render above proves the badge draws what it is handed; this proves the room
   // hands it the right number. Without it, rewiring the prop back to the panel's own
@@ -2154,7 +2225,7 @@ test("room header: the chat badge shows this room's unread, and aria-controls fo
   // And that the number actually reaches the header. Asserting only that the hook
   // is called left `officeUnread={0}` passing the whole suite — the very bug this
   // branch exists to fix, reinstated, with 550 tests green.
-  assert.match(room, /officeUnread=\{officeUnread\}/, "and hands it to the header");
+  assert.match(room, /officeUnread=\{officeUnread\}/, "and hands it to the toolbar");
 });
 
 // Value: protects=the header's description — on the title row, one line, in your own
@@ -2182,17 +2253,10 @@ test("room header: the description shares the title row and is a button only whe
   for (const needed of ["flex", "flex-wrap", "items-center"]) {
     assert.ok(row[1].split(/\s+/).includes(needed), `the title row is ${needed}`);
   }
-  // The band wraps on its own width: a window breakpoint that forbade the actions
-  // from wrapping squeezed the name to 83px in a 432px room column (review, QA).
+  // The band wraps on its own width, not the window's.
   const header = visitor.html.match(/<header[^>]*data-office-header[^>]*class="([^"]*)"/)[1].split(/\s+/);
   assert.ok(header.includes("flex-wrap") && !header.some((c) => c.startsWith("sm:flex-")),
     `the header wraps by its own width (got: ${header.join(" ")})`);
-  const actions = visitor.html.match(/<div[^>]*data-office-header-actions[^>]*class="([^"]*)"/)[1].split(/\s+/);
-  assert.ok(actions.includes("flex-wrap") && !actions.some((c) => /flex-nowrap|shrink-0/.test(c)),
-    `and the actions may wrap inside it (got: ${actions.join(" ")})`);
-  const rowEnd = visitor.html.indexOf("data-office-header-actions");
-  assert.ok(visitor.html.indexOf("data-office-headcount") < rowEnd && visitor.html.indexOf("data-office-description") < rowEnd,
-    "headcount and description sit in the title row, before the actions");
   // Shown in your own room too: `updateOffice` takes anyone's description, so it
   // may be an instruction an admin left for the tenant, not a note they wrote.
   const owner = renderHeader({ officeDescription: long, liveDoor: "open", liveOwnDoor: "open" });
@@ -2212,33 +2276,6 @@ test("room header: the description shares the title row and is a button only whe
   assert.match(source, /if \(!clipped && !open && !text\.includes\("\\n"\)\)/, "plain text only while nothing is cut off");
 });
 
-// Value: protects=raised hands and a hand error take width in the actions row, not height
-// above the stage, and the hands region is mounted before the first hand so it is
-// announced; fails_when=either goes back to a row under the title (the stage jumps twice
-// per hand), the error and the hands line show together, or the live region only appears
-// with its first message; why_new=hands used to push the video down and back up;
-// seam=none; no_claim=the two-minute lowering, which lives in use-raised-hand
-test("room header: hands, hand errors and screen sharing sit in the actions row", () => {
-  const actionsAt = (html) => html.indexOf("data-office-header-actions");
-  const up = renderHeader({ handsLine: "Sam raised a hand" }).html;
-  assert.ok(up.indexOf("Sam raised a hand") > actionsAt(up), "the hands line is in the actions row");
-  const idle = renderHeader({}).html;
-  assert.match(idle, /<p role="status" aria-live="polite" class="[^"]*empty:hidden[^"]*"><\/p>/,
-    "the live region is there, empty and hidden, before anyone raises a hand");
-  const both = renderHeader({ handsLine: "Sam raised a hand", handError: "Your hand could not be changed. Try again." }).html;
-  assert.ok(both.indexOf("Your hand could not be changed") > actionsAt(both), "the error is in the actions row too");
-  assert.ok(!both.includes("Sam raised a hand"), "and takes the hands line's place rather than sitting beside it");
-  const failed = renderHeader({ handError: "Your hand could not be changed. Try again." });
-  assert.match(failed.html, /role="alert"[^>]*>Your hand could not be changed\. Try again\.</, "the error speaks");
-  assert.ok(!failed.html.includes("Dismiss"), "with no focusable control inside the live region");
-
-  assert.ok(!renderHeader({ screenShareCount: 0 }).html.includes("sharing"), "nobody sharing, nothing said");
-  const one = renderHeader({ screenShareCount: 1 }).html;
-  assert.equal(one.split("sharing").length - 1, 1, "said once, not twice as it used to be");
-  assert.match(one, /<span class="annot text-open">1 screen sharing<\/span>/, "singular, in the annotation voice");
-  assert.match(renderHeader({ screenShareCount: 2 }).html, /2 screens sharing/, "plural");
-});
-
 // Value: protects=the headcount is told whose room this is, so your own office reads
 // "yours" and not the absence report "just you here"; fails_when=isOwnOffice stops being
 // passed and every tenant's own room reports itself as a shortfall;
@@ -2246,34 +2283,6 @@ test("room header: hands, hand errors and screen sharing sit in the actions row"
 test("room header: your own office is named, not counted", () => {
   assert.match(renderHeader({ liveDoor: "open", liveOwnDoor: "open" }).html, />yours</, "your room is yours");
   assert.match(renderHeader({ liveDoor: "open" }).html, />just you here</, "somebody else's counts you");
-});
-
-// Value: protects=one invite control in the band at a time — the inline link while you
-// are alone, the icon button once anyone else is here; fails_when=both render together
-// (same icon, same words, same dialog, two elements apart) or the icon disappears for
-// good, leaving a room you are not alone in with no way to ask someone in;
-// why_new=renaming both to "Ask someone in" made the duplication plain; seam=none;
-// no_claim=the dialog itself, and the focus hand-off, covered by their own tests
-test("room header: the invite is offered once, by whichever control fits", () => {
-  const alone = renderHeader({ participantCount: 1 }).html;
-  assert.equal(alone.split("Ask someone in").length - 1, 1, "alone: the link says it, once");
-  assert.ok(!alone.includes("data-room-invite"), "and the icon button stands down");
-
-  for (const count of [0, 2, 7]) {
-    const html = renderHeader({ participantCount: count }).html;
-    assert.ok(html.includes("data-room-invite"), `${count} here: the icon button is the way in`);
-    assert.ok(!html.includes("data-invite-alone"), `${count} here: and the link is not offered`);
-    assert.equal(html.split("Ask someone into this room").length - 1, 2, "named once, as a label and a tooltip");
-  }
-
-  // Only the trigger comes and goes. The dialog itself stays mounted at every
-  // count, so a room dropping from two people to one cannot take an open invite
-  // down with it — which is what the dialog's optional `children` is for.
-  for (const count of [0, 1, 2, 7]) {
-    const html = renderHeader({ participantCount: count }).html;
-    assert.equal(html.split('data-invite-dialog=""').length - 1, 2,
-      `${count} here: both dialogs stay mounted, whichever trigger is showing`);
-  }
 });
 
 test('room settings freezes raw nullable field baselines on first edit', async()=>{
@@ -2867,56 +2876,26 @@ test("a moving wallpaper has a slider for every setting", () => {
 });
 
 /** The alone screen, with the real drawing and door words. */
-function aloneScreen(props = {}, statuses = { u1: "online", u2: "idle", u3: "dnd", me: "online" }) {
+function aloneScreen(props = {}) {
   const drawing = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
-  const { AloneInRoom } = loadComponent("src/components/office/alone-in-room.tsx", React, {}, {
-    "@/components/presence/presence-provider": { usePresence: () => ({ loaded: statuses !== null, statusOf: (id) => statuses?.[id] ?? "offline", lineOf: () => null, callOf: () => null }) },
-    "@/components/presence/presence-avatar": { PresenceAvatar: ({ seed }) => React.createElement("i", { "data-face": seed }) },
-    "./invite-member-to-room-dialog": {
-      InviteButton: ({ memberId, label }) => React.createElement("button", { "data-ask": memberId }, label),
-      InviteMemberToRoomDialog: ({ children }) => React.createElement("span", { "data-invite-dialog": "" }, children),
-    },
-    "./room-drawing": drawing,
-  });
+  const { AloneInRoom } = loadComponent("src/components/office/alone-in-room.tsx", React, {}, { "./room-drawing": drawing });
   return renderToStaticMarkup(React.createElement(AloneInRoom, {
-    sign: "Garage", door: "open", isMine: true, cameraOn: false, self: React.createElement("b", { "data-self": "" }), hasWallpaper: false,
-    people: ["me", "u1", "u2", "u3"].map((id) => ({ id, name: id.toUpperCase(), avatarUrl: null })),
-    currentUserId: "me", workspaceId: "w", workspaceSlug: "w", officeId: "o1", officeName: "Garage", ...props,
+    sign: "Garage", door: "open", cameraOn: false, self: React.createElement("b", { "data-self": "" }), hasWallpaper: false, ...props,
   }));
 }
 
-// Value: protects=alone in a room you see the room, what your door says and who can be asked in
-// with one press; fails_when=someone away, on do-not-disturb or you yourself is offered, or the
-// words disagree with the door; seam=stubbed presence and invite; no_claim=layout (browser)
-test("alone in a room: the room, the door's words, and only people who can come", () => {
-  const html = aloneScreen();
+// Value: protects=alone in a room you see the room and yourself, and no panel: the toolbar has every action, asking
+// someone in included; fails_when=a panel or button comes back over the room; seam=none; no_claim=layout (browser)
+test("alone in a room: the room and you, and nothing else", () => {
+  const html = aloneScreen({ door: "closed" });
   assert.match(html, /data-room-drawing="Garage"/);
   assert.match(html, /data-self/);
-  assert.match(html, /Your door is open/);
-  assert.deepEqual([...html.matchAll(/data-ask="([^"]+)"/g)].map((match) => match[1]), ["u1"]);
-  assert.match(html, />Ask in</);
-  assert.match(html, /Ask someone else/);
-  assert.match(aloneScreen({ door: "ask" }), /People knock first/);
-  assert.match(aloneScreen({ door: "closed" }), /Your door is shut/);
-  for (const elsewhere of [aloneScreen({ isMine: false }), aloneScreen({ isMine: false, door: undefined, sign: "Lobby" })]) {
-    assert.ok(!/Your door|Nobody can walk in/.test(elsewhere), "not your door, so nothing is said about it");
-  }
-  const nobody = aloneScreen({}, { me: "online" });
-  assert.match(nobody, /Nobody else is online/);
-  assert.match(nobody, /Ask someone who’s away/);
-  for (const early of [aloneScreen({ people: null }), aloneScreen({}, null)]) {
-    assert.ok(!/Nobody else is online/.test(early), "nothing is claimed before both have been read");
-  }
+  assert.doesNotMatch(html, /<button|<section|<h3|[Yy]our door|wallpaper|Around now/);
 });
 
-// Value: protects=a wallpaper takes the drawing's place, and only someone who may decorate is
-// offered to; fails_when=both are drawn over each other or a guest sees the button; seam=none
-test("alone in a room: a wallpaper replaces the drawing, and only a decorator may change it", () => {
-  const hung = aloneScreen({ hasWallpaper: true, onWallpaper() {} });
-  assert.ok(!hung.includes("data-room-drawing"));
-  assert.match(hung, /Change the wallpaper/);
-  assert.match(aloneScreen({ onWallpaper() {} }), /Hang a wallpaper/);
-  assert.ok(!aloneScreen().includes("data-alone-wallpaper"));
+// Value: protects=a wallpaper takes the drawing's place; fails_when=both are drawn over each other; seam=none
+test("alone in a room: a wallpaper replaces the drawing", () => {
+  assert.ok(!aloneScreen({ hasWallpaper: true }).includes("data-room-drawing"));
 });
 
 // Value: protects=every sign in the picker has a room of its own, and a named room shows its
@@ -2924,7 +2903,7 @@ test("alone in a room: a wallpaper replaces the drawing, and only a decorator ma
 test("every sign on the picker is drawn, and a room with its own name wears it", () => {
   const { undrawnSigns } = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
   assert.deepEqual(undrawnSigns(), []);
-  const lobby = aloneScreen({ sign: "Lobby", door: undefined, isMine: false });
+  const lobby = aloneScreen({ sign: "Lobby", door: undefined });
   assert.match(lobby, /data-room-drawing="plain"/);
   assert.match(lobby, />Lobby<\/text>/);
 });

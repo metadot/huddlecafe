@@ -12,7 +12,10 @@ export type SoundType =
   | "cameraOn"
   | "screenShareOn"
   | "screenViewed"
-  | "screenShareOff";
+  | "screenShareOff"
+  | "doorOpen"
+  | "doorAsk"
+  | "doorShut";
 
 type SoundDefinition = {
   volume: number;
@@ -133,6 +136,36 @@ export const CALL_SOUNDS: Record<SoundType, SoundDefinition> = {
     tones: [
       { frequency: 554.37, duration: 0.06, delay: 0 },
       { frequency: 440, duration: 0.08, delay: 0.05 },
+    ],
+  },
+
+  // Your own door, lower than everything else here: wood, not a chime.
+  // Open - a latch lifts, then the door swings up and away
+  doorOpen: {
+    volume: 0.22,
+    tones: [
+      { frequency: 246.94, duration: 0.04, delay: 0 },
+      { frequency: 329.63, duration: 0.09, delay: 0.06 },
+      { frequency: 392, duration: 0.16, delay: 0.13 },
+    ],
+  },
+
+  // Knock first - two soft raps, quieter and lower than a real knock
+  doorAsk: {
+    volume: 0.2,
+    tones: [
+      { frequency: 311.13, duration: 0.05, delay: 0 },
+      { frequency: 311.13, duration: 0.05, delay: 0.13 },
+    ],
+  },
+
+  // Shut - a swing down, a thud, and the latch
+  doorShut: {
+    volume: 0.26,
+    tones: [
+      { frequency: 220, duration: 0.05, delay: 0 },
+      { frequency: 146.83, duration: 0.14, delay: 0.05 },
+      { frequency: 466.16, duration: 0.03, delay: 0.17 },
     ],
   },
 };
