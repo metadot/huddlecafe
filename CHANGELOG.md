@@ -19,6 +19,18 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.6 (2026-12-23)
+
+### Changes
+
+- Give rooms wallpapers and a real screen for being alone in one
+- Open unread chats first, mute and disconnect people, and tune moving wallpapers
+- Give a room its own toolbar at the top, and its door a sound
+
+### Upgrading
+
+Run huddlecafe update
+
 ## 0.3.5 (2026-12-19)
 
 ### Changes
