@@ -9,6 +9,7 @@ test("Node startup composes digest admission with the outbox and starts the boun
     "@/lib/mail/outbox": { startMailSender: (...args) => calls.push(["outbox", ...args]) },
     "@/lib/mail/refusal-digest": { refusalDigestPolicy: policy, startRefusalDigestWorker: (store) => calls.push(["digest", store]) },
     "@/lib/livekit/eviction": { startCallAccessSweep() {} },
+    "@/lib/wallpaper-files": { sweepWallpapers: async () => {} },
     "@/lib/livekit/workspace-effects": { startDeletedRoomRecovery() {} },
   })("src/instrumentation.ts");
   const previous = process.env.NEXT_RUNTIME;

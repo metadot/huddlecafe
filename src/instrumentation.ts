@@ -42,5 +42,9 @@ export async function register() {
   const flush = () => void import("@/lib/upload-removal").then(({ flushPendingRemovals }) => flushPendingRemovals())
     .catch((error) => console.error("Failed to finish removals held during a backup:", error));
   flush();
+  // A room can go in many ways (deleted, its tenant or its workspace gone), and its uploaded wallpaper goes here.
+  const sweep = () => void import("@/lib/wallpaper-files").then(({ sweepWallpapers }) => sweepWallpapers(db));
+  sweep();
+  setInterval(sweep, 5 * 60_000).unref?.();
   setInterval(flush, 5 * 60_000).unref?.();
 }

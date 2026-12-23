@@ -4,7 +4,8 @@
  * value on the room (`offices.wallpaper`) says which:
  *
  *   photo:lake        a bundled photo in public/wallpapers
- *   motion:tide       an animated pattern, drawn in the browser
+ *   motion:tide       an animated pattern, drawn in the browser; once tuned, its
+ *                     settings follow: motion:tide:<steps of each slider>
  *   upload:<version>  this room's own picture (src/lib/wallpaper-files.ts), with
  *                     its mood behind it: upload:<version>:<hue>.<chroma x 1000>
  *   null              a plain wall in the theme's colour
@@ -54,9 +55,9 @@ export type MotionPattern = {
   label: string;
   /** Dark to light. The pattern is dithered between neighbours, so these are the only colours in it. */
   colors: [string, string, string, string];
-  /** How fast it drifts; 1 is a slow swell. */
+  /** Its own pace beside the others; the Speed setting multiplies it. */
   speed: number;
-  /** Size of the shapes; larger is finer. */
+  /** How fine its shapes are beside the others; the Scale setting divides it. */
   scale: number;
   mood: Mood;
 };
@@ -71,12 +72,61 @@ export const MOTION_PATTERNS: MotionPattern[] = [
   { id: "shore", label: "Shore", colors: ["#1f5f78", "#69b2b5", "#ecd9ae", "#fbf3e2"], speed: 1, scale: 1.3, mood: { hue: 214, chroma: 0.087 } },
 ];
 
+/**
+ * What can be tuned on a moving wallpaper, each with a slider. The order is how
+ * a stored value lists them (`motionWallpaper`), so a new one goes at the end.
+ */
+export const MOTION_CONTROLS = [
+  { key: "speed", label: "Speed", min: 0, max: 1, step: 0.01 },
+  { key: "scale", label: "Scale", min: 0.25, max: 4, step: 0.05 },
+  { key: "distortion", label: "Distortion", min: 0, max: 1, step: 0.01 },
+  { key: "swirl", label: "Swirl", min: 0, max: 1, step: 0.01 },
+  { key: "grain", label: "Grain", min: 0, max: 1, step: 0.01 },
+  // No finer than 2: at one dot a pixel, a full screen would cost what a call needs.
+  { key: "dot", label: "Dot size", min: 2, max: 10, step: 1 },
+  { key: "intensity", label: "Colour intensity", min: 0, max: 1, step: 0.01 },
+  { key: "rotation", label: "Rotation", min: 0, max: 360, step: 1 },
+  { key: "x", label: "Horizontal position", min: -1, max: 1, step: 0.01 },
+  { key: "y", label: "Vertical position", min: -1, max: 1, step: 0.01 },
+] as const;
+
+export type MotionSettings = Record<(typeof MOTION_CONTROLS)[number]["key"], number>;
+
+export const MOTION_DEFAULTS: MotionSettings = {
+  speed: 0.1, scale: 1, distortion: 0.5, swirl: 0, grain: 1, dot: 3, intensity: 1, rotation: 0, x: 0, y: 0,
+};
+
+/** Each setting as a whole number of slider steps. */
+const inSteps = (settings: MotionSettings) => MOTION_CONTROLS.map(({ key, step }) => Math.round(settings[key] / step)).join(".");
+
+/** The value that hangs a moving pattern: its name alone until something is tuned. */
+export function motionWallpaper(id: string, settings: MotionSettings): string {
+  const steps = inSteps(settings);
+  return steps === inSteps(MOTION_DEFAULTS) ? `motion:${id}` : `motion:${id}:${steps}`;
+}
+
+const MOTION = /^([a-z-]+)(?::(-?\d{1,3}(?:\.-?\d{1,3}){0,19}))?$/;
+
+/** Settings from their stored steps. A missing one is the default; null when one is out of range. */
+function motionSettings(steps: string | undefined): MotionSettings | null {
+  const given = steps?.split(".") ?? [];
+  const settings = { ...MOTION_DEFAULTS };
+  for (const [index, { key, min, max, step }] of MOTION_CONTROLS.entries()) {
+    if (given[index] === undefined) continue;
+    // Through a fixed number of decimals: 7 * 0.01 is not quite 0.07.
+    const value = Number((Number(given[index]) * step).toFixed(2));
+    if (value < min || value > max) return null;
+    settings[key] = value;
+  }
+  return settings;
+}
+
 /** Names one upload on disk and in the address; never anything a path could abuse. */
 const UPLOAD = /^([A-Za-z0-9_-]{1,30})(?::(\d{1,3})\.(\d{1,3}))?$/;
 
 export type Wallpaper =
   | { kind: "photo"; photo: StockPhoto }
-  | { kind: "motion"; pattern: MotionPattern }
+  | { kind: "motion"; pattern: MotionPattern; settings: MotionSettings }
   | { kind: "upload"; version: string; mood: Mood | null };
 
 /** What a stored value means, or null for a plain wall and for anything this build does not know. */
@@ -90,8 +140,10 @@ export function parseWallpaper(value: unknown): Wallpaper | null {
     return photo ? { kind, photo } : null;
   }
   if (kind === "motion") {
-    const pattern = MOTION_PATTERNS.find((entry) => entry.id === id);
-    return pattern ? { kind, pattern } : null;
+    const [, name, steps] = MOTION.exec(id) ?? [];
+    const pattern = MOTION_PATTERNS.find((entry) => entry.id === name);
+    const settings = pattern ? motionSettings(steps) : null;
+    return pattern && settings ? { kind, pattern, settings } : null;
   }
   const upload = kind === "upload" ? UPLOAD.exec(id) : null;
   if (!upload) return null;
@@ -113,7 +165,10 @@ export function uploadWallpaper(version: string, mood: Mood | null): string {
 export function wallpaperMood(value: string | null): Mood | null {
   const wallpaper = parseWallpaper(value);
   if (!wallpaper) return null;
-  return wallpaper.kind === "photo" ? wallpaper.photo.mood : wallpaper.kind === "motion" ? wallpaper.pattern.mood : wallpaper.mood;
+  if (wallpaper.kind === "photo") return wallpaper.photo.mood;
+  if (wallpaper.kind === "upload") return wallpaper.mood;
+  const { hue, chroma } = wallpaper.pattern.mood;
+  return { hue, chroma: Math.round(chroma * wallpaper.settings.intensity * 1000) / 1000 };
 }
 
 /**
@@ -121,7 +176,11 @@ export function wallpaperMood(value: string | null): Mood | null {
  * upload route names one, once its file is on disk.
  */
 export function isPickableWallpaper(value: unknown): value is string | null {
-  return value === null || ["photo", "motion"].includes(parseWallpaper(value)?.kind ?? "");
+  if (value === null) return true;
+  const wallpaper = parseWallpaper(value);
+  // One spelling for each wall, so two equal ones always compare equal.
+  if (wallpaper?.kind === "motion") return value === motionWallpaper(wallpaper.pattern.id, wallpaper.settings);
+  return wallpaper?.kind === "photo";
 }
 
 /** A new room's wall: one of the photos, so no two rooms on a new floor need look alike. */
