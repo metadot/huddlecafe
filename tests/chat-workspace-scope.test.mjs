@@ -140,6 +140,33 @@ test("per-workspace unread counts cover your DMs only, per workspace", async (t)
   assert.deepEqual(success(await f.dm.getWorkspaceDmUnread()), {}, "a workspace you left is not counted");
 });
 
+// Value: protects=the conversation Messages opens is the one with the newest message you have not read, in this
+// workspace; fails_when=your own later message, a withdrawn one, a read one, another workspace's or somebody else's
+// thread is chosen; seam=real migrations
+test("the latest unread conversation is the one with the newest unread message in this workspace", async (t) => {
+  const f = fixture(t);
+  const latest = async (workspaceId = "ws") => success(await f.dm.getLatestUnreadConversation(workspaceId));
+  assert.equal(await latest(), null, "nothing waiting");
+  f.as("b"); const fromSam = success(await f.dm.sendDirectMessage("a", "one", "k1", [], "ws"));
+  f.as("c"); const fromJo = success(await f.dm.sendDirectMessage("a", "two", "k2", [], "ws"));
+  f.as("a"); assert.deepEqual(await latest(), { id: fromJo.conversationId, workspaceId: "ws" });
+  // A later message of your own does not make a thread's unread any newer.
+  success(await f.dm.sendDirectMessage("b", "mine", "k3", [], "ws"));
+  assert.equal((await latest()).id, fromJo.conversationId);
+  success(await f.dm.markConversationAsRead(fromJo.conversationId, [fromJo.id]));
+  assert.equal((await latest()).id, fromSam.conversationId, "then the next one");
+  f.as("b"); success(await f.dm.deleteMessage(fromSam.conversationId, fromSam.id));
+  success(await f.dm.sendDirectMessage("a", "elsewhere", "k4", [], "other"));
+  f.as("a"); assert.equal(await latest(), null, "withdrawn, and the other workspace's is not this one's");
+  assert.equal((await latest("other")).workspaceId, "other");
+  // A thread from before workspaces counts wherever you are, as its badge does.
+  f.db.insert(schema.conversations).values({ id: "old", participant1Id: "a", participant2Id: "c", workspaceId: null }).run();
+  f.db.insert(schema.messages).values({ id: "old-m", conversationId: "old", senderId: "c", content: "hi", clientSendId: "k5" }).run();
+  assert.deepEqual(await latest(), { id: "old", workspaceId: null });
+  f.as("c"); assert.equal((await f.dm.getLatestUnreadConversation("other")).code, "FORBIDDEN", "not a member there");
+  f.as(null); assert.equal((await f.dm.getLatestUnreadConversation("ws")).code, "UNAUTHENTICATED");
+});
+
 // Value: protects=a pre-scoping thread (workspaceId null) stays listable on
 // its own, so its unread can still be counted; fails_when=scoping a list to
 // one workspace silently swallows legacy threads everywhere, or the legacy

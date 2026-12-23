@@ -673,6 +673,32 @@ export async function getWorkspaceDmUnread(): Promise<ChatResult<Record<string, 
   } catch { return unavailable(); }
 }
 
+/**
+ * The conversation Messages opens: the one holding the newest message you
+ * have not read, in this workspace or from before threads had one (its badge
+ * counts both). Null when nothing is waiting. By the unread message rather
+ * than the thread's latest, which may be your own.
+ */
+export async function getLatestUnreadConversation(workspaceId: string): Promise<ChatResult<{ id: string; workspaceId: string | null } | null>> {
+  const actor = await getCurrentUser();
+  if (!actor) return unauthenticated();
+  if (!idSchema.safeParse(workspaceId).success) return fail("INVALID_INPUT", "Invalid workspace.");
+  try {
+    return db.transaction((tx) => {
+      if (!isWorkspaceMember(tx, workspaceId, actor.id)) return fail("FORBIDDEN", "This workspace is no longer available to you.");
+      const row = tx.select({ id: conversations.id, workspaceId: conversations.workspaceId }).from(messages)
+        .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+        .where(and(
+          or(eq(conversations.participant1Id, actor.id), eq(conversations.participant2Id, actor.id)),
+          or(isNull(conversations.workspaceId), and(eq(conversations.workspaceId, workspaceId),
+            inArray(conversations.workspaceId, readableWorkspaces(tx, actor.id)))),
+          ne(messages.senderId, actor.id), isNull(messages.readAt), isNull(messages.deletedAt)))
+        .orderBy(desc(messages.sequence)).limit(1).get();
+      return { success: true as const, data: row ? { id: row.id, workspaceId: row.workspaceId ?? null } : null };
+    });
+  } catch { return unavailable(); }
+}
+
 export async function getConversation(conversationId: string) {
   const actor = await getCurrentUser();
   if (!actor) return unauthenticated();

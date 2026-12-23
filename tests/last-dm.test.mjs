@@ -15,8 +15,8 @@ function load(file,deps={},globals={}) {
 const tick=()=>new Promise(setImmediate);
 const ok=data=>({success:true,data});
 
-function restore({result=ok({id:"canonical",workspaceId:"w"}),saved="last"}={}) {
- const effects=[],replaced=[],forgotten=[],asked=[];
+function restore({result=ok({id:"canonical",workspaceId:"w"}),saved="last",unread=ok(null)}={}) {
+ const effects=[],replaced=[],forgotten=[],asked=[],lookups=[];
  const listeners=new Map();
  const document={addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
  const window={location:{href:"http://localhost/workspace/team/chat"},addEventListener:document.addEventListener,removeEventListener:document.removeEventListener};
@@ -25,7 +25,7 @@ function restore({result=ok({id:"canonical",workspaceId:"w"}),saved="last"}={}) 
  const {NoConversation}=load("src/app/(main)/workspace/[workspaceSlug]/chat/no-conversation.tsx",{
   react:{...React,useEffect:fn=>effects.push(fn)},
   "next/navigation":{useRouter:()=>({replace:href=>replaced.push(href)})},
-  "@/actions/messages":{getConversation:async id=>{asked.push(id);return typeof result==="function"?result():result;}},
+  "@/actions/messages":{getConversation:async id=>{asked.push(id);return typeof result==="function"?result():result;},getLatestUnreadConversation:async id=>{lookups.push(id);return typeof unread==="function"?unread():unread;}},
   "@/lib/last-conversation":{readLastConversation:()=>saved,forgetConversation:(...args)=>forgotten.push(args)},
   "@/components/chat/chat-panel":{useChatPanel:()=>chat,conversationPath:(slug,id)=>`/workspace/${slug}/chat/${encodeURIComponent(id)}`},
   "@/components/layout/nav-drawer":{useNavDrawer:()=>({setOpen(){}})},
@@ -33,13 +33,36 @@ function restore({result=ok({id:"canonical",workspaceId:"w"}),saved="last"}={}) 
  },{document,window,Element});
  NoConversation();
  const cleanups=effects.map(effect=>effect());
- return {asked,replaced,forgotten,cancel:()=>cleanups.forEach(fn=>fn?.()),navigate:(matches={},options={})=>listeners.get("click")?.({target:new Element(matches),button:0,...options}),back:()=>listeners.get("popstate")?.()};
+ return {asked,lookups,replaced,forgotten,cancel:()=>cleanups.forEach(fn=>fn?.()),navigate:(matches={},options={})=>listeners.get("click")?.({target:new Element(matches),button:0,...options}),back:()=>listeners.get("popstate")?.()};
 }
 
 test("Messages restores the last authorized conversation using its canonical id",async()=>{
  const w=restore();await tick();
  assert.deepEqual(w.asked,["last"]);
  assert.deepEqual(w.replaced,["/workspace/team/chat/canonical"]);
+});
+
+// Value: protects=opening Messages lands on the newest unread conversation, before the one last read;
+// fails_when=the remembered thread wins over a waiting message, or an old thread with no workspace goes to the wrong address;
+// seam=stubbed actions; no_claim=which thread is newest (chat-workspace-scope.test.mjs)
+test("Messages opens the latest unread conversation first",async()=>{
+ const w=restore({unread:ok({id:"waiting",workspaceId:"w"})});await tick();
+ assert.deepEqual(w.lookups,["w"]);assert.deepEqual(w.replaced,["/workspace/team/chat/waiting"]);
+ const first=restore({saved:null,unread:ok({id:"waiting",workspaceId:"w"})});await tick();
+ assert.deepEqual(first.replaced,["/workspace/team/chat/waiting"],"with nothing remembered in this browser too");
+ const old=restore({unread:ok({id:"old one",workspaceId:null})});await tick();assert.deepEqual(old.replaced,["/chat/old%20one"]);
+});
+
+// Value: protects=a failed unread lookup still restores the last conversation, and a late one never overrides a choice;
+// fails_when=an outage leaves an empty page, or a slow answer takes someone off the thread they just picked; seam=stubbed actions
+test("a failed or late unread lookup does not get in the way",async()=>{
+ for(const unread of [{success:false,code:"UNAVAILABLE"},()=>Promise.reject(new Error("offline"))]) {
+  const w=restore({unread});await tick();assert.deepEqual(w.replaced,["/workspace/team/chat/canonical"]);
+ }
+ let finish;
+ const w=restore({unread:()=>new Promise(resolve=>{finish=resolve;})});await tick();
+ assert.deepEqual(w.replaced,[],"the remembered thread waits for the answer");
+ w.navigate({"[data-chat-recipient]":{}});finish(ok({id:"waiting",workspaceId:"w"}));await tick();assert.deepEqual(w.replaced,[]);
 });
 
 test("an inaccessible or cross-workspace last DM falls back to the list",async()=>{

@@ -20,6 +20,7 @@ import { useRoomOccupancy } from "./use-room-participants";
 import { useVoicePanel } from "./voice-panel-context";
 import { useOfficeDoors } from "./use-office-doors";
 import { OfficeRadioIndicator } from "./radio-indicator";
+import { useCallModeration } from "./call-moderation";
 import { UserProfilePopup } from "@/components/chat/user-profile-popup";
 import { TypingDots, useChatPanel } from "@/components/chat/chat-panel";
 import { useDrawerHidden } from "@/components/layout/nav-drawer";
@@ -84,6 +85,7 @@ export function OfficesSidebar({
   const pathname = usePathname();
   const roomPath = useRoomPath();
   const chat = useChatPanel();
+  const moderation = useCallModeration();
   const presence = usePresence();
   // Off the screen in the closed drawer: visible to nobody, so not tabbable.
   const drawerHidden = useDrawerHidden();
@@ -419,6 +421,9 @@ export function OfficesSidebar({
                               },
                               onDragEnd: () => { setDragging(null); setDropTarget(null); },
                             } : {})}
+                            onContextMenu={moderation ? (event) => moderation.openMenu(event, {
+                              officeId: office.id, identity: participant.identity, name: participant.name, micOn: participant.isMicOn,
+                            }) : undefined}
                           >
                             <UserProfilePopup
                               user={{
@@ -432,6 +437,7 @@ export function OfficesSidebar({
                                 workspaceName: workspace.name,
                                 href: roomPath(workspace.slug, office.id),
                               }}
+                              inCall={{ officeId: office.id, micOn: participant.isMicOn }}
                               moveTo={canManageOffices && participant.identity !== currentUserId ? {
                                 rooms: offices
                                   .filter((room) => canMovePerson(room, participant.identity, office.id))

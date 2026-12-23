@@ -15,6 +15,7 @@ import { playChatSound } from "@/lib/audio/chat-sounds";
 import { UnreadTitle } from "./unread-title";
 import { subscribeToWaitingKnocks, waitingKnocks } from "@/lib/knock-count";
 import { chatImageProblem, CHAT_IMAGES_PER_MESSAGE, discardChatImage, uploadChatImage } from "@/lib/chat-image-upload";
+import { focusComposer } from "@/lib/composer-focus";
 import { cn } from "@/lib/utils";
 import { workspacePath } from "@/lib/slug";
 import { createPollGate } from "@/lib/poll-gate";
@@ -669,8 +670,23 @@ export function ChatPanel() {
   const chat = useChatPanel();
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [chat.office?.id]);
+  // The room whose chat was asked for and has not had its message box focused
+  // yet. Walking into another room with the panel open asks for nothing: focus
+  // there would take the room's own keys (M, V, H) away.
+  const wanted = useRef<string | null>(null);
+  const officeId = chat.office?.id ?? null;
+  const officeRef = useRef(officeId);
+  useEffect(() => { officeRef.current = officeId; }, [officeId]);
+  const onComposerReady = useCallback((field: HTMLTextAreaElement) => {
+    if (!wanted.current || wanted.current !== officeRef.current) return;
+    wanted.current = null;
+    focusComposer(field, null);
+  }, []);
   useEffect(() => {
     if (chat.open) {
+      const composer = panel.current?.querySelector<HTMLTextAreaElement>("textarea.chat-textarea:not(:disabled)");
+      if (composer) { wanted.current = null; composer.focus({ preventScroll: true }); return; }
+      wanted.current = officeRef.current;
       const heading = panel.current?.querySelector<HTMLElement>(".chat-thread [data-chat-heading]")
         ?? panel.current?.querySelector<HTMLElement>("[data-chat-heading]");
       heading?.focus({ preventScroll: true });
@@ -689,7 +705,7 @@ export function ChatPanel() {
       draft={chat.drafts[chatDraftKey(target)] ?? EMPTY_DRAFT} onDraftChange={chat.editDraft} onSend={chat.sendDraft} onRefreshUnread={chat.refreshUnread}
       onAddImages={chat.addImages} onRemoveImage={chat.removeImage}
       onTerminal={chat.denyTarget} onRetryTarget={chat.retryTarget} terminalError={error} typists={chat.typistsFor(target)}
-      onClose={chat.close} /> : <div className="chat-thread flex min-h-0 flex-1 flex-col">
+      onClose={chat.close} onComposerReady={onComposerReady} /> : <div className="chat-thread flex min-h-0 flex-1 flex-col">
       <header className="chat-thread-header flex shrink-0 items-center justify-end border-b border-line px-3 py-2.5">
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-ink-3 hover:bg-raised hover:text-ink" aria-label="Close room chat" onClick={chat.close}>
           <X aria-hidden className="h-4 w-4" />

@@ -68,11 +68,14 @@ export const OFFICE_SESSION_TOPIC = "dropin.office-session";
  * What the server tells one session: it ended because the user joined
  * another office elsewhere ("superseded"), or an owner or admin moved them
  * to another room in the workspace ("move"; the tab walks there itself, so
- * the token route's door check still applies).
+ * the token route's door check still applies). The last two are an instance
+ * admin's (`moderateParticipant`): "muted" says who did it, and "disconnected"
+ * says why the call is about to end.
  */
 export type OfficeSessionMessage =
   | { type: "superseded" }
-  | { type: "move"; officeId: string; name: string; by: string };
+  | { type: "move"; officeId: string; name: string; by: string }
+  | { type: "muted" | "disconnected"; by: string };
 
 /**
  * Encode a session message for the LiveKit data channel. The server sends
@@ -96,6 +99,9 @@ export function decodeOfficeSessionMessage(payload: Uint8Array): OfficeSessionMe
     if (parsed?.type === "move" && typeof parsed.officeId === "string" && SESSION_ID.test(parsed.officeId)
       && shortText(parsed.name) && shortText(parsed.by)) {
       return { type: "move", officeId: parsed.officeId, name: parsed.name, by: parsed.by };
+    }
+    if ((parsed?.type === "muted" || parsed?.type === "disconnected") && shortText(parsed.by)) {
+      return { type: parsed.type, by: parsed.by };
     }
     return null;
   } catch {

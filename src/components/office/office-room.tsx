@@ -21,9 +21,10 @@ import {
 } from "@livekit/components-react";
 import type { TrackReferenceOrPlaceholder } from "@livekit/components-react";
 import "@livekit/components-styles";
-import { ConnectionState, Track } from "livekit-client";
+import { ConnectionState, Track, type Participant } from "livekit-client";
 import Link from "next/link";
 import { useVoicePanel } from "./voice-panel-context";
+import { useCallModeration } from "./call-moderation";
 import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
@@ -267,6 +268,18 @@ function Refused({ officeName, refusal, onRetry }: {
             You can only be in a room once. Switching here moves you out of the other tab.
           </p>
           <RefusalButton onClick={onRetry}>Use this tab</RefusalButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (refusal.kind === "disconnected") {
+    return (
+      <div className="flex h-full items-center justify-center bg-canvas p-5">
+        <div className="max-w-sm text-center">
+          <p className="mb-1 font-medium text-ink">You’re no longer in {officeName}</p>
+          <p className="mb-4 text-sm text-ink-2">{refusal.message}</p>
+          <RefusalButton onClick={onRetry}>Rejoin {officeName}</RefusalButton>
         </div>
       </div>
     );
@@ -529,6 +542,19 @@ function RaisedHandBadge({ name, large = false }: { name: string; large?: boolea
   );
 }
 
+/** Right-click on someone's tile: an instance admin's menu for them, and nobody else's. */
+function usePersonMenu(participant: Participant) {
+  const moderation = useCallModeration();
+  const officeId = useCall().joined?.id;
+  if (!moderation || !officeId) return undefined;
+  return (event: React.MouseEvent) => moderation.openMenu(event, {
+    officeId,
+    identity: participant.identity,
+    name: participant.name || participant.identity,
+    micOn: participant.isMicrophoneEnabled,
+  });
+}
+
 /**
  * Custom participant tile for thumbnails with selection state and avatar fallback
  */
@@ -546,9 +572,10 @@ function ParticipantThumbnail({ isSelected = false, onClick }: ParticipantThumbn
   const isSpeaking = useIsSpeaking(participant);
   const handRaised = useHandRaisedBy(participant.identity);
   const deafened = useDeafenedBy(participant.identity);
+  const menu = usePersonMenu(participant);
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" onContextMenu={menu}>
       {/* Speaking indicator ring - subtle pulsing animation */}
       {isSpeaking && (
         <div className="absolute inset-0 rounded-lg animate-speaking-ring pointer-events-none z-10" />
@@ -624,6 +651,7 @@ function FeaturedView({ trackRef, onClick, thumbnailToggle }: FeaturedViewProps)
   const isSpeaking = useIsSpeaking(participant);
   const handRaised = useHandRaisedBy(participant.identity);
   const deafened = useDeafenedBy(participant.identity);
+  const menu = usePersonMenu(participant);
 
   if (isScreenShare) {
     if (hasTrack && !participant.isLocal) {
@@ -640,7 +668,7 @@ function FeaturedView({ trackRef, onClick, thumbnailToggle }: FeaturedViewProps)
 
   return (
     <TrackRefContext.Provider value={trackRef}>
-      <div className="relative h-full w-full">
+      <div className="relative h-full w-full" onContextMenu={menu}>
         {thumbnailToggle && <div className="absolute right-2 top-2 z-20 rounded-sm bg-surface">{thumbnailToggle}</div>}
         {/* Speaking indicator ring - subtle pulsing animation */}
         {isSpeaking && (

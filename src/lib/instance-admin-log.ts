@@ -1,13 +1,15 @@
 import { nanoid } from "nanoid";
 
-/** What an instance admin did on the Instance settings page. */
+/** What an instance admin did, on the Instance settings page or to someone in a call. */
 export type InstanceAdminAction =
   | "save_signup_access"
   | "save_workspace_creation"
   | "deactivate_account"
   | "reactivate_account"
   | "grant_admin"
-  | "revoke_admin";
+  | "revoke_admin"
+  | "mute_person"
+  | "disconnect_person";
 
 export type InstanceAdminLogEntry = {
   /** Who asked: an account id, or null when nobody was signed in. */

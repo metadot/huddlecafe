@@ -42,6 +42,7 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
       riseVariants: { hidden: {}, visible: {}, exit: {} },
     },
     "@/components/motion/animated": { AnimatedBadge: element("span") },
+    "./call-moderation": { useCallModeration: () => null },
     ...stubs,
   };
   const sourceModule = { exports: {} };
@@ -2766,7 +2767,7 @@ test("a moving wallpaper gives its graphics back when it goes", () => {
   const quiet = { addEventListener() {}, removeEventListener() {} };
   const frame = { clientWidth: 300, clientHeight: 150, append: (canvas) => canvases.push(canvas) };
   const effects = [];
-  const react = { ...React, useRef: () => ({ current: frame }), useEffect: (effect) => { effects.push(effect); }, useState: (value) => [value, () => {}] };
+  const react = { ...React, useRef: (value) => ({ current: value ?? frame }), useMemo: (make) => make(), useEffect: (effect) => { effects.push(effect); }, useState: (value) => [value, () => {}] };
   const catalogue = loadComponent("src/lib/wallpapers.ts");
   const { WallpaperLayer } = loadComponent("src/components/office/wallpaper-layer.tsx", react, {
     document: { ...quiet, visibilityState: "visible", createElement: () => { const canvas = { ...quiet, style: {}, remove() { canvases.splice(canvases.indexOf(canvas), 1); } }; return canvas; } },
@@ -2774,7 +2775,7 @@ test("a moving wallpaper gives its graphics back when it goes", () => {
     ResizeObserver: class { observe() {} disconnect() {} },
   }, {
     "@/lib/wallpapers": catalogue,
-    "@/lib/wallpaper-shader": { DITHER_DOT: 3, motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
+    "@/lib/wallpaper-shader": { motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
   });
   const show = (value) => {
     const moving = nodes(WallpaperLayer({ value, officeId: "o1" })).find((node) => node.type?.name === "MovingPattern");
@@ -2798,6 +2799,71 @@ test("a moving wallpaper gives its graphics back when it goes", () => {
 test("the starter rooms have drawings of their own", () => {
   const { hasDrawing } = loadComponent("src/components/office/room-drawing.tsx", React, {}, { "./door-glyph": { DOOR_LOOK: realDoorLook } });
   for (const name of ["Common Room", "Theater", "Focus"]) assert.ok(hasDrawing(name), name);
+});
+
+/** The picker, called as a function so its handlers can be used; `open` draws it whole. */
+function wallpaperPicker(props = {}, globals = {}) {
+  const Part = ({ children }) => React.createElement("div", null, children);
+  const react = { ...React, useState: (value) => [value, () => {}], useRef: (value) => ({ current: value }), useEffect() {} };
+  const make = (which) => loadComponent("src/components/office/wallpaper-dialog.tsx", which, globals, {
+    "@/actions/offices": { setRoomWallpaper: props.setRoomWallpaper },
+    "@/components/ui/dialog": { Dialog: Part, DialogContent: Part, DialogDescription: Part, DialogHeader: Part, DialogTitle: Part },
+    "@/lib/wallpaper-image": { shrinkWallpaper: async () => ({ blob: new Blob(["big"]), card: new Blob(["small"]), mood: { hue: 10, chroma: 0.05 } }) },
+    "./pattern-still": { PatternStill: () => null },
+    "./wallpaper-layer": { patternGround: () => ({}) },
+  }).WallpaperDialog;
+  const all = { open: true, officeId: "o1", current: null, draft: null, onDraft() {}, onSaved() {}, onClose() {}, ...props };
+  return { tree: () => nodes(make(react)(all)), html: () => renderToStaticMarkup(React.createElement(make(React), all)) };
+}
+
+// Value: protects=a picture somebody only tried on never reaches the server, so there is nothing to
+// delete when they cancel; fails_when=picking a file sends it, or cancelling keeps it;
+// seam=stubbed hooks, fetch and image shrinking; no_claim=files on disk (tests/wallpapers.test.mjs)
+test("a picture is sent on Save and at no other time", async () => {
+  const sent = [];
+  const drafts = [];
+  let closed = 0;
+  const globals = {
+    fetch: async (url, init) => { sent.push([url, init.method]); return { ok: true, json: async () => ({ wallpaper: "upload:new" }) }; },
+    URL: { createObjectURL: () => "blob:1", revokeObjectURL() {} },
+  };
+  const props = { onDraft: (draft) => drafts.push(draft), onClose: () => { closed += 1; } };
+  const button = (tree, label) => tree.find((node) => text(node) === label && node.props.onClick);
+  wallpaperPicker(props, globals).tree().find((node) => node.props.type === "file").props.onChange({ target: { files: [{ size: 10 }], value: "x" } });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(drafts.at(-1).local.url, "blob:1", "it is on the wall, for them alone");
+  assert.deepEqual(sent, []);
+  const trying = wallpaperPicker({ ...props, draft: drafts.at(-1) }, globals).tree();
+  button(trying, "Cancel").props.onClick();
+  assert.equal(drafts.at(-1), null);
+  assert.equal(closed, 1);
+  assert.deepEqual(sent, [], "cancelled: nothing was sent");
+  button(trying, "Save").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(sent, [["/api/offices/o1/wallpaper", "POST"]]);
+});
+
+// Value: protects=every setting of a moving wallpaper has a labelled slider that tries it on in the
+// room; fails_when=a control has none, a photo is offered them, or moving one saves;
+// seam=stubbed hooks; no_claim=what each does to the picture (the browser)
+test("a moving wallpaper has a slider for every setting", () => {
+  const { MOTION_CONTROLS, MOTION_DEFAULTS, motionWallpaper } = loadComponent("src/lib/wallpapers.ts");
+  const drafts = [];
+  const setRoomWallpaper = () => assert.fail("moving a slider must not save");
+  const sliders = (tree) => tree.filter((node) => node.props.type === "range");
+  const picker = (props) => wallpaperPicker({ onDraft: (draft) => drafts.push(draft), setRoomWallpaper, ...props });
+  const flat = (tree) => tree.flatMap((node) => typeof node.type === "function" && node.type.name === "MotionSliders" ? nodes(node.type(node.props)) : [node]);
+  const shown = flat(picker({ current: "motion:tide" }).tree());
+  assert.deepEqual(sliders(shown).map((node) => node.props["aria-label"]), MOTION_CONTROLS.map(({ label }) => label));
+  sliders(shown).find((node) => node.props["aria-label"] === "Speed").props.onChange({ target: { value: "0.05" } });
+  const slow = motionWallpaper("tide", { ...MOTION_DEFAULTS, speed: 0.05 });
+  assert.deepEqual(drafts.at(-1), { value: slow });
+  // Tuned: the tile stays chosen, and there is a way back.
+  const tuned = flat(picker({ current: "motion:tide", draft: { value: slow } }).tree());
+  assert.match(picker({ current: slow }).html(), /aria-label="Tide" aria-pressed="true"/);
+  tuned.find((node) => text(node) === "Reset" && node.props.onClick).props.onClick();
+  assert.equal(drafts.at(-1), null, "back to what hangs there");
+  assert.equal(sliders(flat(picker({ current: "photo:lake" }).tree())).length, 0);
 });
 
 /** The alone screen, with the real drawing and door words. */

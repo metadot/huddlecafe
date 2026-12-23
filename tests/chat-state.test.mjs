@@ -71,6 +71,7 @@ function load(relativePath, react, dependencies = {}, globals = {}) {
   });
   // __esModule, or esModuleInterop wraps the stub and `Link` becomes an object.
   const defaults = { react,
+    "@/components/office/call-moderation": { useCallModeration: () => null },
     "./radio-runtime": { RadioContext: { Provider: element("div") }, useRadioRuntime: () => ({ session: null }) },
     "@/components/workspace/workspace-state-store": { useWorkspaceState: () => null, useWorkspaceUnavailable: () => false, refreshWorkspaceState: async () => null },
     "@/components/workspace/workspace-state-notice": { WorkspaceStateNotice: () => null },
@@ -2220,4 +2221,132 @@ test("a fast post-disconnect state response classifies closure before the joined
   c.room().joined=null;c.room().handlers.disconnected(REASON.PARTICIPANT_REMOVED);
   await settle();
   assert.deepEqual(c.value().refusal,{officeId:"a",kind:"roomsClosed"});
+});
+
+// Value: protects=opening the room's chat puts you in its message box, now or once history lands, and walking into
+// another room with the panel already open does not; fails_when=focus stays on the heading, or joining a room takes the
+// keyboard (M, V and H stop working) without being asked; seam=injected hooks and fake elements; no_claim=browser focus
+test("opening room chat focuses its message box, and changing rooms does not", () => {
+  const h = hooks();
+  const focused = [];
+  const field = (disabled) => ({ disabled, matches: () => false, closest: () => null, focus: () => focused.push("composer") });
+  const heading = { focus: () => focused.push("heading") };
+  let box = field(true);
+  let chat = { open: true, focusVersion: 1, office: { kind: "office", id: "a", name: "A" }, deniedTargets: {}, drafts: {}, typistsFor: () => [] };
+  const View = element("section");
+  // Effects run only when what they depend on changed, as in React: this is about which change asks for focus.
+  const seen = [], due = []; let at = 0;
+  const useEffect = (fn, deps) => { const i = at++; if (!seen[i] || deps.some((d, n) => !Object.is(d, seen[i][n]))) due.push(fn); seen[i] = deps; };
+  const mod = load("src/components/chat/chat-panel.tsx", { ...h.react, useEffect, useContext: () => chat }, {
+    "@/actions/messages": {}, "@/actions/office-messages": {}, "@/actions/typing": {}, "./chat-view": { ChatView: View }, "./unread-title": {},
+    "@/lib/composer-focus": { focusComposer: (node) => node.focus() },
+  }, { document: { activeElement: null }, window: {} });
+  const draw = () => {
+    h.reset(); at = 0;
+    const tree = mod.ChatPanel();
+    (tree.props.ref ?? tree.ref).current = { scrollTop: 0, querySelector: (selector) => selector.includes("textarea") ? (box.disabled ? null : box) : heading };
+    for (const run of due.splice(0)) run();
+    return nodes(tree).find((n) => n.type === View).props;
+  };
+  const first = draw();
+  assert.deepEqual(focused, ["heading"], "somewhere sensible while history loads");
+  first.onComposerReady(field(false), null);
+  assert.deepEqual(focused, ["heading", "composer"]);
+
+  focused.length = 0;
+  chat = { ...chat, office: { kind: "office", id: "b", name: "B" } };
+  draw().onComposerReady(field(false), null);
+  assert.deepEqual(focused, [], "walking into another room asked for nothing");
+
+  box = field(false);
+  chat = { ...chat, focusVersion: 2 };
+  draw();
+  assert.deepEqual(focused, ["composer"], "pressing Chat again, with the box ready");
+});
+
+/** A joined call and its runtime's props, for what an instance admin can do to it. */
+const joinedCall = async (options) => {
+  const c = callProvider(options);
+  await c.pump(2);
+  c.value().join({ id: "a", name: "Common Room", workspaceId: "ws", workspaceSlug: "team", workspaceName: "Team" });
+  await c.pump();
+  return c;
+};
+
+// Value: protects=someone an instance admin disconnected is told so, stays out until they choose to come back, and can;
+// fails_when=the page says they lost access to the workspace, rejoins by itself, or offers no way back;
+// seam=injected hooks, a fake Room; no_claim=the server's message (call-moderation.test.mjs)
+test("being disconnected by an admin says who did it and waits for you to rejoin", async () => {
+  const c = await joinedCall({ stateFor: async () => ({ status: "open" }) });
+  c.runtime().props.onDisconnected("Ada");
+  c.room().joined = null;
+  c.room().handlers.disconnected(REASON.PARTICIPANT_REMOVED);
+  await c.pump();
+  assert.deepEqual(c.value().refusal, { officeId: "a", kind: "disconnected", message: "Ada disconnected you from Common Room." });
+  assert.equal(c.value().joined, null, "and this tab does not walk back in by itself");
+  assert.equal(c.value().notice, null, "the room's page says it once");
+  c.value().retry();
+  await c.pump();
+  assert.equal(c.value().joined?.id, "a", "Rejoin works");
+
+  const elsewhere = await joinedCall({ pathname: "/workspace/team/chat" });
+  elsewhere.runtime().props.onDisconnected("Ada");
+  elsewhere.room().handlers.disconnected(REASON.PARTICIPANT_REMOVED);
+  assert.equal(elsewhere.value().notice, "Ada disconnected you from Common Room.", "and any other page is told over the top");
+
+  // The word is about one disconnect only: leaving later is just leaving.
+  c.room().handlers.disconnected(REASON.PARTICIPANT_REMOVED);
+  assert.notEqual(c.value().refusal?.kind, "disconnected");
+});
+
+/** CallRuntime alone in a call, with the server's messages, a microphone and its sync recorded. */
+function runtimeWorld() {
+  const h = hooks();
+  let onData = null;
+  const calls = [], notices = [], ended = [];
+  const participant = { isMicrophoneEnabled: true, isCameraEnabled: false, isScreenShareEnabled: false, getTrackPublication: () => undefined, on() {}, off() {} };
+  const room = { on: (_event, fn) => { onData = fn; }, off() {}, async disconnect() {}, options: {} };
+  const names = ["TrackMuted", "TrackUnmuted", "LocalTrackPublished", "LocalTrackUnpublished", "TrackPublished", "TrackUnpublished"];
+  const call = load("src/components/office/call-provider.tsx", h.react, {
+    "@livekit/components-react": { RoomContext: { Provider: element("div") }, RoomAudioRenderer: () => null,
+      useConnectionState: () => "connected", useLocalParticipant: () => ({ localParticipant: participant }), useRoomContext: () => room },
+    "livekit-client": { Room: FakeRoom, LocalAudioTrack: class {}, RoomEvent: { DataReceived: "data" }, DisconnectReason: REASON,
+      ConnectionState: { Connected: "connected" }, ParticipantEvent: Object.fromEntries(names.map((n) => [n, n])), Track: { Source: { Microphone: "microphone" } } },
+    "@/lib/livekit": { getOfficeRoomName: (id) => `office-${id}`, serverSessionMessage: (payload, sender) => (sender ? null : payload), LiveKitTokenError: TokenRefused },
+    "@/lib/audio/sounds": { playSound() {}, initializeAudio() {} },
+    "@/lib/audio/noise-suppression": { isNoiseSuppressionSupported: () => false, readNoiseSuppressionPreference: () => false,
+      createNoiseEngine: () => ({ start() {}, endCall() {}, setTrack() {}, setEnabled() {} }) },
+    "@/lib/livekit/hands": { createUnmuteIntent: () => ({ requested: (on) => calls.push(`intent:${on}`), micTurnedOn: () => false, failed() {} }) },
+    "@/lib/voice/ios-microphone": { holdsMicrophoneForCall: () => false },
+    "@/components/chat/chat-panel": { useChatPanel: () => ({ reportConnectedOffice() {}, reportDisconnectedOffice() {} }) },
+    "./voice-panel-context": { useVoicePanel: () => ({ publishState() {}, registerControls() {}, resetVoice() {}, deafened: false, undeafen() {}, reportMediaError() {} }) },
+    "./use-raised-hand": { useRaisedHand: () => ({ raised: false, raisedAt: null, toggle() {}, lower() {}, raising: () => false, error: null, hands: [] }) },
+    "./use-deafened": { useDeafenBroadcast() {} }, "./mini-call": { MiniCall: () => null }, "./muted-talk-alert": { MutedTalkAlert: () => null },
+    "@/lib/voice/media-errors": {}, "@/lib/slug": { workspacePath: () => "/" },
+    "@/lib/voice/media-sync": { createMediaSync: () => ({ toggle() {} }),
+      createMicrophoneSync: () => ({ wantsOn: false, toggle: () => calls.push("toggle"), turnOff: () => calls.push("off"), reconcile() {} }) },
+  }, { window: { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} }, document: { visibilityState: "visible" }, setTimeout: () => 1, fetch: async () => ({}) });
+  const CallRuntime = nodes(call.CallProvider({ children: null, liveKitUrl: "wss://livekit.acme.io" })).find((n) => typeof n.props.onSuperseded === "function").type;
+  // A clean slate of hook slots for the runtime itself.
+  const own = hooks();
+  Object.assign(h.react, own.react);
+  const office = { id: "a", name: "Common Room", workspaceId: "ws", workspaceSlug: "team", workspaceName: "Team" };
+  const draw = () => { own.reset(); const tree = CallRuntime({ office, callEnds: 0, onSuperseded() {}, onMoved() {},
+    onDisconnected: (by) => ended.push(by), onNotice: (text) => notices.push(text), children: null }); own.flushEffects(); return tree; };
+  draw(); calls.length = 0;
+  return { send: (message, sender) => onData(message, sender, 0, "topic"), calls, notices, ended };
+}
+
+// Value: protects=a mute from an admin settles the controls too and says who did it, and only the server is listened to;
+// fails_when=a pending unmute undoes the mute, or another member's packet mutes or disconnects someone;
+// seam=injected hooks, a recorded microphone; no_claim=LiveKit muting the track (checked in a browser)
+test("an admin's mute and disconnect reach the person, from the server only", () => {
+  const w = runtimeWorld();
+  for (const type of ["muted", "disconnected"]) w.send({ type, by: "Ada" }, { identity: "mallory" });
+  assert.deepEqual([w.calls, w.notices, w.ended], [[], [], []]);
+  w.send({ type: "muted", by: "Ada" });
+  assert.deepEqual(w.calls, ["off", "intent:false"]);
+  assert.deepEqual(w.notices, ["Ada muted you."]);
+  w.send({ type: "disconnected", by: "Ada" });
+  assert.deepEqual(w.ended, ["Ada"]);
 });

@@ -34,6 +34,8 @@ interface ChatViewProps {
   onClose?: () => void;
   /** Who is composing in this thread, from the panel's shared poll. */
   typists?: Typist[];
+  /** The message box can be typed in; whoever opened this chat decides whether it takes focus. */
+  onComposerReady?: (field: HTMLTextAreaElement, openedFrom: Element | null) => void;
 }
 
 const terminal = (failure: ChatFailure) => ["FORBIDDEN", "NOT_FOUND", "UNAUTHENTICATED"].includes(failure.code);
@@ -68,7 +70,7 @@ function TypingIndicator({ people }: { people: Typist[] }) {
 }
 
 export function ChatView({ target, draft, onDraftChange, onSend, onAddImages, onRemoveImage, onRefreshUnread, onTerminal,
-  onRetryTarget, terminalError, onClose, typists = [] }: ChatViewProps) {
+  onRetryTarget, terminalError, onClose, onComposerReady, typists = [] }: ChatViewProps) {
   const key = `${target.kind}:${target.id}`;
   const name = target.kind === "office" ? target.name : target.person.name;
   const recipient = `To: ${name} · ${target.kind === "office" ? "Room chat" : "Private message"}`;
@@ -564,7 +566,7 @@ export function ChatView({ target, draft, onDraftChange, onSend, onAddImages, on
         notice={!takesPictures && draft.images?.length ? "This conversation takes no pictures. Remove them to send." : draft.notice}
         onAddImages={takesPictures ? (files) => onAddImages(target, files) : undefined} onRemoveImage={(key) => onRemoveImage(target, key)}
         onSend={() => void send()} recipient={recipient} pending={draft.attempt?.pending}
-        disabled={composerDisabled} />
+        disabled={composerDisabled} onReady={onComposerReady} />
     </section>
   );
 }
