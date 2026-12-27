@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -63,3 +63,41 @@ test("the workflow runs only steps the script defines, and the script writes a h
   assert.deepEqual({ ...testHarness({ HC_CONFIG_DIR: dir }), file: null }, { file: null, origin, tls: "hostname-only", caddy: "local_certs" });
 });
 
+// Value: protects=on a runner whose own proxy holds port 443 the job stops it and puts DNS back, and any other
+// listener is left for the installer to report; fails_when=the job reaches the installer with the proxy on 443, stops a
+// program it does not know, or goes on when the proxy comes back; why_new=GitHub's outbound-proxy on some runners;
+// seam=the script run with fake host commands; no_claim=the real proxy's behaviour (the CI job meets it)
+test("free-port stops only the runner's own proxy, and fails when the port stays taken", (t) => {
+  const listening = (name) => `LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("${name}",pid=1937,fd=4))`;
+  const run = (listener, { respawns = false } = {}) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-ci-port-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const state = path.join(dir, "listener");
+    const log = path.join(dir, "log");
+    if (listener) writeFileSync(state, listening(listener));
+    const fake = (name, body) => writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    fake("sudo", 'exec "$@"');
+    fake("ss", `[ ! -f "${state}" ] || cat "${state}"`);
+    fake("ln", `echo "ln $*" >> "${log}"`);
+    fake("pkill", `echo "pkill $*" >> "${log}"${respawns ? "" : `\n[ "$2" != outbound-proxy ] || rm -f "${state}"`}`);
+    fake("getent", "echo 192.0.2.1 api.github.com");
+    fake("sleep", ":");
+    const result = spawnSync("bash", [script, "free-port"], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HC_CI_WORK: path.join(dir, "work"), GITHUB_ACTIONS: "true" } });
+    return { ...result, did: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+  };
+
+  const proxy = run("outbound-proxy");
+  assert.equal(proxy.status, 0, proxy.stderr);
+  assert.deepEqual(proxy.did, ["ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf", "pkill -x dns-resolver", "pkill -x outbound-proxy"]);
+  assert.match(proxy.stdout, /port 443 is free/);
+
+  for (const other of [null, "nginx"]) {
+    const result = run(other);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.did, [], `${other ?? "a free port"} is left alone`);
+  }
+
+  const back = run("outbound-proxy", { respawns: true });
+  assert.equal(back.status, 1);
+  assert.match(back.stderr, /FAIL: port 443 is still taken after stopping outbound-proxy/);
+});
