@@ -34,6 +34,36 @@ function oklab(red: number, green: number, blue: number): [number, number, numbe
   ];
 }
 
+const toByte = (linear: number) => Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
+
+/** An OKLab colour in linear sRGB. Outside 0 to 1 a screen cannot show it. */
+function linearRgb(lightness: number, a: number, b: number): number[] {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+/**
+ * A `#rrggbb` colour turned `degrees` round the wheel, as light as it was. Where
+ * a screen has no such colour, it is as strong as the screen allows.
+ */
+export function turnHue(hex: string, degrees: number): string {
+  if (!degrees) return hex;
+  const [lightness, a, b] = oklab(...([1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number]));
+  const hue = Math.atan2(b, a) + (degrees * Math.PI) / 180;
+  const chroma = Math.hypot(a, b);
+  for (let kept = 1; ; kept = Math.max(0, kept - 0.02)) {
+    const color = linearRgb(lightness, kept * chroma * Math.cos(hue), kept * chroma * Math.sin(hue));
+    if (kept && color.some((channel) => channel < -0.001 || channel > 1.001)) continue;
+    return `#${color.map((channel) => toByte(Math.min(1, Math.max(0, channel))).toString(16).padStart(2, "0")).join("")}`;
+  }
+}
+
 const BINS = 24;
 
 /**

@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { motionRenderer } from "@/lib/wallpaper-shader";
-import { parseWallpaper, photoAddress, photoThumbAddress, uploadAddress, type MotionPattern, type MotionSettings } from "@/lib/wallpapers";
+import { motionRenderer, patternColors } from "@/lib/wallpaper-shader";
+import { MOTION_DEFAULTS, parseWallpaper, photoAddress, photoThumbAddress, uploadAddress, type MotionPattern, type MotionSettings } from "@/lib/wallpapers";
 
 /** How often a moving pattern is redrawn. It drifts slowly; more would only heat the laptop. */
 const FRAME_MS = 1000 / 20;
@@ -11,8 +11,8 @@ const FRAME_MS = 1000 / 20;
 export const STILL_CLOCK = 40;
 
 /** What stands in for a pattern before it is drawn, and where it cannot be. */
-export const patternGround = (pattern: MotionPattern): React.CSSProperties => ({
-  backgroundImage: `linear-gradient(160deg, ${pattern.colors.join(", ")})`,
+export const patternGround = (pattern: MotionPattern, settings: MotionSettings = MOTION_DEFAULTS): React.CSSProperties => ({
+  backgroundImage: `linear-gradient(160deg, ${patternColors(pattern, settings).join(", ")})`,
 });
 
 /**
@@ -128,6 +128,6 @@ function MovingPattern({ pattern, settings }: { pattern: MotionPattern; settings
   }, [pattern]);
 
   return (
-    <div ref={frameRef} data-wallpaper-motion={pattern.id} className="absolute inset-0 overflow-hidden" style={patternGround(pattern)} />
+    <div ref={frameRef} data-wallpaper-motion={pattern.id} className="absolute inset-0 overflow-hidden" style={patternGround(pattern, settings)} />
   );
 }

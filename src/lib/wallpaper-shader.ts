@@ -1,3 +1,4 @@
+import { turnHue } from "@/lib/mood";
 import type { MotionPattern, MotionSettings } from "@/lib/wallpapers";
 
 /**
@@ -63,6 +64,9 @@ void main() {
   gl_FragColor = vec4(color, 1.0);
 }`;
 
+/** The pattern's four colours, turned as far as its Colour setting says. */
+export const patternColors = (pattern: MotionPattern, { hue }: MotionSettings) => pattern.colors.map((color) => turnHue(color, hue));
+
 const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 
 export interface MotionRenderer {
@@ -109,7 +113,7 @@ export function motionRenderer(canvas: HTMLCanvasElement): MotionRenderer | null
       gl.uniform2f(offset, settings.x, settings.y);
       gl.uniform1f(rotation, (settings.rotation * Math.PI) / 180);
       for (const [key, at] of plain) gl.uniform1f(at, settings[key]);
-      gl.uniform3fv(colors, new Float32Array(pattern.colors.flatMap(channels)));
+      gl.uniform3fv(colors, new Float32Array(patternColors(pattern, settings).flatMap(channels)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     // Browsers keep only a handful of contexts, so this one is given back now.
