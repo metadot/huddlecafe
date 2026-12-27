@@ -153,9 +153,9 @@ function form(fields) {
 }
 
 // Value: protects=no new room is ever bare: a new workspace's shared room, its owner's, a joining teammate's and the
-// development rooms all start with a background; fails_when=one of them is made with a plain wall, or a new way of
+// development rooms all start with a photo; fails_when=one of them is made with a plain wall or a pattern, or a new way of
 // making a room goes round the schema's default; seam=stubbed session, and a search of the source for the last part
-test("rooms made with a workspace, by joining one and by the seed all start with a background", async (t) => {
+test("rooms made with a workspace, by joining one and by the seed all start with a random photo", async (t) => {
   const f = onboardingFixture(t);
   f.sqlite.exec("DELETE FROM offices");
   const actions = f.load()("src/actions/workspaces.ts");
@@ -167,7 +167,7 @@ test("rooms made with a workspace, by joining one and by the seed all start with
   loader({ "./schema": schema, "./tenancy": tenancy })("src/lib/db/seed.ts").seedDevelopmentData(f.db);
   const rooms = f.sqlite.prepare("SELECT name, wallpaper FROM offices").all();
   assert.ok(rooms.length >= 6, `only ${rooms.length} rooms`);
-  for (const { name, wallpaper } of rooms) assert.ok(wallpapers.parseWallpaper(wallpaper), `${name} has ${wallpaper}`);
+  for (const { name, wallpaper } of rooms) assert.equal(wallpapers.parseWallpaper(wallpaper)?.kind, "photo", `${name} has ${wallpaper}`);
 
   const files = ["src", "scripts"].flatMap((root) => readdirSync(root, { recursive: true }).map((file) => path.join(root, file)))
     .filter((file) => /\.(ts|tsx|mts|mjs)$/.test(file));
