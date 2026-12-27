@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { eq } from "drizzle-orm";
 import { applyMigrations } from "../src/lib/db/apply-migrations.mjs";
+import { onboardingFixture } from "./support/onboarding-fixture.mjs";
 import { loader } from "./support/source-loader.mjs";
 
 const plain = loader({});
@@ -124,7 +125,7 @@ test("a stored wallpaper is a known photo, a known pattern or an upload, else a 
 
 // Value: protects=the requested default: a new room, personal or shared, starts with a random
 // stock photo; fails_when=one way of making a room skips the default, or the draw is not spread
-// over the set; seam=real schema and tenancy code; no_claim=rooms made before this (next test)
+// over the set; seam=real schema and tenancy code; no_claim=the other ways (next test)
 test("every new room starts with a random stock photo", async (t) => {
   const { randomWallpaper, parseWallpaper, STOCK_PHOTOS } = wallpapers;
   assert.equal(randomWallpaper(() => 0), `photo:${STOCK_PHOTOS[0].id}`);
@@ -151,12 +152,27 @@ function form(fields) {
   return data;
 }
 
-// Value: protects=rooms people already have do not change look on an upgrade; fails_when=the
-// migration gives old rows a value; seam=raw SQL insert, as a row from before the column
-test("a room from before wallpapers keeps its plain wall", (t) => {
-  const app = world(t);
-  app.sqlite.prepare("INSERT INTO offices (id, workspace_id, name, created_at) VALUES ('old', 'ws', 'Old', 1)").run();
-  assert.equal(app.wall("old"), null);
+// Value: protects=no new room is ever bare: a new workspace's shared room, its owner's, a joining teammate's and the
+// development rooms all start with a photo; fails_when=one of them is made with a plain wall or a pattern, or a new way of
+// making a room goes round the schema's default; seam=stubbed session, and a search of the source for the last part
+test("rooms made with a workspace, by joining one and by the seed all start with a random photo", async (t) => {
+  const f = onboardingFixture(t);
+  f.sqlite.exec("DELETE FROM offices");
+  const actions = f.load()("src/actions/workspaces.ts");
+  assert.equal((await actions.createWorkspace(form({ name: "Fresh Team" }))).success, true);
+  assert.equal((await f.load("member")("src/actions/workspaces.ts").joinWorkspaceByInvite("code")).success, true);
+  const env = process.env.NODE_ENV;
+  process.env.NODE_ENV = "development";
+  t.after(() => { if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env; });
+  loader({ "./schema": schema, "./tenancy": tenancy })("src/lib/db/seed.ts").seedDevelopmentData(f.db);
+  const rooms = f.sqlite.prepare("SELECT name, wallpaper FROM offices").all();
+  assert.ok(rooms.length >= 6, `only ${rooms.length} rooms`);
+  for (const { name, wallpaper } of rooms) assert.equal(wallpapers.parseWallpaper(wallpaper)?.kind, "photo", `${name} has ${wallpaper}`);
+
+  const files = ["src", "scripts"].flatMap((root) => readdirSync(root, { recursive: true }).map((file) => path.join(root, file)))
+    .filter((file) => /\.(ts|tsx|mts|mjs)$/.test(file));
+  const makers = files.filter((file) => /insert\((schema\.)?offices\)|INSERT (OR \w+ )?INTO [`"]?offices\b/i.test(readFileSync(file, "utf8"))).sort();
+  assert.deepEqual(makers, ["src/actions/offices.ts", "src/actions/workspaces.ts", "src/lib/db/seed.ts", "src/lib/db/tenancy.ts"], "a new way of making a room: cover it here");
 });
 
 // Value: protects=who may redecorate: the tenant in their own room, the owner and admins in any;
@@ -411,7 +427,10 @@ test("a moving wallpaper keeps the settings its sliders were left at", () => {
   for (const bad of ["motion:tide:", "motion:tide:x", "motion:tide:1..2", "motion:tide:9999", `motion:tide:${"1.".repeat(40)}1`, "motion:nope:20"]) assert.equal(isPickableWallpaper(bad), false, bad);
   // Two spellings of one wall would make the picker think something had changed.
   assert.equal(isPickableWallpaper("motion:tide:10"), false);
-  // The card fades with the picture.
+  // A value saved before a pattern's colour could change is still that wall's one spelling.
+  assert.equal(motionWallpaper("tide", { ...MOTION_DEFAULTS, speed: 0.2 }), "motion:tide:20.20.50.0.100.3.100.0.0.0");
+  // The card turns, and fades, with the picture.
+  assert.equal(wallpaperMood(motionWallpaper("tide", { ...MOTION_DEFAULTS, hue: 200 })).hue, (217 + 200) % 360);
   assert.equal(wallpaperMood(motionWallpaper("tide", { ...MOTION_DEFAULTS, intensity: 0 })).chroma, 0);
   assert.equal(wallpaperMood("motion:tide").chroma, 0.09);
 });
@@ -450,4 +469,74 @@ test("a deleted room's picture goes without anyone uploading another", async (t)
   assert.equal(app.files().length, 2);
   assert.ok(app.files().every((name) => name.startsWith("tess-office.")), "the picture still on a wall is kept");
   assert.match(readFileSync("src/instrumentation.ts", "utf8"), /sweepWallpapers\(db\)/, "and the server does this on its own");
+});
+
+// Value: protects=a pattern's colour can be any on the wheel while its light and dark stay put, and its card agrees;
+// fails_when=a turn changes how light a colour is, leaves the screen's range, or lands away from the card's hue;
+// seam=none; no_claim=how it looks (the browser)
+test("a moving wallpaper's colours turn to any hue and stay as light as they were", () => {
+  const { patternColors } = plain("src/lib/wallpaper-shader.ts");
+  const { moodOf } = plain("src/lib/mood.ts");
+  const { MOTION_PATTERNS, MOTION_DEFAULTS, motionWallpaper, wallpaperMood } = wallpapers;
+  const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const luminance = (hex) => rgb(hex).map((c) => ((c / 255 + 0.055) / 1.055) ** 2.4).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const pattern of MOTION_PATTERNS) {
+    assert.deepEqual([...patternColors(pattern, MOTION_DEFAULTS)], pattern.colors, "its own until it is turned");
+    for (let hue = 30; hue < 360; hue += 30) {
+      const settings = { ...MOTION_DEFAULTS, hue };
+      const colors = [...patternColors(pattern, settings)];
+      colors.forEach((color, i) => {
+        assert.match(color, /^#[0-9a-f]{6}$/);
+        assert.ok(Math.abs(luminance(color) - luminance(pattern.colors[i])) < 0.09, `${pattern.id} turned ${hue}: ${pattern.colors[i]} became ${color}`);
+      });
+      assert.ok(luminance(colors[0]) < luminance(colors[1]) && luminance(colors[1]) < luminance(colors[2]) && luminance(colors[2]) < luminance(colors[3]), "still dark to light");
+      if (pattern.id === "ink") continue; // Grey has no hue to follow.
+      const seen = moodOf(colors.flatMap((color) => [...rgb(color), 255])).hue;
+      const away = Math.abs(((seen - wallpaperMood(motionWallpaper(pattern.id, settings)).hue + 540) % 360) - 180);
+      // Not exact: a screen shows some hues weaker, so another of the four can come out strongest.
+      assert.ok(away <= 40, `${pattern.id} turned ${hue}: the card is ${away} degrees off`);
+    }
+  }
+});
+
+// Value: protects=every room from before wallpapers gets a moving one in a colour of its own, once, and no chosen wall is
+// touched; fails_when=a plain room stays plain, a photo or an upload is replaced, rooms share one colour, or a value the
+// picker would refuse is stored; seam=none, the real migrations
+test("rooms with a plain wall are given a moving wallpaper in a random colour", (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "huddlecafe-moving-walls-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const before = path.join(directory, "before");
+  cpSync("drizzle", before, { recursive: true });
+  const journal = JSON.parse(readFileSync(path.join(before, "meta/_journal.json"), "utf8"));
+  journal.entries = journal.entries.filter(({ idx }) => idx <= 42);
+  writeFileSync(path.join(before, "meta/_journal.json"), JSON.stringify(journal));
+  const sqlite = new Database(":memory:");
+  t.after(() => sqlite.close());
+  applyMigrations(sqlite, before);
+  sqlite.exec("INSERT INTO users (id,email,name,created_at) VALUES ('u','u@example.com','Uma',1); INSERT INTO workspaces (id,name,slug,invite_code,owner_id,created_at) VALUES ('ws','Team','team','code','u',1);");
+  const add = sqlite.prepare("INSERT INTO offices (id,workspace_id,name,created_at,wallpaper) VALUES (?,'ws','Room',1,?)");
+  const chosen = { photo: "photo:lake", tuned: "motion:tide:20.20.50.0.100.3.100.0.0.0", upload: "upload:abc:120.40" };
+  for (const [id, value] of Object.entries(chosen)) add.run(id, value);
+  for (let i = 0; i < 300; i++) add.run(`plain-${i}`, null);
+  applyMigrations(sqlite, path.resolve("drizzle"));
+  const walls = () => Object.fromEntries(sqlite.prepare("SELECT id, wallpaper FROM offices").all().map(({ id, wallpaper }) => [id, wallpaper]));
+  const after = walls();
+  for (const [id, value] of Object.entries(chosen)) assert.equal(after[id], value);
+  const given = Object.entries(after).filter(([id]) => id.startsWith("plain-")).map(([, value]) => value);
+  const patterns = new Set(), hues = new Set();
+  for (const value of given) {
+    const wall = wallpapers.parseWallpaper(value);
+    assert.equal(wall?.kind, "motion", String(value));
+    assert.equal(wallpapers.isPickableWallpaper(value), true, `the picker's own spelling: ${value}`);
+    assert.deepEqual({ ...wall.settings, hue: 0 }, wallpapers.MOTION_DEFAULTS, "only its colour is random");
+    patterns.add(wall.pattern.id);
+    hues.add(wall.settings.hue);
+  }
+  // Ink is left out: it is grey, so no colour would show.
+  assert.deepEqual([...patterns].sort(), wallpapers.MOTION_PATTERNS.map(({ id }) => id).filter((id) => id !== "ink").sort());
+  assert.ok(hues.size > 150, `${hues.size} colours in 300 rooms`);
+  // A wall made plain afterwards stays plain.
+  sqlite.prepare("UPDATE offices SET wallpaper = NULL WHERE id = 'plain-0'").run();
+  applyMigrations(sqlite, path.resolve("drizzle"));
+  assert.equal(walls()["plain-0"], null);
 });

@@ -427,7 +427,7 @@ export const offices = sqliteTable(
     /**
      * What hangs on the wall behind the call: a value `src/lib/wallpapers.ts`
      * reads, or null for a plain wall. Every new room, however it is made,
-     * draws one of the stock photos; rooms from before this stay plain.
+     * draws one of the stock photos. Migration 0043 gave older rooms theirs.
      */
     wallpaper: text("wallpaper").$defaultFn(() => randomWallpaper()),
     sortOrder: integer("sort_order").notNull().default(0),

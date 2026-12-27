@@ -2778,7 +2778,7 @@ test("a moving wallpaper gives its graphics back when it goes", () => {
     ResizeObserver: class { observe() {} disconnect() {} },
   }, {
     "@/lib/wallpapers": catalogue,
-    "@/lib/wallpaper-shader": { motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
+    "@/lib/wallpaper-shader": { patternColors: ({ colors }) => colors, motionRenderer: (canvas) => { live.add(canvas); used.push(canvas); return { draw() {}, dispose: () => live.delete(canvas) }; } },
   });
   const show = (value) => {
     const moving = nodes(WallpaperLayer({ value, officeId: "o1" })).find((node) => node.type?.name === "MovingPattern");
@@ -2844,6 +2844,32 @@ test("a picture is sent on Save and at no other time", async () => {
   button(trying, "Save").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(sent, [["/api/offices/o1/wallpaper", "POST"]]);
+});
+
+// Value: protects=a floor full of moving wallpapers, each in its own colour, opens without freezing: starting the
+// graphics is the slow part, so one start draws them all; fails_when=each still starts its own, or the last one is kept
+// for good; seam=stubbed graphics and hooks; no_claim=the time it takes (measured in a browser)
+test("a floor's stills are all drawn with one start of the graphics, which is given back", async () => {
+  let started = 0, live = 0;
+  const drawn = [];
+  const canvas = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }) });
+  const { PatternStill } = loadComponent("src/components/office/pattern-still.tsx", { ...React, useRef: () => ({ current: canvas() }), useEffect: (run) => { run(); } }, { document: { createElement: canvas } }, {
+    "@/lib/wallpaper-shader": { motionRenderer: () => { started += 1; live += 1; return { draw: (_pattern, { hue }) => drawn.push(hue), dispose: () => { live -= 1; } }; } },
+    "@/lib/wallpapers": loadComponent("src/lib/wallpapers.ts"),
+    "./wallpaper-layer": { STILL_CLOCK: 40 },
+  });
+  const { MOTION_DEFAULTS, MOTION_PATTERNS } = loadComponent("src/lib/wallpapers.ts");
+  const card = (hue) => PatternStill({ pattern: MOTION_PATTERNS[0], settings: { ...MOTION_DEFAULTS, hue }, width: 160, height: 64 });
+  for (let hue = 1; hue <= 50; hue++) card(hue);
+  assert.equal(new Set(drawn).size, 50);
+  assert.equal(started, 1);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(live, 0, "a browser keeps only a handful");
+  card(1);
+  assert.equal(started, 1, "already drawn");
+  card(51);
+  assert.equal(started, 2, "a new one starts them again");
+  assert.equal(drawn.at(-1), 51);
 });
 
 // Value: protects=every setting of a moving wallpaper has a labelled slider that tries it on in the

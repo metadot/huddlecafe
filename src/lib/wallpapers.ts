@@ -88,12 +88,14 @@ export const MOTION_CONTROLS = [
   { key: "rotation", label: "Rotation", min: 0, max: 360, step: 1 },
   { key: "x", label: "Horizontal position", min: -1, max: 1, step: 0.01 },
   { key: "y", label: "Vertical position", min: -1, max: 1, step: 0.01 },
+  // How far round the wheel the pattern's own colours are turned (`patternColors`).
+  { key: "hue", label: "Colour", min: 0, max: 359, step: 1 },
 ] as const;
 
 export type MotionSettings = Record<(typeof MOTION_CONTROLS)[number]["key"], number>;
 
 export const MOTION_DEFAULTS: MotionSettings = {
-  speed: 0.1, scale: 1, distortion: 0.5, swirl: 0, grain: 1, dot: 3, intensity: 1, rotation: 0, x: 0, y: 0,
+  speed: 0.1, scale: 1, distortion: 0.5, swirl: 0, grain: 1, dot: 3, intensity: 1, rotation: 0, x: 0, y: 0, hue: 0,
 };
 
 /**
@@ -106,8 +108,12 @@ export function stillSize(width: number, height: number, { dot }: MotionSettings
   return { width: dots(width), height: dots(height) };
 }
 
-/** Each setting as a whole number of slider steps. */
-const inSteps = (settings: MotionSettings) => MOTION_CONTROLS.map(({ key, step }) => Math.round(settings[key] / step)).join(".");
+/**
+ * Each setting as a whole number of slider steps. The colour came later, so it
+ * is left out until it is turned: a wall saved before it keeps its one spelling.
+ */
+const inSteps = (settings: MotionSettings) => MOTION_CONTROLS.filter(({ key }) => key !== "hue" || settings.hue)
+  .map(({ key, step }) => Math.round(settings[key] / step)).join(".");
 
 /** The value that hangs a moving pattern: its name alone until something is tuned. */
 export function motionWallpaper(id: string, settings: MotionSettings): string {
@@ -178,7 +184,7 @@ export function wallpaperMood(value: string | null): Mood | null {
   if (wallpaper.kind === "photo") return wallpaper.photo.mood;
   if (wallpaper.kind === "upload") return wallpaper.mood;
   const { hue, chroma } = wallpaper.pattern.mood;
-  return { hue, chroma: Math.round(chroma * wallpaper.settings.intensity * 1000) / 1000 };
+  return { hue: (hue + wallpaper.settings.hue) % 360, chroma: Math.round(chroma * wallpaper.settings.intensity * 1000) / 1000 };
 }
 
 /**
