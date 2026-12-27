@@ -1,3 +1,11 @@
+/** Fastest cadence a callback may ask for (60 fps); returning nothing means 30 fps. */
+const FASTEST = 1000 / 60;
+const DEFAULT = 1000 / 30;
+/**
+ * Frame timestamps wobble by a fraction of a millisecond. Without slack, a callback due
+ * every 33.3 ms keeps landing just short on a 60 Hz display and skips a frame (a 20/30 fps stutter).
+ */
+const SLACK = FASTEST / 4;
 /** One cancellable frame chain per scene; idle callbacks choose a slower cadence. */
 export function createSceneScheduler(
   clock = {
@@ -40,7 +48,7 @@ export function createSceneScheduler(
       entry.previous = now;
       try {
         entry.due =
-          now + Math.max(1000 / 30, callback(now, delta) ?? 1000 / 30);
+          now + Math.max(FASTEST, callback(now, delta) ?? DEFAULT) - SLACK;
       } catch {
         callbacks.delete(callback);
         try {

@@ -1,6 +1,6 @@
 <!-- Adapted display of MIT-licensed Romeo artwork. Copyright (c) 2026 Sam Saffron. See ROMEO-LICENSE.txt. -->
 <svg aria-hidden="true" viewBox="0 0 120 85" width="240" height="170" xmlns="http://www.w3.org/2000/svg">
-    <style>.romeo-awake,.romeo-asleep,.romeo-upright,.romeo-flopped,.romeo-bedtime,.romeo-bed,.romeo-bellyup,.romeo-hat,.romeo-raised-paws,.romeo-content-smile,.romeo-front-pant,.romeo-yawn-mouth,.romeo-grumpy-brow,.romeo-bark-mouth,.romeo-tongue {display:none}.romeo-upright {display:inline}</style><defs>
+    <style>.romeo-awake,.romeo-asleep,.romeo-upright,.romeo-flopped,.romeo-bedtime,.romeo-bed,.romeo-bellyup,.romeo-raised-paws,.romeo-content-smile,.romeo-front-pant,.romeo-yawn-mouth,.romeo-grumpy-brow,.romeo-bark-mouth,.romeo-tongue {display:none}.romeo-upright {display:inline}</style><defs>
       <linearGradient id="romeo-ivory" x1="0" y1="0" x2="0.25" y2="1" gradientUnits="objectBoundingBox">
         <stop stop-color="#faf8f0"/><stop offset=".55" stop-color="#e9e5d9"/><stop offset="1" stop-color="#c8c1b2"/>
       </linearGradient>
@@ -25,57 +25,66 @@
     </g>
     <g class="romeo-facing" stroke="#79634d" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round">
       <g class="romeo-awake">
-        <!-- Four separately solved limbs; dark far legs sit behind the torso. -->
-        <g class="romeo-rig-leg" data-rig-leg="far-hind" fill="none" stroke-linejoin="round">
-          <path stroke="#968875" stroke-width="6"/><path stroke="#c9bca7" stroke-width="4.8"/>
-          <ellipse rx="3.5" ry="1.7" fill="#c9bca7" stroke="#968875" stroke-width=".6"/>
+        <!-- Four solved, three-jointed limbs; the shaded far legs sit behind the torso. -->
+        <g class="romeo-rig-leg" data-rig-leg="far-hind">
+          <path class="romeo-leg-outline" data-leg="far-hind" fill="#968875" stroke="#968875" stroke-width="1.3" stroke-linejoin="round"/>
+          <path class="romeo-leg-fill" fill="#c9bca7" stroke="none"/>
+          <path class="romeo-leg-toes" fill="none" stroke="#8d7f6c" stroke-width=".5"/>
         </g>
-        <g class="romeo-rig-leg" data-rig-leg="far-front" fill="none" stroke-linejoin="round">
-          <path stroke="#968875" stroke-width="5.6"/><path stroke="#c9bca7" stroke-width="4.4"/>
-          <ellipse rx="3.5" ry="1.7" fill="#c9bca7" stroke="#968875" stroke-width=".6"/>
+        <g class="romeo-rig-leg" data-rig-leg="far-front">
+          <path class="romeo-leg-outline" data-leg="far-front" fill="#968875" stroke="#968875" stroke-width="1.3" stroke-linejoin="round"/>
+          <path class="romeo-leg-fill" fill="#c9bca7" stroke="none"/>
+          <path class="romeo-leg-toes" fill="none" stroke="#8d7f6c" stroke-width=".5"/>
         </g>
-        <path class="romeo-tail" d="M31 49Q22 45 20 33Q19 29 22 29Q25 29 26 35Q29 41 36 44Z" fill="url(#romeo-ivory)"/>
-        <path d="M28 47Q35 41 49 44Q63 47 73 40Q80 36 85 44L86 55Q83 63 73 65Q52 69 36 64Q24 61 28 47Z" fill="url(#romeo-ivory)"/>
-        <path d="M29 47Q35 42 43 44Q46 48 41 53Q36 57 28 54Z" fill="url(#romeo-tan)" stroke="none"/>
-        <path d="M43 62Q56 65 68 62" fill="none" stroke="#c5b69e" stroke-width=".8"/>
-        <g class="romeo-rig-leg" data-rig-leg="near-hind" fill="none" stroke-linejoin="round">
-          <path stroke="#a99c87" stroke-width="6.4"/><path stroke="#eee8db" stroke-width="5.2"/>
-          <ellipse rx="3.9" ry="1.8" fill="#eee8db" stroke="#a99c87" stroke-width=".6"/>
+        <!-- Near legs: outline behind the torso, fill over it, so haunch and shoulder grow out of the body. -->
+        <path class="romeo-leg-outline" data-leg="near-hind" fill="#a1937e" stroke="#a1937e" stroke-width="1.3" stroke-linejoin="round"/>
+        <path class="romeo-leg-outline" data-leg="near-front" fill="#a1937e" stroke="#a1937e" stroke-width="1.3" stroke-linejoin="round"/>
+        <g class="romeo-torso">
+          <path class="romeo-tail" d="M31 49Q22 45 20 33Q19 29 22 29Q25 29 26 35Q29 41 36 44Z" fill="url(#romeo-ivory)"/>
+          <path d="M28 47Q35 41 49 44Q63 47 73 40Q80 36 85 44L86 55Q83 63 73 65Q52 69 36 64Q24 61 28 47Z" fill="url(#romeo-ivory)"/>
+          <path d="M29 47Q35 42 43 44Q46 48 41 53Q36 57 28 54Z" fill="url(#romeo-tan)" stroke="none"/>
+          <path d="M43 62Q56 65 68 62" fill="none" stroke="#c5b69e" stroke-width=".8"/>
         </g>
-        <g class="romeo-rig-leg" data-rig-leg="near-front" fill="none" stroke-linejoin="round">
-          <path stroke="#a99c87" stroke-width="6"/><path stroke="#eee8db" stroke-width="4.8"/>
-          <ellipse rx="3.9" ry="1.8" fill="#eee8db" stroke="#a99c87" stroke-width=".6"/>
+        <g class="romeo-rig-leg" data-rig-leg="near-hind">
+          <path class="romeo-leg-fill" fill="url(#romeo-ivory)" stroke="none"/>
+          <path class="romeo-leg-toes" fill="none" stroke="#a39380" stroke-width=".5"/>
         </g>
-        <path d="M74 46Q82 49 90 43L88 38L75 40Z" fill="#258fc7" stroke="#367497"/>
-        <g class="romeo-tag">
-          <circle cx="85" cy="47" r="2.2" fill="#ebc472" stroke="#ac8544" stroke-width=".7"/>
-          <path d="M84.4 46.1h.5q.8 0 .5.6l-.8.2.9 1M84.4 46.1v1.8" fill="none" stroke="#977438" stroke-width=".4"/>
+        <g class="romeo-rig-leg" data-rig-leg="near-front">
+          <path class="romeo-leg-fill" fill="url(#romeo-ivory)" stroke="none"/>
+          <path class="romeo-leg-toes" fill="none" stroke="#a39380" stroke-width=".5"/>
         </g>
-        <!-- Soft wedge-shaped head, folded button ear, white blaze and a short scruffy muzzle. -->
-        <g class="romeo-head">
-          <path d="M73 35Q68 28 73 20Q78 13 88 16Q99 16 101 26L100 31Q109 31 110 36Q111 44 101 47L93 48L89 51L87 48Q75 47 73 35Z" fill="url(#romeo-tan)"/>
-          <path d="M87 17Q89 22 87 28L89 31Q100 29 109 35Q114 40 110 45Q108 49 101 50Q96 55 90 52Q82 51 80 45Q77 40 82 35Q85 30 84 26L84 17Z" fill="url(#romeo-muzzle)" stroke="none"/>
-          <path d="M77 19Q70 16 66 22Q65 25 71 34Q73 37 75 34L81 24Q82 21 77 19Z" fill="#59402c"/>
-          <path d="M70 22Q73 21 77 23L73 30" fill="none" stroke="#d79b53" stroke-width="1.2"/>
-          <path d="M91 26Q92 22 96 23Q99 22 102 26M93 24L92 27M98 24L100 27" fill="none" stroke="#d2bd99" stroke-width=".8"/>
-          <path class="romeo-grumpy-brow" d="M93 25L99 28" fill="none" stroke="#634229" stroke-width="1.8"/>
-          <ellipse class="romeo-bark-mouth" cx="102" cy="44" rx="3.8" ry="3.2" fill="#49312d" stroke="#79634d"/>
-          <g class="romeo-eye">
-            <ellipse cx="96" cy="29" rx="1.8" ry="2" fill="#302b27" stroke="none"/>
-            <circle cx="96.5" cy="28.4" r=".55" fill="#fff8e9" stroke="none"/>
+        <g class="romeo-fore">
+          <path d="M74 46Q82 49 90 43L88 38L75 40Z" fill="#258fc7" stroke="#367497"/>
+          <g class="romeo-tag">
+            <circle cx="85" cy="47" r="2.2" fill="#ebc472" stroke="#ac8544" stroke-width=".7"/>
+            <path d="M84.4 46.1h.5q.8 0 .5.6l-.8.2.9 1M84.4 46.1v1.8" fill="none" stroke="#977438" stroke-width=".4"/>
           </g>
-          <path d="M105 33Q113 31 114 35Q115 39 109 40Q104 38 105 33Z" fill="url(#romeo-nose)" stroke="#3f3d38" stroke-width=".55"/>
-          <path d="M107 34L109 34" stroke="#89807a" stroke-width=".7"/>
-          <g class="romeo-tongue">
-            <path d="M96 42Q101 46 108 41Q108 49 101 51Q97 49 96 42Z" fill="#46302d" stroke="#756052" stroke-width=".5"/>
-            <path d="M100 45Q104 43 106 46L109 52Q110 56 106 57Q101 56 100 51Z" fill="#ce8490" stroke="#a36a73" stroke-width=".5"/>
-            <path d="M103 46Q103 51 106 54" fill="none" stroke="#ac6977" stroke-width=".5"/>
+          <!-- Soft wedge-shaped head, folded button ear, white blaze and a short scruffy muzzle. -->
+          <g class="romeo-head">
+            <path d="M73 35Q68 28 73 20Q78 13 88 16Q99 16 101 26L100 31Q109 31 110 36Q111 44 101 47L93 48L89 51L87 48Q75 47 73 35Z" fill="url(#romeo-tan)"/>
+            <path d="M87 17Q89 22 87 28L89 31Q100 29 109 35Q114 40 110 45Q108 49 101 50Q96 55 90 52Q82 51 80 45Q77 40 82 35Q85 30 84 26L84 17Z" fill="url(#romeo-muzzle)" stroke="none"/>
+            <path d="M77 19Q70 16 66 22Q65 25 71 34Q73 37 75 34L81 24Q82 21 77 19Z" fill="#59402c"/>
+            <path d="M70 22Q73 21 77 23L73 30" fill="none" stroke="#d79b53" stroke-width="1.2"/>
+            <path d="M91 26Q92 22 96 23Q99 22 102 26M93 24L92 27M98 24L100 27" fill="none" stroke="#d2bd99" stroke-width=".8"/>
+            <path class="romeo-grumpy-brow" d="M93 25L99 28" fill="none" stroke="#634229" stroke-width="1.8"/>
+            <ellipse class="romeo-bark-mouth" cx="102" cy="44" rx="3.8" ry="3.2" fill="#49312d" stroke="#79634d"/>
+            <g class="romeo-eye">
+              <ellipse cx="96" cy="29" rx="1.8" ry="2" fill="#302b27" stroke="none"/>
+              <circle cx="96.5" cy="28.4" r=".55" fill="#fff8e9" stroke="none"/>
+            </g>
+            <path d="M105 33Q113 31 114 35Q115 39 109 40Q104 38 105 33Z" fill="url(#romeo-nose)" stroke="#3f3d38" stroke-width=".55"/>
+            <path d="M107 34L109 34" stroke="#89807a" stroke-width=".7"/>
+            <g class="romeo-tongue">
+              <path d="M96 42Q101 46 108 41Q108 49 101 51Q97 49 96 42Z" fill="#46302d" stroke="#756052" stroke-width=".5"/>
+              <path d="M100 45Q104 43 106 46L109 52Q110 56 106 57Q101 56 100 51Z" fill="#ce8490" stroke="#a36a73" stroke-width=".5"/>
+              <path d="M103 46Q103 51 106 54" fill="none" stroke="#ac6977" stroke-width=".5"/>
+            </g>
+            <path d="M95 41Q100 45 107 41" fill="none" stroke="#76604e" stroke-width=".85"/>
+            <path d="M83 36Q80 37 78 40M85 40Q80 42 79 46M88 44Q85 49 85 52M92 46Q91 52 93 55M99 47Q98 52 100 54M101 39Q108 39 112 43M100 36Q107 34 112 37" fill="none" stroke="#b9b1a2" stroke-width=".5"/>
+            <path d="M83 38Q79 41 78 44M88 43Q83 47 83 51M95 47Q96 52 94 55M104 41Q109 43 110 47M101 45Q103 49 102 52M86 19L86 29" fill="none" stroke="#faf8ed" stroke-width=".6"/>
           </g>
-          <path d="M95 41Q100 45 107 41" fill="none" stroke="#76604e" stroke-width=".85"/>
-          <path d="M83 36Q80 37 78 40M85 40Q80 42 79 46M88 44Q85 49 85 52M92 46Q91 52 93 55M99 47Q98 52 100 54M101 39Q108 39 112 43M100 36Q107 34 112 37" fill="none" stroke="#b9b1a2" stroke-width=".5"/>
-          <path d="M83 38Q79 41 78 44M88 43Q83 47 83 51M95 47Q96 52 94 55M104 41Q109 43 110 47M101 45Q103 49 102 52M86 19L86 29" fill="none" stroke="#faf8ed" stroke-width=".6"/>
+          <path d="M43 47Q49 48 51 53M50 47Q57 50 57 55M60 47Q66 48 69 53M47 57Q50 61 49 65M56 58Q61 63 59 66M73 49Q79 51 80 57" fill="none" stroke="#f7f4e9" stroke-width=".65"/>
         </g>
-        <path d="M43 47Q49 48 51 53M50 47Q57 50 57 55M60 47Q66 48 69 53M47 57Q50 61 49 65M56 58Q61 63 59 66M73 49Q79 51 80 57" fill="none" stroke="#f7f4e9" stroke-width=".65"/>
       </g>
       <g class="romeo-asleep">
         <g class="romeo-nap-body">
@@ -128,7 +137,7 @@
     </g>
     <!-- Front-facing sit and paws-up greeting, drawn from Romeo's sofa portraits. -->
     <g class="romeo-upright" stroke="#79634d" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M43 75Q29 77 31 70Q32 68 34 72L45 72" fill="url(#romeo-ivory)"/>
+      <path class="romeo-sit-tail" d="M43 75Q29 77 31 70Q32 68 34 72L45 72" fill="url(#romeo-ivory)"/>
       <path d="M46 53Q37 64 41 76L38 79Q38 82 50 81L72 81Q85 82 82 78L78 75Q81 61 73 53Z" fill="#ddd2bf"/>
       <g class="romeo-upright-chest">
         <path d="M48 37Q42 44 45 53Q42 59 45 64Q43 71 51 74Q63 80 74 72Q79 68 76 60Q79 54 75 50Q77 43 71 37Z" fill="url(#romeo-ivory)"/>
@@ -148,7 +157,7 @@
         <path d="M39 41L40 44M42 40L43 43M78 41L77 44M81 42L80 45" stroke="#a39380" stroke-width=".65"/>
         <path d="M43 47Q45 45 47 48M75 48Q77 45 79 47" fill="none" stroke="#b6a390" stroke-width="1.2"/>
       </g>
-      <g class="romeo-front-head" id="romeo-face-art">
+      <g class="romeo-front-head">
         <path d="M43 22C42 15 48 10 55 11Q61 8 68 12C78 12 81 19 79 27L78 34Q74 45 62 47Q48 46 44 36Z" fill="url(#romeo-tan)" stroke="#95816a" stroke-width=".65"/>
         <path d="M48 16Q41 11 38 16Q35 22 40 29Q43 32 46 27L50 20Z" fill="#4b3a2c" stroke="#6e5840" stroke-width=".65"/>
         <path d="M73 16Q79 11 83 18Q86 25 81 32Q78 34 76 28L71 21Z" fill="#49392c" stroke="#6e5840" stroke-width=".65"/>
@@ -194,17 +203,6 @@
         <path d="M55 33Q61 30 67 33Q69 36 65 39Q61 42 56 38Q53 36 55 33Z" fill="url(#romeo-nose)" stroke="#3f3d38" stroke-width=".55"/>
         <path d="M56 35Q58 34 59 36M63 36Q65 34 66 35" fill="none" stroke="#151718" stroke-width="1"/>
         <path d="M58 32.9Q61 32 63 32.8" fill="none" stroke="#88827a" stroke-width=".45"/>
-        <!-- Accessories stay with the head, and only appear for occasional greetings. -->
-        <g class="romeo-hat romeo-hat-wood" transform="rotate(-8 61 12)">
-          <ellipse cx="61" cy="12" rx="25" ry="5.8" fill="#b99760" stroke="#987849" stroke-width=".65"/>
-          <ellipse cx="61" cy="10.5" rx="24" ry="5.6" fill="#dfc38d" stroke="#bea16e" stroke-width=".6"/>
-          <path d="M41 10Q55 5 76 9M44 12Q62 8 81 11M50 14Q65 11 74 13" fill="none" stroke="#c8a772" stroke-width=".7"/>
-        </g>
-        <g class="romeo-hat romeo-hat-melon">
-          <path d="M39 17Q39 0 61 1Q82 1 84 17Q63 23 39 17Z" fill="#8caa50" stroke="#657d39" stroke-width=".8"/>
-          <path d="M42 16Q46 6 53 3L50 9L47 12L46 18M53 19L56 11L55 8L59 2M65 2L63 8L66 12L65 20M71 4L74 8L73 12L78 18" fill="none" stroke="#3e5832" stroke-width="2.4"/>
-          <path d="M40 17Q61 22 83 17" fill="none" stroke="#ddd0a5" stroke-width="1.3"/>
-        </g>
       </g>
     </g>
     <!-- Awake, chin-on-paws flop before the deeper curled-up sleep. -->
@@ -230,7 +228,7 @@
     <g class="romeo-bellyup" stroke="#958673" stroke-width=".65" stroke-linecap="round" stroke-linejoin="round">
       <g class="romeo-belly-breathe">
         <path d="M27 68Q16 67 15 59Q12 57 12 61Q13 72 27 74" fill="url(#romeo-ivory)"/>
-        <path d="M34 61Q24 55 23 44Q22 40 27 40Q32 43 32 51L43 60" fill="url(#romeo-ivory)"/>
+        <path class="romeo-belly-hind" d="M34 61Q24 55 23 44Q22 40 27 40Q32 43 32 51L43 60" fill="url(#romeo-ivory)"/>
         <path d="M27 69Q27 57 42 55Q63 51 81 62Q88 66 87 76Q73 83 52 81Q32 83 27 74Z" fill="url(#romeo-ivory)"/>
         <path d="M37 65Q43 57 55 58Q69 57 74 65Q77 72 67 76Q49 80 36 73Z" fill="#dcc9c4" stroke="none"/>
         <g fill="#9b9391" opacity=".72" stroke="none">
@@ -244,8 +242,41 @@
         </g>
         <path d="M79 64L89 68L90 73L80 70Z" fill="#258fc7" stroke="#367497"/>
         <path d="M31 66L28 62M37 59L35 56M53 56L51 53M59 79L61 81M38 77L37 80M66 59L68 56" fill="none" stroke="#f6f3e9" stroke-width=".7"/>
-        <g transform="translate(58 42) scale(.57) rotate(13 61 41)">
-          <use href="#romeo-face-art"/>
+        <!-- Head tipped back on the floor: ears fall open, tongue lolls out of a happy grin. -->
+        <g class="romeo-belly-head" transform="translate(96 63) rotate(166) scale(.58) translate(-61 -31)" stroke="#79634d" stroke-width="1">
+          <path class="romeo-belly-ear" d="M49 15Q42 9 34 10Q28 12 31 17Q35 22 44 24Z" fill="#4b3a2c" stroke="#6e5840" stroke-width=".65"/>
+          <path class="romeo-belly-ear" d="M72 15Q79 9 87 10Q93 12 90 17Q86 22 77 24Z" fill="#49392c" stroke="#6e5840" stroke-width=".65"/>
+            <path d="M43 22C42 15 48 10 55 11Q61 8 68 12C78 12 81 19 79 27L78 34Q74 45 62 47Q48 46 44 36Z" fill="url(#romeo-tan)" stroke="#95816a" stroke-width=".65"/>
+            <path d="M59 13Q61 11 62 15L61 25L64 32Q72 30 77 36Q81 43 76 47Q72 53 64 53Q56 55 49 50Q42 45 44 38Q47 31 56 31L59 24Z" fill="url(#romeo-muzzle)" stroke="none"/>
+            <path d="M60 28Q61 29 60.5 31" fill="none" stroke="#c5a8a0" stroke-width=".8"/>
+            <path d="M48 25Q52 22 56 26Q52 29 48 27Z M66 26Q70 22 74 25L74 27Q70 29 66 26Z" fill="#514333" stroke="none"/>
+            <g class="romeo-eye" stroke="none">
+              <ellipse cx="52.5" cy="26" rx="1.8" ry="1.6" fill="#201f1b"/><ellipse cx="70.2" cy="26" rx="1.8" ry="1.6" fill="#201f1b"/>
+              <circle cx="53" cy="25.5" r=".4" fill="#e5dccc"/><circle cx="70.7" cy="25.5" r=".4" fill="#e5dccc"/>
+            </g>
+            <!-- Curved, overlapping hair follows the brow and fans out from the nose. -->
+            <g fill="none" stroke-linecap="round" stroke-width=".55" stroke="#d5c3a4">
+              <path d="M55 17Q50 18 46 23M56 19Q50 20 47 25M55 21Q52 20 49 23M58 16Q55 20 55 23M65 17Q70 17 75 23M65 20Q71 19 75 25M68 22Q72 21 76 25M63 15Q65 19 65 23"/>
+              <path d="M49 15Q45 18 44 23M72 15Q77 19 77 24M48 29Q44 33 43 38M75 29Q79 33 80 38"/>
+            </g>
+            <g fill="none" stroke-linecap="round" stroke-width=".5" stroke="#faf8ed">
+              <path d="M60 15Q61 20 59 26M62 17L61 28M57 30Q49 29 44 36M55 33Q48 32 42 40M54 36Q46 35 42 43M54 39Q47 39 44 47M57 43Q50 43 48 51M60 45Q55 47 55 53M64 45Q65 50 63 54M67 43Q73 46 72 52M69 40Q78 42 80 47M69 36Q78 35 82 41M67 33Q75 31 79 35"/>
+            </g>
+            <g fill="none" stroke="#b5ac9c" stroke-width=".45">
+              <path d="M55 35Q48 35 45 39M54 39Q48 41 47 45M58 44L55 49M64 45L66 51M68 41Q74 43 76 47M69 36Q75 35 79 39"/>
+            </g>
+            <g class="romeo-belly-smile">
+              <path d="M53 41Q61 46 69 41Q67 49 61 49Q55 48 53 41Z" fill="#463b34" stroke="#968572" stroke-width=".55"/>
+              <path d="M56 44Q61 46 66 44" fill="none" stroke="#d5cbbb" stroke-width="1.1"/>
+              <path d="M58 48Q61 46 64 48" fill="none" stroke="#bc8b91" stroke-width=".8"/>
+            </g>
+            <path d="M55 33Q61 30 67 33Q69 36 65 39Q61 42 56 38Q53 36 55 33Z" fill="url(#romeo-nose)" stroke="#3f3d38" stroke-width=".55"/>
+            <path d="M56 35Q58 34 59 36M63 36Q65 34 66 35" fill="none" stroke="#151718" stroke-width="1"/>
+            <path d="M58 32.9Q61 32 63 32.8" fill="none" stroke="#88827a" stroke-width=".45"/>
+        </g>
+        <g class="romeo-belly-tongue" stroke-width=".55">
+          <path d="M92.5 55Q89 55.5 87 58Q85 61.5 86 64Q87.8 65.6 89.6 63.2Q90.6 60 93.5 57.5Z" fill="#ce8490" stroke="#a36a73"/>
+          <path d="M91 56.6Q88.6 59 88.2 62.6" fill="none" stroke="#ac6977" stroke-width=".45"/>
         </g>
       </g>
     </g>
