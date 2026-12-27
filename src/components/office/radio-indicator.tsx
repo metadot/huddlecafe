@@ -2,6 +2,7 @@
 
 import { useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
+import { RADIO_NAME } from "@/lib/room-radio/catalog";
 import { SPECTRUM_BANDS } from "@/lib/room-radio/audio-graph";
 import { RadioContext } from "./radio-runtime";
 
@@ -61,7 +62,7 @@ export function RadioBars({ radio, wide = false }: { radio?: RadioSession; wide?
 
   return <span ref={plot} data-radio-bars className={wide ? "radio-spectrum" : "radio-on-air"}
     style={wide ? { "--spectrum-bands": count } as CSSProperties : undefined}
-    {...(wide ? { "aria-hidden": true } : { role: "img", "aria-label": "Room radio is on", title: "Room radio is on" })}>
+    {...(wide ? { "aria-hidden": true } : { role: "img", "aria-label": `${RADIO_NAME} is on`, title: `${RADIO_NAME} is on` })}>
     {Array.from({ length: count }, (_, i) => <span key={i}
       style={wide ? undefined : { "--sign-height": signHeights[i] + "%" } as CSSProperties} />)}
   </span>;

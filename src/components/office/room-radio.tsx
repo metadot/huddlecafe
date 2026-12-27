@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, HeadphoneOff, Headphones, Maximize2, Paintbrush, PictureInPicture2, Play, Radio, SkipBack, SkipForward, SlidersVertical, Square, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, HeadphoneOff, Headphones, Maximize2, Paintbrush, PanelTop, PictureInPicture2, Play, Radio, SkipBack, SkipForward, SlidersVertical, Square, Volume2, VolumeX, X } from "lucide-react";
 import { changeRoomRadio } from "@/actions/room-radio";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { useIsPhone } from "@/components/layout/nav-drawer";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
+import { RADIO_NAME, stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
 import { playerSkins, radioMode, readRadioLayout, savePlayerSetting, type RadioLayout } from "@/lib/room-radio/player-settings";
 import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
 import { cn } from "@/lib/utils";
@@ -171,7 +171,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   useLayoutEffect(() => {
     if (focusOnSwitch.current) focusBack(windowKey.current)?.focus();
     focusOnSwitch.current = false;
-  }, [layout.mode]);
+  }, [layout.mode, layout.fullPosition]);
   function saveLayout(next: RadioLayout) {
     setLayout(next);
     savePlayerSetting("layout", next);
@@ -239,15 +239,25 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
     if (room) choose(stations[index], room);
   }
 
-  if (mode === "closed") return launcherHost && createPortal(
-    <ToolbarButton ref={windowKey} label="Radio" data-room-radio className={FOLDS} onClick={() => switchMode("full")}>
+  // It stays while the player is open: were it gone, the toolbar's other buttons would move under the mouse.
+  const closed = mode === "closed";
+  const launcher = launcherHost && createPortal(
+    <ToolbarButton ref={closed ? windowKey : undefined} label={RADIO_NAME} data-room-radio aria-expanded={!closed} className={FOLDS}
+      onClick={() => switchMode(closed ? "full" : "closed")}>
       <Radio aria-hidden />
     </ToolbarButton>, launcherHost
   );
+  if (closed) return launcher;
 
   const compact = mode === "mini";
+  const floating = !compact && layout.fullPosition;
   const sizeLabel = compact ? "Expand radio" : "Switch to mini player";
   const windowControls = <>
+    {floating && <button type="button" className="radio-key radio-window-key" aria-label="Put radio back in the room"
+      title="Put the radio back above the room" onClick={() => {
+        focusOnSwitch.current = true;
+        saveLayout({ ...layout, mode, fullPosition: null });
+      }}><PanelTop aria-hidden /></button>}
     <button ref={windowKey} type="button" className="radio-key radio-window-key" aria-label={sizeLabel}
       title={sizeLabel} onClick={() => switchMode(compact ? "full" : "mini")}>
       {compact ? <Maximize2 aria-hidden /> : <PictureInPicture2 aria-hidden />}
@@ -268,15 +278,15 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
       {[message, view.notice].filter(Boolean).join(" ")}
     </p>}
   </>;
-  if (compact) return <FloatingRadio skin={view.skin} artwork={!!artwork} position={layout.position}
-    onMove={position => saveLayout({ mode, position })} controls={<>{vuMeters}{windowControls}</>}>
+  if (compact) return <>{launcher}<FloatingRadio key="mini" mini skin={view.skin} artwork={!!artwork} position={layout.position}
+    onMove={position => saveLayout({ ...layout, mode, position })} title={<span>{RADIO_NAME}</span>} controls={<>{vuMeters}{windowControls}</>}>
     <div className="radio-mini-body">
       {display}
       {transport}
       <LocalAudio radio={radio} view={view} compact />
     </div>
     {notice}
-  </FloatingRadio>;
+  </FloatingRadio></>;
 
   const eqButton = <button type="button" className="radio-key" aria-label="Equalizer"
     {...(!phone && { "aria-expanded": eqOpen, "aria-controls": eqOpen ? eqId : undefined, onClick: () => setEqOpen(!eqOpen) })}>
@@ -284,11 +294,13 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   </button>;
   const equalizer = <RadioEqualizer id={eqId} eq={view.equalizer} volume={view.deviceVolume ? null : view.volume / 100}
     available={view.equalizerAvailable} onChange={radio.setEqualizer} />;
-  return <section data-room-radio data-radio-skin={view.skin} data-radio-art={artwork ? true : undefined} aria-label="Room radio" aria-describedby={disclosureId}
-    className="radio-deck @container/radio mx-3 mt-2 max-w-4xl flex-none sm:mx-4 sm:mt-3">
-    <header className="radio-titlebar">
-      <h2 className="annot annot-caps"><Radio aria-hidden /> Room radio</h2>
+  return <>{launcher}<FloatingRadio key="full" mini={false} skin={view.skin} artwork={!!artwork} position={layout.fullPosition}
+    onMove={fullPosition => saveLayout({ ...layout, mode, fullPosition })} describedBy={disclosureId}
+    title={<>
+      <h2 className="annot annot-caps"><Radio aria-hidden /> {RADIO_NAME}</h2>
       <span className="radio-grille" aria-hidden />
+    </>}
+    controls={<>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" className="radio-key radio-skin-key" aria-label={`Player skin, ${selectedSkin.name}`} title="Change player skin">
@@ -319,7 +331,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
         </DialogContent>
       </Dialog> : eqButton}
       {windowControls}
-    </header>
+    </>}>
     <div className="radio-main" data-tunable={room?.canTune || undefined}>
       {artwork && <div aria-hidden className="radio-cover-art" style={{ backgroundImage: `url("${artwork}")` }}>
         <span>{selectedSkin.name}</span>
@@ -351,7 +363,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
       {room && !room.canTune && <>Only {room.tenant ?? "the tenant"} can tune this room. </>}{streamDisclosure}
     </p>
     {notice}
-  </section>;
+  </FloatingRadio></>;
 }
 
 export function RoomRadio({ officeId, launcherHost }: { officeId: string; launcherHost: HTMLSpanElement | null }) {

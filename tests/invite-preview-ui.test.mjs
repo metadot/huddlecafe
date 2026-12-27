@@ -10,7 +10,7 @@ test("the invitation preview keeps its join control while pending, names the old
   const react = { ...React, useEffect: (fn) => { fn(); }, useRef: () => ({ current: { focus() { focused++; } } }), useState: (v) => [typeof v === "function" ? v() : v, () => {}] };
   const { InviteRoomPreview } = loader({ react,
     "@/components/office/use-room-participants": { useRoomOccupancy: () => ({ people: { "office-common": [] }, visibility: { "office-common": "people" }, headcounts: {}, staleRooms: new Set() }) },
-    "@/components/office/room-header": { RoomHeader: (props) => React.createElement(HeaderPlaceholder, props) },
+    "@/components/office/room-header": { InvitePreviewHeader: (props) => React.createElement(HeaderPlaceholder, props) },
   })("src/components/office/invite-room-preview.tsx");
   function HeaderPlaceholder() { return null; }
   const props = { officeId: "common", officeName: "Common Room", officeDescription: null, workspaceId: "ws", workspaceSlug: "team", workspaceName: "Team", currentRoom: "Focus", joining: false, reason: null, onJoin: () => { joins++; } };

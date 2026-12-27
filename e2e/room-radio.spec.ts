@@ -32,7 +32,7 @@ function testBroadcast(hz: number, secondsOfTone = 60, channelAt?: (seconds: num
   return body;
 }
 
-const player = (p: Page) => p.getByRole("region", { name: "Room radio" });
+const player = (p: Page) => p.getByRole("region", { name: "Chikaboom Radio" });
 const button = (p: Page, name: string | RegExp) =>
   player(p).getByRole("button", { name, exact: typeof name === "string" });
 // Read the displayed columns. A timer that waves preset heights cannot pass
@@ -86,6 +86,12 @@ async function enterTheater(page: Page, account: string) {
   await expect(player(page)).toBeVisible({ timeout: 30_000 });
 }
 
+/** Whether every key in the big radio's title bar is on one row, with none past its edge. */
+const keysFit = (page: Page) => player(page).locator(".radio-titlebar").evaluate(bar => {
+  const tops = [...bar.querySelectorAll(".radio-key")].map(key => key.getBoundingClientRect().top);
+  return Math.max(...tops) - Math.min(...tops) < 2 && bar.scrollWidth <= bar.clientWidth;
+});
+
 test("the directory shows a static on-air sign and never opens a stream", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const outside = await broadcasts(page);
@@ -111,7 +117,7 @@ test("the directory shows a static on-air sign and never opens a stream", async 
     await button(room, "Stop listening").click();
     await expectPeak(room, -1);
     await page.bringToFront();
-    const icon = { name: "Room radio is on" };
+    const icon = { name: "Chikaboom Radio is on" };
     await expect(row.getByRole("img", icon)).toBeVisible({ timeout: 12_000 });
     await expect(card.getByRole("img", icon).locator("span").first()).toHaveCSS("animation-name", "none");
     expect(outside).toEqual([]);
@@ -347,6 +353,7 @@ test("a listener can hear EQ changes with the meter still, bypass them and keep 
   expect(await phoneEq.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(button(page, "Equalizer")).toBeFocused();
+  expect(await keysFit(page), "the keys share a row inside the bar").toBe(true);
 });
 
 test("Studio VU follows the left and right audio, silence and the listener's volume", async ({ page }) => {
@@ -467,12 +474,19 @@ test("the amp can close, reopen and float while the same broadcast keeps playing
   await expect(minimize).toBeFocused();
   await expect(preset).toHaveValue("Warm");
   await button(page, "Close radio").click();
-  const open = page.locator("[data-room-toolbar]").getByRole("button", { name: "Radio", exact: true });
+  const open = page.locator("[data-room-toolbar]").getByRole("button", { name: "Chikaboom Radio", exact: true });
   await expect(open).toBeFocused();
   await expect(open.locator("svg")).toBeVisible();
   await expect(mini).toHaveCount(0);
   await open.press("Enter");
   await expect(minimize).toBeFocused();
+  await expectPeak(page, 6);
+  // Its button stays in the toolbar, so nothing there moves, and closes it too.
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await open.click();
+  await expect(minimize).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
   await expectPeak(page, 6);
   expect(streams).toEqual([stations[1].stream]);
   await minimize.click();
@@ -488,10 +502,91 @@ test("the amp can close, reopen and float while the same broadcast keeps playing
   await button(page, "Close radio").click();
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
-  await expect(open).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Show room controls" }).click({ timeout: 30_000 });
+  await expect(open).toBeVisible();
   await expect(open.locator("svg")).toBeVisible();
   await open.click();
   await expect(minimize).toBeVisible();
+});
+
+/** Where the player is, in whole pixels. Not by its role: an open menu hides the rest of the page from those. */
+const at = async (page: Page) => {
+  const box = (await page.locator("section[data-room-radio]").boundingBox())!;
+  return { x: Math.round(box.x), y: Math.round(box.y) };
+};
+
+test("the big radio is dragged out of the room by its title bar, remembered, and put back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const streams = await broadcasts(page);
+  await enterTheater(page, "Admin");
+  await expect(button(page, "Switch to mini player")).toBeVisible({ timeout: 30_000 });
+  const stage = page.locator("[data-office-stage]");
+  const grip = button(page, "Move radio");
+  const home = await at(page);
+  const below = (await stage.boundingBox())!.y;
+  expect(below, "it starts above the room, covering nobody").toBeGreaterThan(home.y);
+  // A click on the bar is not a drag.
+  const title = player(page).getByRole("heading", { name: "Chikaboom Radio" });
+  await title.click();
+  await expect(player(page)).not.toHaveCSS("position", "fixed");
+
+  const bar = (await title.boundingBox())!;
+  const from = { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 150, { steps: 6 });
+  await expect(player(page), "it lifts out while the button is still down").toHaveCSS("position", "fixed");
+  await page.mouse.move(from.x + 90, from.y + 320, { steps: 6 });
+  await page.mouse.up();
+  const placed = await at(page);
+  expect(placed.y - home.y).toBeGreaterThan(300);
+  expect((await stage.boundingBox())!.y, "the room gets the space back").toBeLessThan(below);
+  // Letting go ends it.
+  await page.mouse.move(400, 300);
+  expect(await at(page)).toEqual(placed);
+  // So does letting go where the page can't see it: the next move arrives with no button down.
+  const held = (await title.boundingBox())!;
+  await page.mouse.move(held.x + 20, held.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(held.x + 60, held.y - 35, { steps: 4 });
+  const lost = await at(page);
+  expect(lost).not.toEqual(placed);
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, isPrimary: true, buttons: 0, clientX: 300, clientY: 200 })));
+  await page.mouse.move(400, 300, { steps: 2 });
+  expect(await at(page)).toEqual(lost);
+  await page.mouse.up();
+  expect(await at(page)).toEqual(lost);
+  // The menus belong to the bar for React, but pressing in one does not drag the radio.
+  await button(page, /Player skin/).click();
+  const skin = (await page.getByRole("menuitemradio", { name: "Minimal", exact: true }).boundingBox())!;
+  await page.mouse.move(skin.x + 20, skin.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(skin.x + 60, skin.y + 40, { steps: 4 });
+  expect(await at(page)).toEqual(lost);
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+
+  // The small one has a place of its own.
+  await button(page, "Switch to mini player").click();
+  await button(page, "Expand radio").click();
+  await expect.poll(() => at(page)).toEqual(lost);
+  await page.reload();
+  await expect(grip).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => at(page)).toEqual(lost);
+
+  await button(page, "Put radio back in the room").click();
+  await expect(player(page)).not.toHaveCSS("position", "fixed");
+  expect(await at(page)).toEqual(home);
+  await expect(button(page, "Put radio back in the room")).toHaveCount(0);
+  await expect(button(page, "Switch to mini player")).toBeFocused();
+  // From the keyboard too, and the focus stays on the grip.
+  await grip.focus();
+  await grip.press("ArrowDown");
+  await expect(player(page)).toHaveCSS("position", "fixed");
+  await expect(grip).toBeFocused();
+  await grip.press("ArrowDown");
+  expect((await at(page)).y - home.y).toBe(32);
+  expect(streams.length, "no second stream was opened").toBeLessThanOrEqual(2);
 });
 
 test.describe("room radio on a touch screen", () => {
@@ -532,6 +627,35 @@ test.describe("room radio on a touch screen", () => {
     await button(page, "Expand radio").tap();
     await expect(button(page, "Equalizer")).toBeVisible();
     await expect.poll(fits).toBe(true);
+    // Finger-sized keys share one row, inside the bar, whether the player is docked or has been moved.
+    for (const moved of [false, true]) {
+      if (moved) await button(page, "Move radio").press("ArrowDown");
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 640 });
+        for (const skin of ["Studio VU", "Minimal"]) {
+          await button(page, /Player skin/).tap();
+          await page.getByRole("menuitemradio", { name: skin, exact: true }).tap();
+          await expect.poll(() => keysFit(page), `${skin} at ${width}px${moved ? ", moved" : ""}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("the big radio is dragged by touch", async ({ page }) => {
+    await broadcasts(page);
+    await enterTheater(page, "Alex");
+    await expect(button(page, "Move radio")).toBeVisible({ timeout: 30_000 });
+    const home = await at(page);
+    const bar = (await player(page).getByRole("heading", { name: "Chikaboom Radio" }).boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, dy?: number) => cdp.send("Input.dispatchTouchEvent", {
+      type: type as "touchStart", touchPoints: dy === undefined ? [] : [{ x: bar.x + 20, y: bar.y + 10 + dy }],
+    });
+    await touch("touchStart", 0);
+    for (const dy of [20, 80, 140, 200]) await touch("touchMove", dy);
+    await touch("touchEnd");
+    await expect(player(page)).toHaveCSS("position", "fixed");
+    await expect.poll(async () => Math.abs((await at(page)).y - home.y - 200)).toBeLessThan(3);
   });
 
   test("the transport and five preset keys have separate touch targets", async ({ page }) => {

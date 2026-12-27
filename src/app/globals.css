@@ -585,7 +585,7 @@ body:has(.chat-shell) {
   [data-chat-launcher] { display: flex; }
   /* Leave room for the drawer button beside whatever a route puts top left:
      a room's title, the directory, a thread's Back arrow, settings. */
-  .chat-shell [data-office-header] { padding-left: 3.25rem; }
+  .chat-shell [data-office-header] > :first-child { min-height: 3.5rem; padding-left: 3.5rem; }
   .chat-shell [data-room-directory] { padding-top: 3.5rem; }
   .chat-shell [data-standalone-chat] .chat-thread-header,
   .chat-shell [data-settings-header],

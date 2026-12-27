@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useState, type Ref } from "react";
+import { Info } from "lucide-react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { PresenceAvatar } from "@/components/presence/presence-avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { DoorState } from "@/lib/doors";
 import { cn } from "@/lib/utils";
-import { DOOR_LOOK, DoorGlyph } from "./door-glyph";
+import { DOOR_LOOK } from "./door-glyph";
 import { headcountWords } from "./room-headcount";
 
+/** The tenant's picture in a person's room, as on its floor card; a shared room's own initials otherwise. */
+export type RoomLogo = { name: string; seed: string; avatarUrl: string | null };
+
 export interface RoomHeaderProps {
-  previewState?: "loading" | "unavailable" | "private" | "ready";
-  headingRef?: Ref<HTMLHeadingElement>;
+  logo: RoomLogo;
   officeName: string;
   officeDescription: string | null;
   /** The room's door as it is now, for any room that has one. */
@@ -16,43 +21,78 @@ export interface RoomHeaderProps {
   /** Set only when this is your own office. */
   liveOwnDoor?: DoorState;
   participantCount: number;
-  /** The folded toolbar stands at this band's right end, so the words stop short of it. */
-  holdsToolbar?: boolean;
+  /** The room's toolbar, at the right end. */
+  children?: ReactNode;
 }
 
 /**
- * Whose room this is and who is in it, where the toolbar has no width for it
- * (`use-room-layout.ts`), and in the preview an invite opens. What you can do in
- * the room is in the toolbar.
+ * The thin line along the top of a room: whose room it is on the left, what you
+ * can do with it on the right (`room-toolbar.tsx`). It stays when a tall room
+ * scrolls. Only an unfolded toolbar on a phone gives it a second line.
  *
  * It lives apart from `office-room.tsx` because that file is welded to the
  * call's runtime hooks and cannot be rendered in a test.
  */
-export function RoomHeader({ previewState, headingRef, officeName, officeDescription, liveDoor, liveOwnDoor, participantCount, holdsToolbar }: RoomHeaderProps) {
-  const Heading = previewState ? "h1" : "h2";
+export function RoomHeader({ logo, officeName, officeDescription, liveDoor, liveOwnDoor, participantCount, children }: RoomHeaderProps) {
   return (
-    <header
-      data-office-header
-      // It wraps on its own width, not the window's: the sidebars can leave it 432px of a 768px screen.
-      className={cn("flex flex-wrap items-center border-b border-line bg-canvas px-4", previewState ? "py-3" : "min-h-14 py-1.5", holdsToolbar && "pr-28")}
-    >
-      <div className="flex min-w-0 grow basis-64 flex-wrap items-center gap-x-3 gap-y-0.5">
-        <Heading ref={headingRef} data-room-name tabIndex={-1} className={cn("flex min-w-0 items-center gap-2 font-semibold text-ink", previewState ? "text-lg" : "text-base")}>
-          {/* Your own door is on its button in the toolbar, glyph and all, so it is not repeated here. */}
-          {liveDoor && !liveOwnDoor ? <DoorGlyph door={liveDoor} titled={false} /> : null}
-          <span className={previewState ? "break-words [overflow-wrap:anywhere]" : "truncate"}>{officeName}</span>
-          {/*
-            Somebody else's door in words, on the page: a coloured rectangle says
-            nothing to someone who has not learned it, and touch has no hover.
-            `font-normal` because `.annot` sets no weight and this sits inside a
-            semibold heading.
-          */}
-          {liveDoor && !liveOwnDoor ? (
-            <span className={cn("annot shrink-0 font-normal", DOOR_LOOK[liveDoor].tone)}>{DOOR_LOOK[liveDoor].label}</span>
-          ) : null}
-          {liveDoor && liveOwnDoor ? <span className="sr-only">, {DOOR_LOOK[liveDoor].label.toLowerCase()}</span> : null}
-        </Heading>
-        <p data-office-headcount className="annot shrink-0 text-ink-3">{headcountWords(participantCount, Boolean(liveOwnDoor), previewState)}</p>
+    <header data-office-header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-2 border-b border-line bg-canvas pr-2">
+      {/* Too long for one line, the count goes under the name; the name itself is cut, never wrapped. */}
+      <div className="box-content flex min-h-12 min-w-0 flex-1 basis-24 items-center gap-2 pl-4">
+        <PresenceAvatar size="sm" name={logo.name} seed={logo.seed} avatarUrl={logo.avatarUrl} />
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <RoomName name={officeName} description={officeDescription}>
+            {liveDoor && liveOwnDoor ? <span className="sr-only">, {DOOR_LOOK[liveDoor].label.toLowerCase()}</span> : null}
+          </RoomName>
+          <p data-office-headcount className="annot flex shrink-0 gap-1.5 text-ink-3">
+            <span>{headcountWords(participantCount, Boolean(liveOwnDoor))}</span>
+            {/* In words, not only a colour: whose door it is decides who can follow you in. Yours is on its own button. */}
+            {liveDoor && !liveOwnDoor ? <span className={cn("annot font-normal", DOOR_LOOK[liveDoor].tone)}>{DOOR_LOOK[liveDoor].label}</span> : null}
+          </p>
+        </div>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** The room's name. It is a button when something is written about the room, which the thin header has no line for. */
+function RoomName({ name, description, children }: { name: string; description: string | null; children?: ReactNode }) {
+  const heading = "min-w-0 max-w-full text-sm font-semibold leading-tight text-ink";
+  if (!description) return <h2 data-room-name tabIndex={-1} className={cn(heading, "truncate")}>{name}{children}</h2>;
+  return (
+    <Popover>
+      {/* The name inside does the truncating: on the heading it would cut off the button's focus ring. */}
+      <h2 data-room-name tabIndex={-1} className={heading}>
+        <PopoverTrigger asChild>
+          <button type="button" className="flex max-w-full items-center gap-1 rounded-xs hover:text-accent-text focus-visible:outline-2 focus-visible:outline-accent-text">
+            <span className="truncate">{name}</span>
+            <Info aria-hidden className="size-3 shrink-0 text-ink-3" />
+          </button>
+        </PopoverTrigger>
+        {children}
+      </h2>
+      <PopoverContent side="bottom" align="start" sideOffset={16} className="w-80">
+        <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
+        <p data-office-description className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">{description}</p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The top of the page an invite opens, before you are in the call. */
+export function InvitePreviewHeader({ previewState, headingRef, officeName, officeDescription, participantCount }: {
+  previewState: "loading" | "unavailable" | "private" | "ready";
+  headingRef?: Ref<HTMLHeadingElement>;
+  officeName: string;
+  officeDescription: string | null;
+  participantCount: number;
+}) {
+  return (
+    // It wraps on its own width, not the window's: the sidebars can leave it 432px of a 768px screen.
+    <header data-office-header className="flex flex-wrap items-center border-b border-line bg-canvas py-3 pr-4">
+      <div className="flex min-w-0 grow basis-64 flex-wrap items-center gap-x-3 gap-y-0.5 pl-4">
+        <h1 ref={headingRef} data-room-name tabIndex={-1} className="min-w-0 break-words text-lg font-semibold text-ink [overflow-wrap:anywhere]">{officeName}</h1>
+        <p data-office-headcount className="annot shrink-0 text-ink-3">{headcountWords(participantCount, false, previewState)}</p>
         {officeDescription ? <RoomDescription text={officeDescription} /> : null}
       </div>
     </header>
@@ -61,12 +101,6 @@ export function RoomHeader({ previewState, headingRef, officeName, officeDescrip
 
 /**
  * The room's description, on the title row and one line long.
- *
- * It is shown in your own room too. It was hidden there for a while, on the
- * reasoning that it is a note you wrote about yourself — but `updateOffice`
- * takes "anyone's description" and AGENTS.md gives whoever runs the workspace
- * the right to set one on any room, so it may be an instruction an admin left
- * for the tenant.
  *
  * When the line holds it all, it is plain text. When it is cut off, or has
  * line breaks the single line flattens, the text itself is the button that

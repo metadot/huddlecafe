@@ -28,23 +28,30 @@ export type Equalizer = { readonly enabled: boolean } & (
   | { readonly preset: "Custom"; readonly custom: Curve }
 );
 export const defaultEqualizer: Equalizer = { enabled: true, preset: "Loudness" };
+type Point = { x: number; y: number };
 export type RadioLayout = {
   /** Null until this person picks one: see `radioMode`. */
   mode: "full" | "mini" | "closed" | null;
-  position: { x: number; y: number } | null;
+  /** Where the mini player was left. */
+  position: Point | null;
+  /** Where the big player was left; null while it stands in the room. */
+  fullPosition: Point | null;
 };
 const keys = { equalizer: "huddlecafe.radio.eq", skin: "huddlecafe.radio.skin", layout: "huddlecafe.radio.layout" };
+
+function readPoint(value: unknown): Point | null {
+  const point = value as Partial<Point> | null | undefined;
+  return Number.isFinite(point?.x) && Number.isFinite(point?.y) ? { x: point!.x!, y: point!.y! } : null;
+}
 
 export function readRadioLayout(): RadioLayout {
   try {
     const saved = JSON.parse(readStorageItem(window.localStorage, keys.layout) ?? "null");
     if (saved?.mode === "mini" || saved?.mode === "closed" || saved?.mode === "full") {
-      const point = saved.position;
-      const position = Number.isFinite(point?.x) && Number.isFinite(point?.y) ? { x: point.x, y: point.y } : null;
-      return { mode: saved.mode, position };
+      return { mode: saved.mode, position: readPoint(saved.position), fullPosition: readPoint(saved.fullPosition) };
     }
   } catch { /* No choice to restore when storage is unavailable. */ }
-  return { mode: null, position: null };
+  return { mode: null, position: null, fullPosition: null };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { isStation, stations, RADIO_TOPIC, type Caller, type Refusal, type Snapshot } from "./catalog";
+import { isStation, stations, RADIO_NAME, RADIO_TOPIC, type Caller, type Refusal, type Snapshot } from "./catalog";
 import { createRadioGraph } from "./audio-graph";
 import { defaultEqualizer, isEqualizer, readPlayerSettings, savePlayerSetting, type Equalizer, type PlayerSkin } from "./player-settings";
 
@@ -216,7 +216,7 @@ export class RadioSession {
     if (old && !reset && room.revision < old.revision) return;
     if (this.proof && age(this.proof) >= lifetime) this.expire();
     if (reset && old.stationId && this.view.enabled) {
-      this.stop("Room radio restarted. Choose Listen to resume.");
+      this.stop(`${RADIO_NAME} restarted. Choose Listen to resume.`);
     } else if (old?.stationId !== room.stationId || old?.lastOffRevision !== room.lastOffRevision) {
       // Even a missed Off followed by the same station is a new broadcast.
       // Room transport never changes this listener’s personal stop or mute.

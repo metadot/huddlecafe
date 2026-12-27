@@ -5,7 +5,7 @@ import Link from "next/link";
 import { workspacePath } from "@/lib/slug";
 import { getOfficeRoomName } from "@/lib/livekit";
 import { useRoomOccupancy } from "./use-room-participants";
-import { RoomHeader } from "./room-header";
+import { InvitePreviewHeader } from "./room-header";
 
 export function InviteRoomPreview({ officeId, officeName, officeDescription, workspaceId, workspaceSlug, workspaceName, currentRoom, joining, reason, retryAt, onJoin }: {
   officeId: string; officeName: string; officeDescription: string | null; workspaceId: string; workspaceSlug: string; workspaceName: string;
@@ -28,7 +28,7 @@ export function InviteRoomPreview({ officeId, officeName, officeDescription, wor
   }, [retryAt]);
   const disabled = joining || (retryAt !== undefined && now < retryAt);
   return <div className="flex h-full min-w-0 flex-col overflow-auto bg-canvas text-base [&_.text-sm]:text-base">
-    <RoomHeader officeName={officeName} officeDescription={officeDescription} participantCount={count} previewState={previewState} headingRef={heading} />
+    <InvitePreviewHeader officeName={officeName} officeDescription={officeDescription} participantCount={count} previewState={previewState} headingRef={heading} />
     <div className="min-w-0 p-4 [overflow-wrap:anywhere] sm:p-6">
       <p className="text-ink-2">You’ve joined {workspaceName}. You’re not in this call yet.</p>
       {currentRoom && <p className="mt-2 text-ink-2">You’re in {currentRoom}. Joining will switch rooms after admission succeeds.</p>}

@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ offi
     RADIO_RATE_LIMIT: 429, RADIO_INVALID_COMMAND: 400, RADIO_PROOF_TIMEOUT: 503, RADIO_BUSY: 503 } as Record<string, number>;
   const response = problemResponse({
     status: status[result.code] ?? 503, code: result.code, title: "Radio unavailable",
-    detail: "Couldn’t verify the room radio. Check the call and try again.",
+    detail: "Couldn’t verify Chikaboom Radio. Check the call and try again.",
     retryAfter: result.retryAfterMs ? Math.ceil(result.retryAfterMs / 1000) : undefined,
   });
   response.headers.set("Cache-Control", "private, no-store");

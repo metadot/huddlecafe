@@ -30,8 +30,7 @@ import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
 import { RoomToolbar, type RoomSetup } from "./room-toolbar";
 import { focusBack } from "./toolbar-button";
-import { useRoomLayout } from "./use-room-layout";
-import { useCompactRoomNavigation } from "@/components/layout/compact-room-navigation";
+import { useToolbarFolds } from "./use-toolbar-folds";
 import { useChatPanel } from "@/components/chat/chat-panel";
 import { CONTROL_BAR_TONE } from "./media-tones";
 import {
@@ -63,7 +62,7 @@ import { useOfficeDoors } from "./use-office-doors";
 import { useOfficeUnread } from "./use-office-unread";
 import { useWorkspaceState } from "@/components/workspace/workspace-state-store";
 import { WorkspaceStateNotice } from "@/components/workspace/workspace-state-notice";
-import { RoomHeader } from "./room-header";
+import { RoomHeader, type RoomLogo } from "./room-header";
 import { RoomRadio } from "./room-radio";
 import { AloneInRoom } from "./alone-in-room";
 import { WallpaperDialog, type WallpaperDraft } from "./wallpaper-dialog";
@@ -99,6 +98,7 @@ interface OfficeRoomProps {
   /** The tenant of a person's office, for the knock page; null for shared rooms. */
   ownerId?: string | null;
   ownerName?: string | null;
+  ownerAvatarUrl?: string | null;
 }
 
 const NO_ACCESS_COPY = {
@@ -154,6 +154,7 @@ export function OfficeRoom({
   doorState,
   ownerId = null,
   ownerName = null,
+  ownerAvatarUrl = null,
 }: OfficeRoomProps) {
   const call = useCall();
   const { join } = call;
@@ -213,6 +214,7 @@ export function OfficeRoom({
       focusHeading={invitePreview}
       roomSetup={roomSetup}
       canSetWallpaper={canSetWallpaper}
+      logo={ownerId ? { name: ownerName ?? officeName, seed: ownerId, avatarUrl: ownerAvatarUrl } : { name: officeName, seed: officeId, avatarUrl: null }}
       officeName={officeName}
       sign={sign}
       wallpaper={wallpaper}
@@ -808,6 +810,7 @@ interface RoomContentProps {
   roomSetup?: RoomSetup;
   /** Whether this person may change what hangs on the wall. */
   canSetWallpaper?: boolean;
+  logo: RoomLogo;
   officeName: string;
   sign: string;
   wallpaper: string | null;
@@ -823,6 +826,7 @@ function RoomContent({
   focusHeading,
   roomSetup,
   canSetWallpaper,
+  logo,
   officeName,
   sign,
   wallpaper,
@@ -873,12 +877,8 @@ function RoomContent({
   useKeyboardShortcuts({ onToggleMic: voice.toggleMicrophone, onToggleVideo: voice.toggleCamera,
     onToggleHand: voice.toggleHand, onLeave: voice.disconnect });
   const [view, setView] = useState<HTMLDivElement | null>(null);
-  const layout = useRoomLayout(view);
-  const compact = useCompactRoomNavigation();
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
-  // So does the room's toolbar. It covers part of the stage, so a mouse click in it does not keep it up.
-  const toolbar = useControlsIdle({ bar: "[data-room-toolbar]", clickHolds: false });
   const [radioLauncherHost, setRadioLauncherHost] = useState<HTMLSpanElement | null>(null);
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [thumbnailsHidden, setThumbnailsHidden] = useState(false);
@@ -940,8 +940,8 @@ function RoomContent({
   const ownTrack = allDisplayTracks.length === 1 && participants.length === 1 && callState === ConnectionState.Connected
     && allDisplayTracks[0].source === Track.Source.Camera && allDisplayTracks[0].participant.isLocal ? allDisplayTracks[0] : null;
 
-  // Where a screen has the stage, or the window is short, the room's toolbar folds away until it is asked for.
-  const folds = stageLayout.mode === "spotlight" || compact;
+  // Ask someone in, chat and radio are everybody's; the door, the wallpaper and the settings are not.
+  const folds = useToolbarFolds(view, 3 + [liveOwnDoor, canSetWallpaper, roomSetup].filter(Boolean).length);
   const [unfolded, setUnfolded] = useState(false);
   if (unfolded && !folds) setUnfolded(false);
 
@@ -1033,41 +1033,33 @@ function RoomContent({
         />
       ) : null}
 
-      {layout === "wide" ? null : (
-        <RoomHeader officeName={officeName} officeDescription={officeDescription} liveDoor={liveDoor} liveOwnDoor={liveOwnDoor} participantCount={participants.length} holdsToolbar={folds && !unfolded} />
-      )}
+      <RoomHeader logo={logo} officeName={officeName} officeDescription={officeDescription} liveDoor={liveDoor} liveOwnDoor={liveOwnDoor} participantCount={participants.length}>
+        <RoomToolbar
+          officeName={officeName}
+          officeId={officeId}
+          workspaceId={workspaceId}
+          workspaceSlug={workspaceSlug}
+          liveOwnDoor={liveOwnDoor}
+          officeUnread={officeUnread}
+          chatOpenHere={chat.open && chat.office?.id === officeId}
+          onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
+          onWallpaper={chooseWallpaper}
+          roomSetup={roomSetup}
+          radioLauncherRef={setRadioLauncherHost}
+          handError={handError}
+          handsLine={handsLine}
+          folds={folds}
+          unfolded={unfolded}
+          onUnfold={setUnfolded}
+        />
+      </RoomHeader>
 
       {/* On the canvas, like the header: its words must not lie on the wallpaper. */}
       <div className="bg-canvas px-4 [&>*]:mb-0"><WorkspaceStateNotice workspaceId={workspaceId} /></div>
       <RoomRadio officeId={officeId} launcherHost={radioLauncherHost} />
 
-      <RoomToolbar
-        officeName={officeName}
-        officeDescription={officeDescription}
-        officeId={officeId}
-        workspaceId={workspaceId}
-        workspaceSlug={workspaceSlug}
-        liveDoor={liveDoor}
-        liveOwnDoor={liveOwnDoor}
-        participantCount={participants.length}
-        officeUnread={officeUnread}
-        chatOpenHere={chat.open && chat.office?.id === officeId}
-        onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
-        onWallpaper={chooseWallpaper}
-        roomSetup={roomSetup}
-        radioLauncherRef={setRadioLauncherHost}
-        handError={handError}
-        handsLine={handsLine}
-        layout={layout}
-        folds={folds}
-        unfolded={unfolded}
-        onUnfold={setUnfolded}
-        faded={toolbar.idle}
-        holdProps={toolbar.holdProps}
-      />
-
       {/* Video Layout */}
-      <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className={cn("flex-1 p-4 overflow-auto min-h-[400px]", !folds && "pt-20")}>
+      <div data-office-stage data-thumbnails-hidden={hideStrip || undefined} className="flex-1 p-4 overflow-auto min-h-[400px]">
         {allDisplayTracks.length === 0 ? (
           // No participants with camera tracks
           <div className="flex items-center justify-center h-full">

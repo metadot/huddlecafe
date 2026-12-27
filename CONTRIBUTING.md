@@ -110,10 +110,10 @@ users** adds invented people to Huddle Cafe Dev, each with an office, plus rando
 shared rooms and private messages to you. Each press adds 50 more; `make db-reload-dev` starts
 over. Sign in as any of them with a magic link opened in Mailpit.
 
-### Try room radio
+### Try Chikaboom Radio
 
 With `make dev` running, join Theater as Admin and join the same room as Alex in a second browser.
-Press **Play** in Admin’s room radio. Both callers should hear the station, including someone
+Press **Play** in Admin’s radio. Both callers should hear the station, including someone
 who arrives after playback starts. If a browser needs a gesture for audio, choose **Listen**.
 
 Open the station menu or use the previous and next buttons to change presets. The player shows
