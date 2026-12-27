@@ -87,10 +87,9 @@ async function expectNothingLeft(page: Page, room: string) {
 
 const words = (page: Page) => page.locator("#calls li .annot").allInnerTexts();
 
-// The first connection test of a CI job sometimes gets no UDP through, on GitHub's runners only: a real install
-// did not (release rehearsal, 0.2.0). The file runs once more when a test fails, and Playwright reports such a pass
-// as flaky; a real failure fails both times.
-test.describe.configure({ mode: "serial", retries: 1 });
+// No retry: UDP that fails here fails for as long as that LiveKit runs, so a second try cannot help. LiveKit must be
+// held to one address (the CI workflow says why).
+test.describe.configure({ mode: "serial" });
 
 test("an open network passes every check, and the test leaves nothing behind", async ({ page }) => {
   await openAdmin(page);

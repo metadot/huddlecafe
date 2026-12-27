@@ -163,10 +163,12 @@ jobs:
           node scripts/dev.mjs compose stop livekit
           # On the host network LiveKit advertises the runner's own address (its ICE leaves loopback out).
           ip=$(hostname -I | awk '{print $1}')
-          # Debug logging (found preparing 0.2.0): the first connection test of a job sometimes gets no UDP through
-          # (LiveKit logs "removing participant without connection"); the ICE detail says why when it happens again.
-          grep -vE '^[[:space:]]*port_range_(start|end):' livekit.yaml | sed -E "s/^([[:space:]]*node_ip:).*/\1 $ip/; s/^([[:space:]]*level:) info$/\1 debug/" > "$RUNNER_TEMP/livekit.yaml"
-          grep -E 'node_ip|udp_port|tcp_port|level' "$RUNNER_TEMP/livekit.yaml"
+          # Only that address (ips): LiveKit opens a UDP socket per interface, Docker's bridges included, advertises
+          # node_ip for all of them and keeps whichever comes first in an order that is random at each start. When a
+          # bridge came first, no UDP got through for the whole job. Debug logging shows the ICE detail of a failure.
+          grep -vE '^[[:space:]]*port_range_(start|end):' livekit.yaml | sed -E "s/^([[:space:]]*)node_ip:.*/\1node_ip: $ip\n\1ips:\n\1  includes:\n\1    - $ip\/32/; s/^([[:space:]]*level:) info$/\1 debug/" > "$RUNNER_TEMP/livekit.yaml"
+          grep -E 'node_ip|udp_port|tcp_port|level|ips:|/32' "$RUNNER_TEMP/livekit.yaml"
+          grep -qF -- "- $ip/32" "$RUNNER_TEMP/livekit.yaml" || { echo "::error::livekit.yaml no longer has a node_ip line; fix the address rewrite above"; exit 1; }
           grep -qE '^[[:space:]]*level: debug$' "$RUNNER_TEMP/livekit.yaml" || { echo "::error::livekit.yaml no longer reads 'level: info'; fix the debug rewrite above"; exit 1; }
           # The UDP-blocked test drops UDP to this address only.
           echo "LIVEKIT_NODE_IP=$ip" >> "$GITHUB_ENV"
@@ -191,10 +193,7 @@ jobs:
           CONNECTION_TEST_IPTABLES: "1"
         run: pnpm exec playwright test
 
-      # The first connection test of a job sometimes gets no UDP through (found preparing 0.2.0), on GitHub's
-      # runners only: the 0.2.0 release rehearsal's real install never did. The connection test file runs once
-      # more when a test fails (Playwright reports that as flaky). LiveKit's own log goes with the traces when
-      # the job fails, so a real failure can be told apart.
+      # LiveKit's own log goes with the traces when the job fails: it shows which addresses each side offered.
       - name: Keep LiveKit's log
         if: failure()
         run: mkdir -p test-results && docker logs e2e-livekit > test-results/livekit.log 2>&1 || true
