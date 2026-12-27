@@ -1,3 +1,6 @@
+/** What people see it called. In the code it stays the room radio. */
+export const RADIO_NAME = "Chikaboom Radio";
+
 // Fixed personal-listening presets. Never take a URL from
 // a room update. A different broadcaster needs a new ID and a fresh review.
 export const stations = [

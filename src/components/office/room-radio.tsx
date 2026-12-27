@@ -10,7 +10,7 @@ import { useIsPhone } from "@/components/layout/nav-drawer";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
+import { RADIO_NAME, stations, type Refusal, type Snapshot, type StationId } from "@/lib/room-radio/catalog";
 import { playerSkins, radioMode, readRadioLayout, savePlayerSetting, type RadioLayout } from "@/lib/room-radio/player-settings";
 import { radioAudible, type RadioSession } from "@/lib/room-radio/session";
 import { cn } from "@/lib/utils";
@@ -242,7 +242,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   // It stays while the player is open: were it gone, the toolbar's other buttons would move under the mouse.
   const closed = mode === "closed";
   const launcher = launcherHost && createPortal(
-    <ToolbarButton ref={closed ? windowKey : undefined} label="Radio" data-room-radio aria-expanded={!closed} className={FOLDS}
+    <ToolbarButton ref={closed ? windowKey : undefined} label={RADIO_NAME} data-room-radio aria-expanded={!closed} className={FOLDS}
       onClick={() => switchMode(closed ? "full" : "closed")}>
       <Radio aria-hidden />
     </ToolbarButton>, launcherHost
@@ -279,7 +279,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
     </p>}
   </>;
   if (compact) return <>{launcher}<FloatingRadio key="mini" mini skin={view.skin} artwork={!!artwork} position={layout.position}
-    onMove={position => saveLayout({ ...layout, mode, position })} title={<span>Room radio</span>} controls={<>{vuMeters}{windowControls}</>}>
+    onMove={position => saveLayout({ ...layout, mode, position })} title={<span>{RADIO_NAME}</span>} controls={<>{vuMeters}{windowControls}</>}>
     <div className="radio-mini-body">
       {display}
       {transport}
@@ -297,7 +297,7 @@ function Player({ radio, launcherHost }: { radio: RadioSession; launcherHost: HT
   return <>{launcher}<FloatingRadio key="full" mini={false} skin={view.skin} artwork={!!artwork} position={layout.fullPosition}
     onMove={fullPosition => saveLayout({ ...layout, mode, fullPosition })} describedBy={disclosureId}
     title={<>
-      <h2 className="annot annot-caps"><Radio aria-hidden /> Room radio</h2>
+      <h2 className="annot annot-caps"><Radio aria-hidden /> {RADIO_NAME}</h2>
       <span className="radio-grille" aria-hidden />
     </>}
     controls={<>

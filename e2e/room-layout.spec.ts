@@ -228,7 +228,7 @@ test("the room's name and toolbar stay in one thin line at the top, also while a
     });
     const toolbar = page.locator("[data-room-toolbar]");
     const invite = toolbar.getByRole("button", { name: "Ask someone in" });
-    const everyButton = [/^Your door/, "Ask someone in", /^Chat/, "Radio", "Change wallpaper", "Room settings"];
+    const everyButton = [/^Your door/, "Ask someone in", /^Chat/, "Chikaboom Radio", "Change wallpaper", "Room settings"];
     const expectAll = async () => {
       for (const name of everyButton) await expect(toolbar.getByRole("button", { name })).toBeVisible();
       await expect(toolbar.getByRole("button", { name: /room controls$/ })).toHaveCount(0);
@@ -303,7 +303,7 @@ for (const phone of PHONES) {
       await expectHeader(page);
       // Five buttons beside the name need 380 pixels.
       if (phone.width < 380) await page.getByRole("button", { name: "Show room controls" }).click();
-      for (const name of ["Ask someone in", /^Chat/, "Radio"]) await expect(page.locator("[data-room-toolbar]").getByRole("button", { name })).toBeVisible();
+      for (const name of ["Ask someone in", /^Chat/, "Chikaboom Radio"]) await expect(page.locator("[data-room-toolbar]").getByRole("button", { name })).toBeVisible();
       expect(await page.evaluate(BLOCKED)).toEqual([]);
       // Two bars: the room's at the top, the call's at the bottom.
       const [top, bottom] = await Promise.all([page.locator("[data-room-toolbar]").boundingBox(), controls.boundingBox()]);

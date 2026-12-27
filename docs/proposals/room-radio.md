@@ -1,4 +1,4 @@
-# Room radio implementation plan
+# Chikaboom Radio implementation plan
 
 This proposal records the original opt-in pilot and ideas for persistence. The released in-room player now starts playback for callers when someone presses Play. See the [current controls and listening behavior](../designs/room-radio.md).
 
@@ -18,7 +18,7 @@ Before Listen, explain that each broadcaster the room tunes to can see the liste
 
 ## 1. Prove the call experience
 
-Run `make dev` to [try room radio](../../CONTRIBUTING.md#try-room-radio) locally.
+Run `make dev` to [try Chikaboom Radio](../../CONTRIBUTING.md#try-chikaboom-radio) locally.
 
 1. Join Common Room from three independent sessions, including a phone on a secure origin. Two people tap Listen. The third should hear every spoken test word and no music. Try headphones and speakers. Check the actual audio heard by the third caller during screen sharing.
 2. Ask one listener to mute. Have another person retune. Verify mute survives the change and the phone can follow it. Stop, retune again and verify the stopped browser makes no stream request.

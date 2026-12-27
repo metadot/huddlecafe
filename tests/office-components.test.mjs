@@ -54,6 +54,7 @@ function loadComponent(relativePath, react = React, globals = {}, stubs = {}) {
       if (name === "./radio-indicator") return loadComponent("src/components/office/radio-indicator.tsx", React, {}, {
         "./radio-runtime": { RadioContext: React.createContext(null) },
         "@/lib/room-radio/session": {},
+        "@/lib/room-radio/catalog": loadComponent("src/lib/room-radio/catalog.ts"),
         "@/lib/room-radio/audio-graph": { SPECTRUM_BANDS: 24 },
       });
       // A floor card's wall, with the real catalogue; only the WebGL still is stood in for.
@@ -189,7 +190,7 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
     assert.match(sidebar, new RegExp(`>${title}<`), `row for ${office.id}`);
     assert.ok(sidebar.includes(`aria-label="Settings for ${title}"`), `settings label for ${office.id}`);
     const row = sidebar.split(`data-office-drop="${office.id}"`)[1].split("</a>")[0];
-    assert.equal(row.includes('aria-label="Room radio is on"'), office.id !== "o2", `radio on row ${office.id}`);
+    assert.equal(row.includes('aria-label="Chikaboom Radio is on"'), office.id !== "o2", `radio on row ${office.id}`);
   }
   // The ask-first room (o2) hides its occupant, so presence does not report them as in a call either.
   assert.deepEqual(presenceReports.at(-1), { "visitor-of-o1": titles.o1, "visitor-of-o3": titles.o3 });
@@ -223,7 +224,7 @@ test("room list and floor show a personal office's sign, 'Office' when unset, an
   // Each room is its own panel, standing apart from its neighbours: a full
   // hairline border and a surface fill of its own, never a shared wall.
   for (const [id, card] of Object.entries(cards)) {
-    assert.equal(card.includes('aria-label="Room radio is on"'), id !== "o2", `radio on card ${id}`);
+    assert.equal(card.includes('aria-label="Chikaboom Radio is on"'), id !== "o2", `radio on card ${id}`);
     assert.ok(card.includes("rounded-panel border border-line bg-surface"), `room ${id} is its own panel`);
     assert.ok(card.includes("has-[[data-primary]:hover]:bg-raised"), `room ${id} steps up on hover`);
     assert.ok(!card.includes("border-b border-r"), `room ${id} shares no wall`);

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEven
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
 import { clampPosition } from "@/lib/mini-call-position";
+import { RADIO_NAME } from "@/lib/room-radio/catalog";
 import type { PlayerSkin, RadioLayout } from "@/lib/room-radio/player-settings";
 import { cn } from "@/lib/utils";
 
@@ -85,14 +86,16 @@ export function FloatingRadio({ mini, skin, artwork, position, onMove, described
       endDrag.current?.();
       if (last) onMove(last);
     };
+    // Let go outside the window and no pointerup arrives, only later moves with nothing pressed.
+    const track = (next: PointerEvent) => next.buttons & 1 ? move(next) : end(next);
     endDrag.current?.();
     endDrag.current = () => {
-      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointermove", track);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       endDrag.current = null;
     };
-    window.addEventListener("pointermove", move);
+    window.addEventListener("pointermove", track);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   }
@@ -110,7 +113,7 @@ export function FloatingRadio({ mini, skin, artwork, position, onMove, described
 
   const label = mini ? "Move mini player" : "Move radio";
   const player = <section ref={panel} data-room-radio data-radio-mini={mini || undefined} data-radio-floating={!docked || undefined} data-radio-skin={skin}
-    data-radio-art={artwork || undefined} aria-label="Room radio" aria-describedby={describedBy}
+    data-radio-art={artwork || undefined} aria-label={RADIO_NAME} aria-describedby={describedBy}
     className={cn("radio-deck", mini ? "radio-mini" : "@container/radio", docked && "mx-3 mt-2 max-w-4xl flex-none sm:mx-4 sm:mt-3")}
     style={point ? { left: point.x, top: point.y, right: "auto", bottom: "auto" } : undefined}>
     <header className={mini ? "radio-mini-bar" : "radio-titlebar"} data-radio-handle onPointerDown={start}>

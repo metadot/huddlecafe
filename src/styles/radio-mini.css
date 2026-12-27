@@ -91,14 +91,13 @@ section.radio-mini[data-radio-skin="studio-vu"] { padding-inline: 12px; }
   .radio-mini .radio-key, .radio-grip { min-width: 44px; }
   .radio-grip { min-height: 44px; }
 }
+/* In a narrow player the name takes a row of its own, and the keys share the next one. */
+@container radio (max-width: 36rem) {
+  .radio-deck .radio-titlebar { flex-wrap: wrap; justify-content: flex-end; }
+  .radio-deck .radio-titlebar h2 { flex: 1 0 calc(100% - 60px); }
+  .radio-deck .radio-titlebar .radio-grille { display: none; }
+}
 @container radio (max-width: 25rem) {
   .radio-deck .radio-titlebar { gap: 3px; }
-  .radio-deck .radio-titlebar h2 { margin-inline-end: auto; }
-  .radio-deck .radio-titlebar .radio-grille,
   .radio-titlebar .radio-skin-key span, .radio-titlebar .radio-skin-key svg:last-child { display: none; }
-}
-@container radio (max-width: 21rem) {
-  .radio-deck .radio-titlebar { flex-wrap: wrap; }
-  .radio-deck .radio-titlebar h2 { font-size: 14px; }
-  .radio-deck .radio-titlebar h2 svg { display: none; }
 }
