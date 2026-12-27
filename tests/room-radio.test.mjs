@@ -619,3 +619,19 @@ test("the radio waits to be opened, unless the room has it on or you chose other
     assert.equal(radioMode(readRadioLayout(), true), mode);
   }
 });
+
+// Value: protects=each size of the radio comes back where you left it, and a layout saved before the big one could move
+// still opens; fails_when=moving one size moves the other, or an older or broken saved layout loses your choice;
+// seam=stubbed localStorage; no_claim=the drag itself (e2e/room-radio.spec.ts)
+test("the big radio and the small one each remember their own place", t => {
+  const { readRadioLayout } = loader({})("src/lib/room-radio/player-settings.ts");
+  let saved = null;
+  globalThis.window = { localStorage: { getItem: () => saved } };
+  t.after(() => { delete globalThis.window; });
+  assert.deepEqual(readRadioLayout(), { mode: null, position: null, fullPosition: null });
+  const read = layout => { saved = JSON.stringify(layout); return readRadioLayout(); };
+  const both = { mode: "full", position: { x: 1, y: 2 }, fullPosition: { x: 30, y: 40 } };
+  assert.deepEqual(read(both), both);
+  assert.deepEqual(read({ mode: "mini", position: { x: 1, y: 2 } }), { mode: "mini", position: { x: 1, y: 2 }, fullPosition: null });
+  assert.deepEqual(read({ mode: "full", position: null, fullPosition: { x: "left", y: 2 } }), { mode: "full", position: null, fullPosition: null });
+});

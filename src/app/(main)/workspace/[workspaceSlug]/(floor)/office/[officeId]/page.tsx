@@ -77,6 +77,7 @@ export default async function OfficePage({ params, searchParams }: OfficePagePro
           // Whose door it is, so the knock page can say whether they are around.
           ownerId={office.ownerId}
           ownerName={office.ownerName ?? null}
+          ownerAvatarUrl={office.ownerAvatarUrl}
           officeDescription={office.description}
           workspaceId={workspace.id}
           workspaceSlug={workspace.slug}

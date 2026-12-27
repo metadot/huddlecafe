@@ -2016,18 +2016,21 @@ function activeSource(relativePath) {
     .split("\n").map((line) => line.replace(/\/\/.*$/, "")).join("\n");
 }
 
+const bare = ({ children }) => React.createElement(React.Fragment, null, children);
 function renderHeader(props = {}) {
-  const glyphs = [];
-  const { RoomHeader } = loadComponent("src/components/office/room-header.tsx", React, {}, {
+  const { RoomHeader, InvitePreviewHeader } = loadComponent("src/components/office/room-header.tsx", React, {}, {
     "./door-glyph": {
       DOOR_LOOK: realDoorLook,
-      DoorGlyph: ({ door, titled }) => { glyphs.push({ door, titled }); return React.createElement("i", { "data-glyph": door }); },
     },
     // The real words, so "yours" vs "just you here" is not a stub's.
     "./room-headcount": loadComponent("src/components/office/room-headcount.ts"),
+    "@/components/presence/presence-avatar": { PresenceAvatar: ({ name, seed, avatarUrl }) => React.createElement("i", { "data-logo": name, "data-seed": seed, "data-photo": avatarUrl }) },
+    "@/components/ui/popover": { Popover: bare, PopoverTrigger: bare, PopoverContent: ({ children }) => React.createElement("div", { "data-popover": "" }, children) },
   });
-  const html = renderToStaticMarkup(React.createElement(RoomHeader, { officeName: "Alex’s Office", officeDescription: null, participantCount: 1, ...props }));
-  return { html, glyphs };
+  const html = renderToStaticMarkup(React.createElement(props.previewState ? InvitePreviewHeader : RoomHeader, {
+    logo: { name: "Alex", seed: "u1", avatarUrl: null }, officeName: "Alex’s Office", officeDescription: null, participantCount: 1, ...props,
+  }));
+  return { html };
 }
 
 /** The room's toolbar, with its tooltips written out and its dialogs reduced to their triggers. */
@@ -2038,17 +2041,14 @@ function renderToolbar(props = {}, stubs = {}) {
     "./toolbar-button": loadComponent("src/components/office/toolbar-button.tsx", React, {}, { "@/components/ui/tooltip": tooltip }),
     "./door-menu": { DoorMenu: ({ door }) => React.createElement("button", { "data-door-menu": door.shown }) },
     "./door-control": { useDoor: (officeId, doorState) => ({ shown: doorState, pending: false, error: props.doorError ?? null, choose() {} }) },
-    "./door-glyph": { DOOR_LOOK: realDoorLook },
-    "./room-headcount": loadComponent("src/components/office/room-headcount.ts"),
     "./invite-member-to-room-dialog": { InviteMemberToRoomDialog: passThrough },
     "./office-settings-dialog": { OfficeSettingsDialog: passThrough },
-    "@/components/ui/popover": { Popover: passThrough, PopoverTrigger: passThrough, PopoverContent: ({ children }) => React.createElement("div", { "data-popover": "" }, children) },
     ...stubs,
   });
   return renderToStaticMarkup(React.createElement(RoomToolbar, {
-    officeName: "Alex’s Office", officeDescription: null, officeId: "o1", workspaceId: "w1", workspaceSlug: "dev",
-    participantCount: 1, officeUnread: 0, handError: null, handsLine: null, chatOpenHere: false, onOpenChat() {},
-    layout: "wide", folds: false, unfolded: false, onUnfold() {}, faded: false, holdProps: {}, ...props,
+    officeName: "Alex’s Office", officeId: "o1", workspaceId: "w1", workspaceSlug: "dev",
+    officeUnread: 0, handError: null, handsLine: null, chatOpenHere: false, onOpenChat() {},
+    folds: false, unfolded: false, onUnfold() {}, ...props,
   }));
 }
 
@@ -2056,7 +2056,7 @@ function renderToolbar(props = {}, stubs = {}) {
 // this person may use; fails_when=an action goes missing or back to a band of its own, an icon loses its name, or
 // someone else's door or settings are offered; seam=static markup, dialogs stubbed; no_claim=who is allowed (page test)
 test("room toolbar: each action is an icon named on hover, and only yours are there", () => {
-  const all = renderToolbar({ liveDoor: "closed", liveOwnDoor: "closed", onWallpaper() {}, roomSetup: { office: {}, canDelete: false } });
+  const all = renderToolbar({ liveOwnDoor: "closed", onWallpaper() {}, roomSetup: { office: {}, canDelete: false } });
   assert.match(all, /data-door-menu="closed"/, "your door");
   for (const name of ["Ask someone in", "Chat", "Change wallpaper", "Room settings"]) {
     assert.match(all, new RegExp(`<button[^>]*aria-label="${name}"[^>]*><svg`), `${name} is an icon`);
@@ -2068,15 +2068,15 @@ test("room toolbar: each action is an icon named on hover, and only yours are th
   const bar = activeSource("src/components/office/office-room.tsx").split("data-office-controls")[1];
   for (const control of ["microphone", "camera", "leave"]) assert.ok(bar.includes(`data-call-control="${control}"`), `${control} is in the call bar`);
   assert.ok(!bar.includes("<RoomToolbar"));
-  const guest = renderToolbar({ liveDoor: "ask" });
+  const guest = renderToolbar();
   for (const absent of ["data-door-menu", "Change wallpaper", "Room settings"]) assert.ok(!guest.includes(absent), `no ${absent} for a guest`);
   assert.match(guest, /aria-label="Ask someone in"/);
 });
 
-// Value: protects=a shared screen gets the room: the toolbar shrinks to the chat and can be opened again;
-// fails_when=the whole toolbar covers a presentation, or a folded one has no way back;
+// Value: protects=on a phone the room's name keeps its place: the toolbar shrinks to the chat and can be opened again;
+// fails_when=a folded toolbar hides the chat or has no way back;
 // seam=static markup, folding is a class; no_claim=where it stands (browser)
-test("room toolbar: it folds while somebody presents", () => {
+test("room toolbar: it folds where there is no width for it", () => {
   const FOLDS = "group-data-[folded]/toolbar:hidden";
   const shown = (html, name) => !html.includes("data-folded") || !html.match(new RegExp(`<button[^>]*aria-label="${name}[^>]*>`))[0].includes(FOLDS);
   const open = renderToolbar();
@@ -2092,46 +2092,40 @@ test("room toolbar: it folds while somebody presents", () => {
   assert.match(again, /aria-label="Hide room controls"/);
 });
 
-// Value: protects=the room is named in the toolbar where it fits, with who is here and somebody else's door in words;
-// fails_when=the name is lost with the header band, is said twice, or the heading focus lands on is gone;
-// seam=static markup; no_claim=widths (browser)
-test("room toolbar: it carries the room's name where there is width for it", () => {
-  const wide = renderToolbar({ liveDoor: "ask", participantCount: 3 });
-  assert.match(wide, /<h2[^>]*data-room-name[^>]*tabindex="-1"[^>]*>Alex’s Office<\/h2>/);
-  assert.match(wide, />3 here</);
-  assert.match(wide, /class="[^"]*text-ask[^"]*"[^>]*>Knock first</, "somebody else's door, in its colour");
-  assert.ok(!renderToolbar({ liveDoor: "ask", liveOwnDoor: "ask" }).includes("Knock first"), "yours is on its button");
-  const described = renderToolbar({ officeDescription: "Standup at 10:00\nQuiet after 14:00" });
+// Value: protects=the room's own line at the top: its picture and name first, the toolbar after them, and what was
+// written about the room behind the name; fails_when=the logo or name goes missing, the toolbar leaves the header, or
+// the description takes a line of its own; seam=static markup; no_claim=height and sides (browser)
+test("room header: logo and name, then the toolbar", () => {
+  const { html } = renderHeader({ logo: { name: "Alex", seed: "u1", avatarUrl: "/alex.png" }, liveDoor: "ask", participantCount: 3, children: React.createElement("b", { "data-tools": "" }) });
+  assert.match(html, /^<header.*data-logo="Alex" data-seed="u1" data-photo="\/alex\.png".*<h2[^>]*data-room-name[^>]*tabindex="-1".*Alex’s Office.*3 here.*Knock first.*data-tools.*<\/header>$/s);
+  assert.match(html, /<header[^>]*class="[^"]*\bsticky\b/, "it stays when a tall room scrolls");
+  const described = renderHeader({ officeDescription: "Standup at 10:00\nQuiet after 14:00" }).html;
   assert.match(described, /<h2[^>]*data-room-name[^>]*><button/, "the name opens what was written about the room");
   assert.match(described, /data-popover="">.*Standup at 10:00\nQuiet after 14:00/s);
-  assert.ok(!renderToolbar({ layout: "band" }).includes("data-room-name"), "narrower, the slim header has it");
 });
 
-// Value: protects=a raised hand, a failed one and a door that would not change are said over the stage, take no room
-// from it, and stay up when the buttons fade; fails_when=they move the video, fade with the bar, or the live region is
-// only mounted with its first message; seam=static markup; no_claim=the two-minute lowering (use-raised-hand)
-test("room toolbar: hands and errors stand under the buttons and do not fade with them", () => {
-  const idle = renderToolbar({ faded: true });
+// Value: protects=a raised hand, a failed one and a door that would not change are said over the stage and take no room
+// from it; fails_when=they move the video or the live region is only mounted with its first message;
+// seam=static markup; no_claim=the two-minute lowering (use-raised-hand)
+test("room toolbar: hands and errors stand under the buttons", () => {
+  const idle = renderToolbar();
   assert.match(idle, /<p role="status" aria-live="polite" class="[^"]*empty:hidden[^"]*"><\/p>/);
-  const up = renderToolbar({ handsLine: "Sam raised a hand", faded: true });
-  assert.ok(up.indexOf("data-room-notices") > up.lastIndexOf("</button>"), "under the toolbar, outside the part that fades");
-  assert.match(up, /data-room-toolbar[^>]*opacity-0/);
+  const up = renderToolbar({ handsLine: "Sam raised a hand" });
+  assert.ok(up.indexOf("data-room-notices") > up.lastIndexOf("</button>"), "under the toolbar");
+  assert.match(up, /data-room-notices[^>]*class="[^"]*\babsolute\b/);
   const both = renderToolbar({ handsLine: "Sam raised a hand", handError: "Try again." });
   assert.match(both, /role="alert"[^>]*>Try again\.</);
   assert.ok(!both.includes("Sam raised a hand"), "the error takes the hands line's place");
-  assert.match(renderToolbar({ liveDoor: "open", liveOwnDoor: "open", doorError: "Could not change your door" }), /role="alert"[^>]*>Could not change your door</);
+  assert.match(renderToolbar({ liveOwnDoor: "open", doorError: "Could not change your door" }), /role="alert"[^>]*>Could not change your door</);
 });
 
-// Value: protects=on a phone, where nothing fades, the folded toolbar stands in the room's name band and never over a
-// shared screen; fails_when=it goes back over the stage, fades in the band, or the band's words run under it;
-// seam=rendered markup; no_claim=pixels, which e2e/room-layout.spec.ts looks at
-test("toolbar: folded in a narrow room, it moves into the name band", () => {
-  const folded = renderToolbar({ layout: "band", folds: true, faded: true });
-  assert.match(folded, /data-in-band/);
-  assert.doesNotMatch(folded, /opacity-0/, "it covers nothing there, so it stays");
-  for (const props of [{ layout: "band" }, { layout: "band", folds: true, unfolded: true }, { layout: "wide", folds: true }]) assert.doesNotMatch(renderToolbar(props), /data-in-band/);
-  assert.match(renderHeader({ holdsToolbar: true }).html, /pr-28/);
-  assert.doesNotMatch(renderHeader().html, /pr-28/);
+// Value: protects=the room's buttons are always there to press; fails_when=they fade while nobody moves, or fold because
+// somebody shares a screen; seam=source, since office-room.tsx cannot be rendered; no_claim=pixels (browser)
+test("room toolbar: it neither fades nor folds for a shared screen", () => {
+  assert.doesNotMatch(renderToolbar(), /opacity-0/);
+  const room = activeSource("src/components/office/office-room.tsx");
+  assert.equal(room.match(/useControlsIdle\(/g).length, 1, "only the call bar fades");
+  assert.doesNotMatch(room.match(/const folds = .*/)[0], /stageLayout/);
 });
 
 // Value: protects=the door is changed from the toolbar, each choice saying what it means, and the button says which it
@@ -2158,14 +2152,15 @@ test("door menu: three doors, what each means, and the button names yours", () =
   assert.deepEqual(chosen, ["ask"]);
 });
 
-// Value: protects=the room's name leaves the toolbar where there is no width for it, and a phone always keeps the row
-// its menu button stands in; fails_when=the toolbar is wider than the room, or the menu button covers somebody's tile;
-// seam=none; no_claim=that the width fits (browser)
-test("room layout: the name moves to a slim header in a narrow room", () => {
-  const { roomLayout } = loadComponent("src/components/office/use-room-layout.ts", React, {}, { "@/components/layout/nav-drawer": { useIsPhone: () => false } });
-  assert.equal(roomLayout(1100, false), "wide");
-  assert.equal(roomLayout(1100, true), "band", "the menu button needs somewhere to stand");
-  assert.equal(roomLayout(432, false), "band");
+// Value: protects=the name is never squeezed out by the buttons, and a wide room never hides one;
+// fails_when=a phone shows a row of buttons and no name, or a normal window folds; seam=none; no_claim=that it fits (browser)
+test("room toolbar: whether it folds depends on the room's width and its buttons", () => {
+  const { toolbarFolds } = loadComponent("src/components/office/use-toolbar-folds.ts", React, {}, {});
+  assert.equal(toolbarFolds(1100, 6), false);
+  assert.equal(toolbarFolds(375, 3), false, "a visitor's three buttons fit a phone");
+  assert.equal(toolbarFolds(432, 6), false, "all six fit between the sidebars of a 768px tablet");
+  assert.equal(toolbarFolds(375, 6), true);
+  assert.equal(toolbarFolds(320, 4), true);
 });
 
 // Value: protects=the door is named in visible words in somebody else's room, in the
@@ -2183,12 +2178,10 @@ test("room header: somebody else's door is a word on the page; your own is said 
     assert.ok(wordClasses.includes(needed), `the door word is ${needed} (got: ${wordClasses.join(" ")})`);
   }
   assert.ok(!other.html.includes("sr-only"), "and not duplicated into a screen-reader-only span");
-  assert.deepEqual(other.glyphs, [{ door: "ask", titled: false }], "the glyph carries no repeating title");
 
   const mine = renderHeader({ liveDoor: "closed", liveOwnDoor: "closed" });
   assert.match(mine.html, /<span class="sr-only">, shut<\/span>/, "your own door is named for screen readers");
   assert.ok(!/>Shut</.test(mine.html), "but not a second visible word beside the control");
-  assert.deepEqual(mine.glyphs, [], "nor a second glyph: the control already shows yours");
 
   const shared = renderHeader({});
   for (const word of Object.values(realDoorLook).map((d) => d.label)) {
@@ -2237,9 +2230,9 @@ test("room toolbar: the chat badge shows this room's unread, and aria-controls f
 // controls, and a short description was a dead button; seam=static markup, where no
 // ResizeObserver runs, is the unclipped render; no_claim=the overflow measurement itself
 // (it needs layout, so it is checked in the browser)
-test("room header: the description shares the title row and is a button only when cut off", () => {
+test("invite preview header: the description shares the title row and is a button only when cut off", () => {
   const long = "x".repeat(400);
-  const visitor = renderHeader({ officeDescription: long, liveDoor: "open" });
+  const visitor = renderHeader({ officeDescription: long, liveDoor: "open", previewState: "ready" });
   assert.ok(visitor.html.includes(long), "the description is the text you wrote");
   const tag = visitor.html.match(/<(\w+)[^>]*data-office-description[^>]*>/);
   assert.equal(tag[1], "span", "unmeasured (or fitting), it is text, not a control");
@@ -2248,8 +2241,8 @@ test("room header: the description shares the title row and is a button only whe
   assert.ok(!visitor.html.includes(`title="${long}"`), "no hover-only fallback standing in for the toggle");
   // One row: the name, the headcount and the description are siblings in the
   // same wrapping row, not paragraphs stacked under the h2.
-  const row = visitor.html.match(/<div class="([^"]*)"><h2/);
-  assert.ok(row, "the h2 opens a row of its own");
+  const row = visitor.html.match(/<div class="([^"]*)"><h1/);
+  assert.ok(row, "the h1 opens a row of its own");
   for (const needed of ["flex", "flex-wrap", "items-center"]) {
     assert.ok(row[1].split(/\s+/).includes(needed), `the title row is ${needed}`);
   }
@@ -2257,8 +2250,8 @@ test("room header: the description shares the title row and is a button only whe
   const header = visitor.html.match(/<header[^>]*data-office-header[^>]*class="([^"]*)"/)[1].split(/\s+/);
   assert.ok(header.includes("flex-wrap") && !header.some((c) => c.startsWith("sm:flex-")),
     `the header wraps by its own width (got: ${header.join(" ")})`);
-  // Shown in your own room too: `updateOffice` takes anyone's description, so it
-  // may be an instruction an admin left for the tenant, not a note they wrote.
+  // In the room itself it is behind the name, in your own room too: `updateOffice` takes anyone's
+  // description, so it may be an instruction an admin left for the tenant, not a note they wrote.
   const owner = renderHeader({ officeDescription: long, liveDoor: "open", liveOwnDoor: "open" });
   assert.ok(owner.html.includes(long), "a description on your own room is not hidden from you");
 
@@ -2266,7 +2259,7 @@ test("room header: the description shares the title row and is a button only whe
   // the toggle even when its words fit: rendered, a real button with its state,
   // so Enter and Space reach the layout it was written in. Being cut off by
   // width (measured after layout) takes the same branch.
-  const lines = renderHeader({ officeDescription: "Standup at 10:00\nQuiet after 14:00" }).html;
+  const lines = renderHeader({ officeDescription: "Standup at 10:00\nQuiet after 14:00", previewState: "ready" }).html;
   const toggle = lines.match(/<(\w+)[^>]*data-office-description[^>]*>/);
   assert.equal(toggle[1], "button", "a description with line breaks can be opened");
   assert.match(toggle[0], /type="button"/, "as a real button, so Enter and Space reach it");

@@ -1,3 +1,27 @@
+/* Either size is moved by its title bar; the keys in it keep their own cursor. */
+[data-radio-handle] { cursor: grab; user-select: none; touch-action: none; }
+[data-radio-handle]:active { cursor: grabbing; }
+[data-radio-handle] :is(.radio-key, .radio-vu-bank) { cursor: default; }
+.radio-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 26px;
+  color: inherit;
+  cursor: inherit;
+}
+.radio-grip svg { width: 14px; height: 16px; opacity: .7; }
+/* The big player, lifted out of the room. */
+section.radio-deck[data-radio-floating]:not(.radio-mini) {
+  position: fixed;
+  z-index: 32;
+  width: min(48rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  box-shadow: var(--case-lip, inset 0 1px 0 #ffffff25), var(--shadow-pop);
+}
 /* The floating face uses the same glass, keys and frequency analyser as the amp. */
 section.radio-deck.radio-mini {
   position: fixed;
@@ -27,11 +51,8 @@ section.radio-mini[data-radio-skin="studio-vu"] { padding-inline: 12px; }
   color: var(--ink);
   font-size: 13px;
   font-weight: 650;
-  cursor: grab;
-  user-select: none;
-  touch-action: none;
+  cursor: inherit;
 }
-.radio-mini-grip:active { cursor: grabbing; }
 .radio-mini-grip svg { width: 13px; height: 16px; color: var(--ink-3); }
 .radio-mini-grip::after {
   content: "";
@@ -67,7 +88,8 @@ section.radio-mini[data-radio-skin="studio-vu"] { padding-inline: 12px; }
 .radio-mini .radio-transport span, .radio-mini .radio-listen-label { display: none; }
 @media (pointer: coarse) {
   .radio-mini .radio-mini-grip, .radio-mini .radio-key, .radio-mini .radio-mini-body .radio-screen { min-height: 44px; }
-  .radio-mini .radio-key { min-width: 44px; }
+  .radio-mini .radio-key, .radio-grip { min-width: 44px; }
+  .radio-grip { min-height: 44px; }
 }
 @container radio (max-width: 25rem) {
   .radio-deck .radio-titlebar { gap: 3px; }

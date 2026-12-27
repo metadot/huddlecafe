@@ -200,7 +200,19 @@ test("a viewer can inspect a shared screen without leaving the stage or changing
   }
 });
 
-test("the toolbar folds into the corner for a shared screen, and opens again", async ({ page, browser, baseURL }) => {
+/** The header is one thin line: the room's picture and name at its left end, the toolbar at its right. */
+async function expectHeader(page: Page) {
+  const [header, name, toolbar, stage] = await Promise.all(["[data-office-header]", "[data-room-name]", "[data-room-toolbar]", "[data-office-stage]"]
+    .map(async (part) => (await page.locator(part).boundingBox())!));
+  // A little taller on a phone, where the button that opens the menu stands in it.
+  expect(header.height).toBeLessThan(page.viewportSize()!.width < 768 ? 60 : 52);
+  expect(name.x - header.x).toBeLessThan(110);
+  expect(toolbar.x).toBeGreaterThanOrEqual(name.x + name.width);
+  expect(header.x + header.width - (toolbar.x + toolbar.width)).toBeLessThan(12);
+  expect(stage.y, "nobody's picture is under it").toBeGreaterThanOrEqual(header.y + header.height);
+}
+
+test("the room's name and toolbar stay in one thin line at the top, also while a screen is shared", async ({ page, browser, baseURL }) => {
   const presenter = await browser.newPage({ baseURL });
   try {
     // Alex's own room has every button the toolbar can have, the door included.
@@ -216,37 +228,36 @@ test("the toolbar folds into the corner for a shared screen, and opens again", a
     });
     const toolbar = page.locator("[data-room-toolbar]");
     const invite = toolbar.getByRole("button", { name: "Ask someone in" });
-    // A dialog open while it folds: its own button is gone when it closes, so the arrow gets the focus.
-    await invite.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const everyButton = [/^Your door/, "Ask someone in", /^Chat/, "Radio", "Change wallpaper", "Room settings"];
+    const expectAll = async () => {
+      for (const name of everyButton) await expect(toolbar.getByRole("button", { name })).toBeVisible();
+      await expect(toolbar.getByRole("button", { name: /room controls$/ })).toHaveCount(0);
+    };
+    await expectHeader(page);
+    await expectAll();
     await presenter.locator("[data-office-controls]").getByRole("button", { name: "Share screen" }).press("Enter");
     await expect(page.locator("[data-stage-featured] video")).toBeVisible({ timeout: 30_000 });
+    await expectHeader(page);
+    await expectAll();
+    // The call bar fades when nobody moves. This one never does.
+    await page.mouse.move(400, 400);
+    await expect(page.locator("[data-office-controls]")).toHaveAttribute("data-idle", "", { timeout: 10_000 });
+    await expect(toolbar).toHaveCSS("opacity", "1");
+    // On the narrowest phone they do not fit beside the name, so they fold, also under an open dialog: its own
+    // button is gone when it closes, and the arrow gets the focus.
+    await invite.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 568 });
     await expect(toolbar.locator("[data-room-invite]")).toBeHidden();
     await page.keyboard.press("Escape");
-    await expect(toolbar.getByRole("button", { name: "Show room controls" })).toBeFocused();
-    // The call's own bar is another one, and keeps every button.
-    await expect(page.locator("[data-office-controls]").getByRole("button", { name: /^Turn (on|off) camera$/ })).toBeVisible();
-    // Folded, it is a corner at the top of the room.
-    const room = (await page.locator("[data-office-view]").boundingBox())!;
-    const corner = (await toolbar.boundingBox())!;
-    expect(corner.y - room.y).toBeLessThan(120);
-    expect(corner.width).toBeLessThan(120);
-    expect(room.x + room.width - (corner.x + corner.width)).toBeLessThan(40);
-    await toolbar.getByRole("button", { name: "Show room controls" }).press("Enter");
-    await expect(invite).toBeVisible();
-    // Open on the narrowest phone, it is one button wider than the screen has room for in a row.
-    const size = page.viewportSize()!;
-    await page.setViewportSize({ width: 320, height: 568 });
-    await expect(page.locator("[data-office-header]")).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: /^Your door/ })).toBeVisible();
-    await expect(toolbar.getByRole("button", { name: "Radio", exact: true })).toBeVisible();
+    const unfold = toolbar.getByRole("button", { name: "Show room controls" });
+    await expect(unfold).toBeFocused();
+    await expectHeader(page);
+    await unfold.press("Enter");
+    for (const name of everyButton) await expect(toolbar.getByRole("button", { name })).toBeVisible();
     await page.mouse.move(160, 300);
     await page.mouse.move(165, 305);
     await expect.poll(() => page.evaluate(BLOCKED)).toEqual([]);
-    await page.setViewportSize(size);
-    await presenter.locator("[data-office-controls]").getByRole("button", { name: "Stop sharing screen" }).press("Enter");
-    await expect(page.locator("[data-stage-featured]")).toHaveCount(0);
-    await expect(toolbar.getByRole("button", { name: /^(Show|Hide) room controls$/ })).toHaveCount(0);
   } finally {
     await presenter.close();
   }
@@ -289,6 +300,9 @@ for (const phone of PHONES) {
       for (const name of [/^(Unmute|Mute) microphone$/, "Microphone settings", /^Turn (on|off) camera$/, "Camera settings", "Share screen", "Raise your hand", "Leave office"]) {
         await expect(controls.getByRole("button", { name, exact: typeof name === "string" })).toBeVisible();
       }
+      await expectHeader(page);
+      // Five buttons beside the name need 380 pixels.
+      if (phone.width < 380) await page.getByRole("button", { name: "Show room controls" }).click();
       for (const name of ["Ask someone in", /^Chat/, "Radio"]) await expect(page.locator("[data-room-toolbar]").getByRole("button", { name })).toBeVisible();
       expect(await page.evaluate(BLOCKED)).toEqual([]);
       // Two bars: the room's at the top, the call's at the bottom.

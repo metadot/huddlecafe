@@ -328,9 +328,8 @@
   .chat-main:has([data-room-extras]) .chat-panel::before {
     display: none;
   }
-  [data-office-view]:has([data-room-extras]) [data-office-header] {
-    min-height: 44px;
-    padding-block: 4px;
+  [data-office-view]:has([data-room-extras]) [data-office-header] > :first-child {
+    min-height: 52px;
     padding-left: 62px;
   }
   [data-office-view]:has([data-room-extras]) [data-office-header] h2 {
