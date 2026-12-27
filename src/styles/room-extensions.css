@@ -98,16 +98,9 @@
   width: 100%;
   height: 100%;
 }
-.extension-scene .romeo-awake,
-.extension-scene .romeo-asleep,
-.extension-scene .romeo-upright,
 .extension-scene .romeo-flopped,
 .extension-scene .romeo-bedtime,
 .extension-scene .romeo-bed,
-.extension-scene .romeo-bellyup,
-.extension-scene .romeo-hat,
-.extension-scene .romeo-raised-paws,
-.extension-scene .romeo-content-smile,
 .extension-scene .romeo-front-pant,
 .extension-scene .romeo-yawn-mouth,
 .extension-scene .romeo-grumpy-brow,
@@ -115,21 +108,49 @@
 .extension-scene .romeo-tongue {
   display: none;
 }
+/* Poses crossfade rather than snap; visibility waits for the fade-out to finish. */
+.extension-scene .romeo-awake,
+.extension-scene .romeo-asleep,
+.extension-scene .romeo-upright,
+.extension-scene .romeo-bellyup,
+.extension-scene .romeo-raised-paws,
+.extension-scene .romeo-content-smile,
+.extension-scene .romeo-neutral-mouth {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 260ms ease-in-out,
+    visibility 0s linear 260ms;
+}
+.extension-scene .romeo-raised-paws,
+.extension-scene .romeo-content-smile,
+.extension-scene .romeo-neutral-mouth {
+  transition-duration: 160ms, 0s;
+  transition-delay: 0s, 160ms;
+}
 .extra-romeo[data-pose="sit"] .romeo-upright,
 .extra-romeo[data-pose="happy"] .romeo-upright,
 .extra-romeo[data-pose="surprise"] .romeo-upright,
 .extra-romeo[data-pose="surprise"] .romeo-raised-paws,
 .extra-romeo[data-pose="happy"] .romeo-content-smile,
+.extra-romeo:not([data-pose="happy"]) .romeo-neutral-mouth,
 .extra-romeo[data-pose="belly"] .romeo-bellyup,
 .extra-romeo[data-pose="sleep"] .romeo-asleep,
 .extra-romeo[data-pose="walk"] .romeo-awake {
-  display: inline;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
 }
-.extra-romeo[data-pose="happy"] .romeo-neutral-mouth {
-  display: none;
-}
-.extra-romeo .romeo-tail {
-  transform-origin: 32px 46px;
+@media (prefers-reduced-motion: reduce) {
+  .extension-scene .romeo-awake,
+  .extension-scene .romeo-asleep,
+  .extension-scene .romeo-upright,
+  .extension-scene .romeo-bellyup,
+  .extension-scene .romeo-raised-paws,
+  .extension-scene .romeo-content-smile,
+  .extension-scene .romeo-neutral-mouth {
+    transition: none;
+  }
 }
 .extension-failure {
   position: absolute;
@@ -331,7 +352,9 @@
   [data-office-view]:has([data-room-extras]) [data-call-tile] video {
     object-fit: contain;
   }
-  [data-office-view]:has([data-room-extras]) [data-call-tile] .cursor-pointer:hover {
+  [data-office-view]:has([data-room-extras])
+    [data-call-tile]
+    .cursor-pointer:hover {
     scale: 1;
   }
   [data-office-view]:has([data-room-extras]) [data-call-tile] .avatar-tint {
@@ -349,7 +372,9 @@
     min-width: 0;
     max-width: calc(100% - 160px);
   }
-  [data-office-view]:has([data-room-extras]) [data-featured-person] .avatar-tint {
+  [data-office-view]:has([data-room-extras])
+    [data-featured-person]
+    .avatar-tint {
     flex: none;
     width: 36px;
     height: 36px;
@@ -373,7 +398,8 @@
     white-space: nowrap;
     border: 0;
   }
-  [data-office-view]:has([data-room-extras]) :is([data-featured-strip], [data-stage-strip], [data-thumbnail-toggle]) {
+  [data-office-view]:has([data-room-extras])
+    :is([data-featured-strip], [data-stage-strip], [data-thumbnail-toggle]) {
     display: none;
   }
   .room-extras {

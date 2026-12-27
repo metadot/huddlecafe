@@ -507,3 +507,48 @@ test("running stopwatch display never rewinds on delayed polls but accepts a rea
   clock=anchorStopwatchClock(clock,reset,8000,3000);
   assert.equal(elapsedMs(reset,clock.serverNowMs),0,"authoritative reset may lower the display");
 });
+
+// Value: protects=Romeo on his back shows his own face, never the watermelon hat hidden in the
+// sitting head; fails_when=the belly pose clones another pose's head (a <use> copy escapes the page
+// CSS that hides the hats in some browsers) or a hat comes back into the artwork; why_new=the belly
+// pose showed a watermelon on his face; seam=the literal artwork and the three preview files read as
+// text; no_claim=how each browser paints it
+test("Romeo's artwork has no cloned parts or hats, and the belly pose draws its own head", () => {
+  const { ROMEO_SVG } = load("src/components/office/extensions/modules/romeo-art.ts");
+  const previews = ["belly", "sit", "sleep"].map((n) => readFileSync(`public/room-extensions/romeo-${n}.svg`, "utf8"));
+  for (const svg of [ROMEO_SVG, ...previews]) {
+    assert.doesNotMatch(svg, /<use\b/, "no <use> clones");
+    assert.doesNotMatch(svg, /romeo-hat|melon/, "no hats");
+  }
+  const belly = ROMEO_SVG.slice(ROMEO_SVG.indexOf('class="romeo-bellyup"'));
+  assert.match(belly, /class="romeo-belly-head"/);
+  assert.match(belly, /class="romeo-eye"/);
+});
+
+// Value: protects=room extras animate at an even pace; fails_when=frame timestamps that wobble by a
+// fraction of a millisecond make a 30 fps callback skip every other frame (a 20/30 fps stutter), or a
+// callback cannot ask for 60 fps while it moves; why_new=Romeo's walk looked jerky; seam=a fake frame
+// clock; no_claim=a real display's refresh rate
+test("scene scheduler keeps an even cadence under frame jitter and allows 60 fps on request", () => {
+  const { createSceneScheduler } = load("src/lib/room-extensions/scheduler.ts");
+  // Two seconds of frames from a display at `hz`, each timestamp wobbling by 0.3 ms.
+  const run = (ask, hz = 60) => {
+    let pending = null, calls = 0;
+    const s = createSceneScheduler({ request: (fn) => { pending = fn; return 1; }, cancel: () => { pending = null; } });
+    s.add(() => { calls++; return ask; }, () => {});
+    s.setActive(true);
+    for (let i = 0; i < hz * 2; i++) {
+      const fn = pending; pending = null;
+      fn?.(i * (1000 / hz) + (i % 2 ? -0.3 : 0.3));
+    }
+    s.dispose();
+    return calls;
+  };
+  assert.ok(run(undefined) >= 59, `30 fps by default, got ${run(undefined)} calls in 2 s`);
+  assert.ok(run(0) >= 119, `60 fps on request, got ${run(0)} calls in 2 s`);
+  for (const hz of [120, 144, 165, 240]) {
+    assert.ok(run(0, hz) <= 121, `never above 60 fps at ${hz} Hz, got ${run(0, hz)} calls in 2 s`);
+    assert.ok(run(undefined, hz) <= 61, `never above 30 fps at ${hz} Hz, got ${run(undefined, hz)} calls in 2 s`);
+    assert.ok(run(0, hz) >= 100, `close to 60 fps at ${hz} Hz, got ${run(0, hz)} calls in 2 s`);
+  }
+});
