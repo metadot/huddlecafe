@@ -19,6 +19,22 @@ whether the previous image still runs on the new database schema.
 - The supported setup is the Docker Compose stack in `PRODUCTION.md`. Other setups may
   work, but releases are not tested against them.
 
+## 0.3.6 (2026-12-27)
+
+### Changes
+
+- Give rooms wallpapers and a real screen for being alone in one
+- Open unread chats first, mute and disconnect people, and tune moving wallpapers
+- Give a room its own toolbar at the top, and its door a sound
+- Give Romeo his own face on his back, shaped legs and a smoother walk
+- Keep the radio playing while the floor lists rooms, and give CI's LiveKit one address
+- Give a room a thin header, and let Chikaboom Radio be dragged at any size
+- Give every room with a plain wall a moving wallpaper in a random colour
+
+### Upgrading
+
+run huddlecafe update to get the new version
+
 ## 0.3.5 (2026-12-19)
 
 ### Changes
