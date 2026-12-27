@@ -531,18 +531,24 @@ test("Romeo's artwork has no cloned parts or hats, and the belly pose draws its 
 // clock; no_claim=a real display's refresh rate
 test("scene scheduler keeps an even cadence under frame jitter and allows 60 fps on request", () => {
   const { createSceneScheduler } = load("src/lib/room-extensions/scheduler.ts");
-  const run = (ask) => {
+  // Two seconds of frames from a display at `hz`, each timestamp wobbling by 0.3 ms.
+  const run = (ask, hz = 60) => {
     let pending = null, calls = 0;
     const s = createSceneScheduler({ request: (fn) => { pending = fn; return 1; }, cancel: () => { pending = null; } });
     s.add(() => { calls++; return ask; }, () => {});
     s.setActive(true);
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < hz * 2; i++) {
       const fn = pending; pending = null;
-      fn?.(i * (1000 / 60) + (i % 2 ? -0.3 : 0.3));
+      fn?.(i * (1000 / hz) + (i % 2 ? -0.3 : 0.3));
     }
     s.dispose();
     return calls;
   };
   assert.ok(run(undefined) >= 59, `30 fps by default, got ${run(undefined)} calls in 2 s`);
   assert.ok(run(0) >= 119, `60 fps on request, got ${run(0)} calls in 2 s`);
+  for (const hz of [120, 144, 165, 240]) {
+    assert.ok(run(0, hz) <= 121, `never above 60 fps at ${hz} Hz, got ${run(0, hz)} calls in 2 s`);
+    assert.ok(run(undefined, hz) <= 61, `never above 30 fps at ${hz} Hz, got ${run(undefined, hz)} calls in 2 s`);
+    assert.ok(run(0, hz) >= 100, `close to 60 fps at ${hz} Hz, got ${run(0, hz)} calls in 2 s`);
+  }
 });
