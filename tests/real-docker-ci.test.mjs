@@ -101,3 +101,41 @@ test("free-port stops only the runner's own proxy, and fails when the port stays
   assert.equal(back.status, 1);
   assert.match(back.stderr, /FAIL: port 443 is still taken after stopping outbound-proxy/);
 });
+
+// Value: protects=the interrupted-update check kills the update at the step it names, and says why when it could not;
+// fails_when=a finished update (no journal) ends the job without a message, or another step is taken for the wanted
+// one; why_new=the job missed the short candidate step and stopped silently; seam=the script's function run with fake
+// host commands and a journal file; no_claim=how long the real step lasts (the CI job meets it)
+test("kill_unit_at_step kills at the named step, and says so when the operation finished first", (t) => {
+  const watcher = source.match(/^kill_unit_at_step\(\) \{\n[\s\S]*?^\}$/m)?.[0];
+  assert.ok(watcher, "the script defines kill_unit_at_step");
+  const run = (first, next) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "huddlecafe-ci-kill-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const journal = path.join(dir, "journal");
+    const log = path.join(dir, "log");
+    const entry = (step) => `${JSON.stringify({ op: "update", step, reached: step }, null, 2)}\n`;
+    if (first) writeFileSync(journal, entry(first));
+    if (next) writeFileSync(path.join(dir, "next"), entry(next));
+    const fake = (name, body) => writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    fake("sudo", 'exec "$@"');
+    fake("systemctl", `echo "systemctl $*" >> "${log}"`);
+    // Each look is followed by a sleep: the operation moves on (or finishes) there, so no timing is involved.
+    fake("sleep", `if [ -f "${dir}/next" ]; then mv "${dir}/next" "${journal}"; else rm -f "${journal}"; fi`);
+    const result = spawnSync("bash", ["-euo", "pipefail", "-c", `${watcher}\nkill_unit_at_step the-unit candidate "${journal}"`], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}` } });
+    return { ...result, did: existsSync(log) ? readFileSync(log, "utf8").trim() : "" };
+  };
+
+  for (const steps of [["candidate"], ["files", "candidate"]]) {
+    const killed = run(...steps);
+    assert.equal(killed.status, 0, killed.stderr);
+    assert.equal(killed.did, "systemctl kill --signal=KILL the-unit");
+  }
+
+  for (const [steps, last] of [[["files", "validate"], "validate"], [[], "none"]]) {
+    const missed = run(...steps);
+    assert.equal(missed.status, 1);
+    assert.equal(missed.did, "", "nothing is killed at another step");
+    assert.match(missed.stderr, new RegExp(`finished before it was seen at step candidate \\(last step seen: ${last}\\)`));
+  }
+});
