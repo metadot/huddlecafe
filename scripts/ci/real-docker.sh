@@ -416,6 +416,28 @@ step_interrupt_shim() {
 	journal_clear || fail "the journal is not clear"
 }
 
+# Kills unit $1 as soon as the journal says its operation is at step $2. The candidate step can last a quarter of a
+# second, so one root process watches, with nothing started per look but a 10 ms sleep. (Found by this job: a sudo
+# and a node per look missed the step, and reading the journal the finished update had removed ended the job
+# without a word.)
+kill_unit_at_step() {
+	# shellcheck disable=SC2016 # the inner shell expands these
+	sudo bash -c '
+		unit=$1 want=$2 journal=$3 last=none
+		pattern="\"step\": *\"([a-z-]+)\""
+		end=$((SECONDS + 60))
+		while [ "$SECONDS" -lt "$end" ]; do
+			text=""
+			{ IFS= read -r -d "" text < "$journal"; } 2>/dev/null
+			if [ -z "$text" ]; then echo "the operation finished before it was seen at step $want (last step seen: $last)" >&2; exit 1; fi
+			if [[ $text =~ $pattern ]]; then last=${BASH_REMATCH[1]}; fi
+			if [ "$last" = "$want" ]; then systemctl kill --signal=KILL "$unit"; exit; fi
+			sleep 0.01
+		done
+		echo "the operation never reached step $want (last step seen: $last)" >&2
+		exit 1' kill-unit-at-step "$1" "$2" "${3:-/etc/huddlecafe/journal}"
+}
+
 step_interrupt_unit() {
 	say "the update's own unit is killed: the next update reconciles it"
 	set_latest v0.2.6
@@ -423,17 +445,9 @@ step_interrupt_unit() {
 	sudo huddlecafe update --yes > "$WORK/killed.out" 2>&1 &
 	local first=$! unit
 	unit=$(wait_for_update_unit)
-	# Found in review: killed while the candidate is checked (before the commit), not after a guess at the timing.
-	local _ step=""
-	for _ in $(seq 1 240); do
-		step=$(sudo cat /etc/huddlecafe/journal 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).step)}catch{console.log("")}})')
-		[ "$step" != candidate ] || break
-		sleep 0.05
-	done
-	# Killed while Docker creates the candidate: Compose is part-way through a recreate, and the next start must
-	# clear what that leaves (found by this job: the rollback used to leave the app "Created").
-	[ "$step" = candidate ] || fail "the update never reached its candidate step (last step: ${step:-none})"
-	sudo systemctl kill --signal=KILL "$unit" || fail "could not kill $unit"
+	# Killed while Docker creates the candidate, before the commit: Compose is part-way through a recreate, and the
+	# next start must clear what that leaves (found by this job: the rollback used to leave the app "Created").
+	kill_unit_at_step "$unit" candidate || { cat "$WORK/killed.out"; fail "the update was not killed at its candidate step"; }
 	wait "$first" || true
 	# The unit's stop step removes the operation's container (its output is discarded, its work is not).
 	for _ in $(seq 1 20); do [ -z "$(sudo docker ps -aq --filter "name=^$unit\$")" ] && break; sleep 0.5; done
