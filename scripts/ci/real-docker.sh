@@ -7,9 +7,9 @@
 #
 #   scripts/ci/real-docker.sh <step>...
 #
-# Steps: images releases host install nightly update broken-update backup-restore
+# Steps: free-port images releases host install nightly update broken-update backup-restore
 # interrupt-shim interrupt-unit candidate-mail fresh-server restore-install (the main job, in
-# that order), or images releases host with INSTALL_TAG=v0.2.1, then install and
+# that order), or free-port images releases host with INSTALL_TAG=v0.2.1, then install and
 # update (the job that updates across two releases). Each checks what it did
 # and exits non-zero on the first surprise; `report` prints what a failed run
 # needs to be read.
@@ -121,6 +121,31 @@ wait_for_candidate() {
 		sleep 0.5
 	done
 	fail "no candidate answered"
+}
+
+# Some GitHub-hosted runners start with GitHub's own egress proxy, outbound-proxy, on 127.0.0.2:443
+# (actions/runner-images#15496). The installer rightly refuses a taken port 443, so the proxy is stopped here.
+# The runner's DNS sends api.github.com to that proxy, so DNS goes back to systemd-resolved first. Any other
+# program on the port is left for the installer to report.
+step_free_port() {
+	say "port 443: free of the runner's own proxy"
+	local listener _
+	listener=$(sudo ss -Hltnp 'sport = :443') || fail "could not list what listens on port 443"
+	case "$listener" in
+		*'"outbound-proxy"'*) printf '%s\n' "$listener" ;;
+		*) echo "outbound-proxy is not on port 443; nothing to stop"; return 0 ;;
+	esac
+	sudo ln -sfn /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+	sudo pkill -x dns-resolver || true
+	sudo pkill -x outbound-proxy || true
+	# It must stay stopped: something that starts it again would take the port back before the install.
+	for _ in 1 2 3 4 5; do
+		sleep 1
+		listener=$(sudo ss -Hltnp 'sport = :443') || fail "could not list what listens on port 443"
+	done
+	[ -z "$listener" ] || fail "port 443 is still taken after stopping outbound-proxy: $listener"
+	getent hosts api.github.com || fail "DNS does not answer after stopping outbound-proxy"
+	echo "stopped outbound-proxy; port 443 is free"
 }
 
 step_images() {
@@ -531,7 +556,7 @@ mkdir -p "$WORK"
 # Every step name is checked before any runs: a typo must not leave a half-run job.
 for step in "$@"; do
 	case "$step" in
-		images|releases|host|install|nightly|update|broken-update|backup-restore|interrupt-shim|interrupt-unit|candidate-mail|fresh-server|restore-install|report) ;;
+		free-port|images|releases|host|install|nightly|update|broken-update|backup-restore|interrupt-shim|interrupt-unit|candidate-mail|fresh-server|restore-install|report) ;;
 		*) fail "unknown step $step" ;;
 	esac
 done
