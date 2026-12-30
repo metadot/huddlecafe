@@ -133,8 +133,8 @@ function fixture(t) {
 
 test("catalog validates trusted ids, versions, strict configs and byte limits", () => {
   const c = loader()("src/lib/room-extensions/catalog.ts");
-  assert.equal(c.ROOM_EXTENSION_CATALOG.length, 5);
-  assert.equal(new Set(c.ROOM_EXTENSION_CATALOG.map((x) => x.id)).size, 5);
+  assert.equal(c.ROOM_EXTENSION_CATALOG.length, 6);
+  assert.equal(new Set(c.ROOM_EXTENSION_CATALOG.map((x) => x.id)).size, 6);
   const v = loader()("src/lib/room-extensions/validation.ts");
   assert.equal(
     v.validateSelections(
@@ -147,6 +147,7 @@ test("catalog validates trusted ids, versions, strict configs and byte limits", 
     { extensionId: "https://evil", configVersion: 1, config: {} },
     { extensionId: "romeo", configVersion: 2, config: {} },
     { extensionId: "romeo", configVersion: 1, config: { url: "x" } },
+    { extensionId: "marmalade", configVersion: 1, config: { url: "x" } },
     {
       extensionId: "romeo",
       configVersion: 1,
@@ -161,6 +162,19 @@ test("catalog validates trusted ids, versions, strict configs and byte limits", 
     ).success,
     false,
   );
+});
+
+// Value: protects=the cat can share a room with every existing extra; fails_when=the
+// catalog, validation or persistence drops a choice; why_new=a third pet fills the last
+// available slot; seam=settings action and SQLite read; no_claim=browser rendering
+test("Marmalade can be saved with Romeo and all the other room extras", async (t) => {
+  const f = fixture(t);
+  const ids = ["romeo", "marmalade", "mouse", "ants", "plant", "stopwatch"];
+  const saved = await f.actions.updateOffice("room", f.patch(ids));
+  assert.equal(saved.success, true, saved.error);
+  const { selections } = f.read().data;
+  assert.deepEqual(selections.filter(x => x.available).map(x => x.extensionId), ids);
+  assert.equal(selections[1].displayName, "Marmalade");
 });
 
 test("atomic settings preserve omitted fields and require frozen raw baselines", async (t) => {

@@ -6,84 +6,22 @@ type Mode = "sit" | "walk" | "stand" | "sleep" | "react";
 
 const TAU = Math.PI * 2;
 /** Where the paws meet the floor, in the artwork's 120×85 units. */
-const GROUND = 79;
-/** Walking speed in artwork units per second; the stride below is matched to it. */
+const GROUND = 82;
 const WALK_SPEED = 32;
-/** Fraction of each stride a paw spends planted, and how far it travels while planted. */
 const STANCE = 0.62;
-const REACH = 5;
+const REACH = 7;
 const STRIDE = (2 * REACH) / STANCE;
-const LIFT = 3.4;
-/** Paw centre sits this far above the floor so its pad just touches it. */
-const ANKLE = 1.7;
-/**
- * Three-bone legs. Hind: thigh → stifle (bends forward) → hock (bends back) → paw.
- * Front: upper arm → elbow (bends back) → wrist → short pastern → paw.
- * `angle` is how far the last bone leans forward from vertical when planted; `flex`
- * is how far it folds back mid-swing, so lifted paws tuck like a real dog's.
- * `radii` are the limb's thickness at each joint: a broad haunch or forearm tapering to a slim ankle.
- */
-const HIND = {
-  bones: [8, 8.6, 8],
-  angle: 14,
-  flex: -48,
-  bend: 1,
-  radii: [5.2, 3.3, 1.9, 1.75],
-  paw: [3.5, 1.85],
-};
-const FORE = {
-  bones: [8.5, 11.5, 5],
-  angle: 22,
-  flex: -78,
-  bend: -1,
-  radii: [4.3, 2.7, 2, 1.85],
-  paw: [3.4, 1.8],
-};
-/** A lateral walk: each hind paw is followed a quarter-stride later by the front paw on its side. */
+const LIFT = 4.5;
+
+// Only the width of a far leg changes with depth. All four paws share the floor.
+// Each hind paw leads the forepaw on the same side by a quarter stride.
 const LEGS = [
-  {
-    id: "far-hind",
-    hipX: 39,
-    hipY: 57,
-    rest: 1,
-    offset: 0.5,
-    ...HIND,
-    size: 0.9,
-  },
-  {
-    id: "far-front",
-    hipX: 77,
-    hipY: 54,
-    rest: -1,
-    offset: 0.75,
-    ...FORE,
-    size: 0.9,
-  },
-  { id: "near-hind", hipX: 34, hipY: 57, rest: 1, offset: 0, ...HIND, size: 1 },
-  {
-    id: "near-front",
-    hipX: 71,
-    hipY: 54,
-    rest: -1,
-    offset: 0.25,
-    ...FORE,
-    size: 1,
-  },
+  { id: "far-hind", hip: 41, rest: 40, offset: 0.5, hind: true, width: 0.9 },
+  { id: "far-front", hip: 78, rest: 79, offset: 0.25, hind: false, width: 0.9 },
+  { id: "near-hind", hip: 35, rest: 32, offset: 0, hind: true, width: 1 },
+  { id: "near-front", hip: 72, rest: 71, offset: 0.75, hind: false, width: 1 },
 ] as const;
 
-type Point = [number, number];
-/** A limb bone as a tapered capsule; every subpath winds the same way so they fill as one shape. */
-function capsule([x0, y0]: Point, r0: number, [x1, y1]: Point, r1: number) {
-  const length = Math.hypot(x1 - x0, y1 - y0) || 0.001;
-  const nx = -(y1 - y0) / length,
-    ny = (x1 - x0) / length;
-  const f = (n: number) => n.toFixed(2);
-  return (
-    `M${f(x0 + nx * r0)} ${f(y0 + ny * r0)}L${f(x1 + nx * r1)} ${f(y1 + ny * r1)}` +
-    `A${f(r1)} ${f(r1)} 0 0 0 ${f(x1 - nx * r1)} ${f(y1 - ny * r1)}` +
-    `L${f(x0 - nx * r0)} ${f(y0 - ny * r0)}A${f(r0)} ${f(r0)} 0 0 0 ${f(x0 + nx * r0)} ${f(y0 + ny * r0)}Z`
-  );
-}
 const TILTS = [0, 0, 0, -7, 6, -4, 3];
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -136,6 +74,7 @@ export function activate(host: ExtensionHost) {
       ...spec,
       outline: pet.querySelector(`.romeo-leg-outline[data-leg="${spec.id}"]`),
       fill: node.querySelector(".romeo-leg-fill"),
+      crease: node.querySelector(".romeo-leg-crease"),
       toes: node.querySelector(".romeo-leg-toes"),
     };
   });
@@ -149,59 +88,78 @@ export function activate(host: ExtensionHost) {
     if (pet.dataset.pose !== value) pet.dataset.pose = value;
   }
 
-  /**
-   * Places a leg with its paw at (fx, fy). `swing` (0–1) folds the last bone back as the paw lifts;
-   * the upper two bones are then solved so the stifle or elbow bends the way a dog's does.
-   */
+  // One continuous silhouette from the shoulder or haunch down around the
+  // toes. The outline sits behind the torso and its fill blends into the coat.
   function placeLeg(
     leg: (typeof legs)[number],
-    hipY: number,
-    fx: number,
-    fy: number,
-    swing = 0,
+    bob = 0,
+    reach = 0,
+    lift = 0,
+    fold = 0,
   ) {
-    const [upper, lower, last] = leg.bones.map((b) => b * leg.size);
-    const lean = ((leg.angle + leg.flex * swing) * Math.PI) / 180;
-    const ankle: Point = [fx, fy - ANKLE];
-    const joint: Point = [
-      ankle[0] - Math.sin(lean) * last,
-      ankle[1] - Math.cos(lean) * last,
-    ];
-    const dx = joint[0] - leg.hipX,
-      dy = joint[1] - hipY;
-    const reach = Math.min(
-      upper + lower - 0.01,
-      Math.max(Math.abs(upper - lower) + 0.01, Math.hypot(dx, dy)),
-    );
-    const ux = dx / reach,
-      uy = dy / reach;
-    const along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
-    const out = Math.sqrt(Math.max(0, upper * upper - along * along));
-    const knee: Point = [
-      leg.hipX + ux * along + uy * out * leg.bend,
-      hipY + uy * along - ux * out * leg.bend,
-    ];
-    const hip: Point = [leg.hipX, hipY];
-    const [r0, r1, r2, r3] = leg.radii.map((r) => r * leg.size);
-    const [rx, ry] = leg.paw.map((r) => r * leg.size);
-    // The paw rolls with the last bone: flat when planted, tipped toes-down as it lifts.
-    const tip = swing * 28;
-    const px = ankle[0] + 1.1 * leg.size,
-      py = ankle[1] + 0.15;
-    const paw =
-      `M${fixed(px - rx)} ${fixed(py)}A${fixed(rx)} ${fixed(ry)} ${fixed(tip)} 0 0 ${fixed(px + rx)} ${fixed(py)}` +
-      `A${fixed(rx)} ${fixed(ry)} ${fixed(tip)} 0 0 ${fixed(px - rx)} ${fixed(py)}Z`;
-    const d =
-      capsule(hip, r0, knee, r1) +
-      capsule(knee, r1, joint, r2) +
-      capsule(joint, r2, ankle, r3) +
-      paw;
+    const { hip, width: w } = leg;
+    const x = leg.rest + reach;
+    const floor = GROUND - lift;
+    const top = 49 - bob;
+    const point = (x: number, y: number) => `${fixed(x)} ${fixed(y)}`;
+    const paw = (dx: number, dy: number) => point(x + dx * w, floor - dy);
+    // Roll the heel up during recovery, then put the pad down flat.
+    const heel = 1.6 * fold;
+    const pad =
+      `C${paw(-2.7, 1 + heel)} ${paw(-2.6, heel)} ${paw(-0.8, heel)}` +
+      `Q${paw(1.8, 0)} ${paw(4.5, 0)}` +
+      `C${paw(6.6, 0)} ${paw(6, 3.4)} ${paw(3.5, 3.7)}` +
+      `Q${paw(2, 4)} ${paw(2.1, 5.5)}`;
+
+    let d: string;
+    if (leg.hind) {
+      // The stifle moves forward as the hock tucks back under the haunch.
+      const knee = hip + 2 + 0.48 * reach + 2 * fold;
+      const hock = leg.rest - 2 + 0.8 * reach - 2 * fold;
+      const h = 70 - 0.6 * lift;
+      d =
+        `M${point(hip - 7 * w, top)}` +
+        `C${point(hip - 9 * w, top + 7)} ${point(knee - 5 * w, 60 - 0.5 * lift)} ${point(knee - 6 * w, 63 - 0.5 * lift)}` +
+        `S${point(hock - 3 * w, h - 2)} ${point(hock - 2.5 * w, h + 1)}` +
+        `Q${point(x - 2 * w, h + 6)} ${paw(-2.3, 3 + heel)}` +
+        pad +
+        `Q${point(hock + 2 * w, h + 2)} ${point(hock + 3 * w, h)}` +
+        `C${point(knee, h - 4)} ${point(knee + 5 * w, 64 - 0.5 * lift)} ${point(knee + 5 * w, 59 - 0.5 * lift)}` +
+        `Q${point(knee + 5 * w, top - 2)} ${point(hip - 7 * w, top)}Z`;
+      if (leg.crease)
+        set(
+          leg.crease,
+          "d",
+          `M${point(hip + 3, top + 3)}Q${point(knee + 5, top + 4)} ${point(knee + 5, 59 - 0.5 * lift)}`,
+        );
+    } else {
+      // Keep the foreleg nearly straight under load. On lift the elbow
+      // draws back and the wrist comes forward while the paw hangs below.
+      const elbow = hip - 2 + 0.22 * reach - 2 * fold;
+      const wrist = x - 0.15 * reach + 3 * fold;
+      const h = floor - 9;
+      d =
+        `M${point(hip - 5 * w, top)}` +
+        `C${point(hip - 6 * w, top + 7)} ${point(elbow - 4 * w, 60 - lift)} ${point(elbow - 3.5 * w, 63 - lift)}` +
+        `S${point(wrist - 2.5 * w, h - 2)} ${point(wrist - 2.5 * w, h)}` +
+        `Q${point(wrist - 2.5 * w, h + 2)} ${paw(-2.3, 3 + heel)}` +
+        pad +
+        `Q${point(wrist + 2.5 * w, h + 2)} ${point(wrist + 2.5 * w, h)}` +
+        `C${point(wrist + 2.5 * w, h - 5)} ${point(elbow + 4 * w, 65 - lift)} ${point(elbow + 5 * w, 60 - lift)}` +
+        `S${point(hip + 8 * w, top - 4)} ${point(hip - 5 * w, top)}Z`;
+      if (leg.crease)
+        set(
+          leg.crease,
+          "d",
+          `M${point(hip - 1, top)}Q${point(elbow - 4, top + 4)} ${point(elbow - 3.5, 63 - lift)}`,
+        );
+    }
     set(leg.outline, "d", d);
     set(leg.fill, "d", d);
     set(
       leg.toes,
       "d",
-      `M${fixed(px + rx * 0.2)} ${fixed(py + ry * 0.1)}l.5 ${fixed(ry * 0.8)}M${fixed(px + rx * 0.62)} ${fixed(py - ry * 0.05)}l.45 ${fixed(ry * 0.8)}`,
+      `M${paw(1, 2)}q.8 .6 .6 1.8M${paw(3.2, 2)}q.8 .6 .6 1.8`,
     );
   }
 
@@ -272,7 +230,7 @@ export function activate(host: ExtensionHost) {
 
   pose("sit");
   // Give the walking rig real legs before its first frame, including under reduced motion.
-  for (const leg of legs) placeLeg(leg, leg.hipY, leg.hipX + leg.rest, GROUND);
+  for (const leg of legs) placeLeg(leg);
 
   host.listen(pet, "focus", () => {
     focused = true;
@@ -439,13 +397,7 @@ export function activate(host: ExtensionHost) {
             // Fold hardest just after lift-off, then reach the paw out flat to land.
             fold = Math.sin(Math.PI * Math.min(1, u * 1.25));
           }
-          placeLeg(
-            leg,
-            leg.hipY - bob,
-            leg.hipX + leg.rest + fx * stride,
-            GROUND - fy * stride,
-            fold * stride,
-          );
+          placeLeg(leg, bob, fx * stride, fy * stride, fold * stride);
         }
         set(parts.torso, "transform", `translate(0 ${fixed(-bob)})`);
         set(parts.fore, "transform", `translate(0 ${fixed(-bob * 1.15)})`);

@@ -2728,6 +2728,11 @@ test("a floor card wears its room's wallpaper and takes its mood", () => {
   const upload = dressed("upload:v1:210.64").card(titles.o1);
   assert.match(upload, /src="\/api\/offices\/o1\/wallpaper\?v=v1&amp;size=card"/);
   assert.match(upload, /--mood-h:210;--mood-c:0\.064/);
+  for (const card of [photo, upload]) {
+    assert.match(card, /<div aria-hidden="true" class="[^"]*\bblur-[^"]*"><img/, "only the background picture is blurred");
+  }
+  const occupied = dressed("photo:lake", { rooms: { "room-o1": [{ identity: "u9", name: "Visitor" }] } }).card(titles.o1);
+  assert.match(occupied, /<img[^>]*lake-card\.webp[^>]*><\/div><div data-in-room/, "faces sit outside the filtered layer");
   assert.match(dressed("motion:tide").card(titles.o1), /data-pattern-still="tide"/);
   // Nobody measured it: the picture, on the theme's own surface.
   const unmeasured = dressed("upload:v1").card(titles.o1);
@@ -2736,7 +2741,7 @@ test("a floor card wears its room's wallpaper and takes its mood", () => {
   for (const plain of [null, undefined, "photo:gone"]) {
     const card = dressed(plain).card(titles.o1);
     assert.match(card, /data-room-drawing/, "a plain wall shows the room's drawing");
-    assert.doesNotMatch(card, /--mood-h|<img/);
+    assert.doesNotMatch(card, /--mood-h|<img|blur-/);
   }
   // The poll's wallpaper wins, taking one down included.
   const live = dressed("photo:lake", { doors: { o1: { doorState: "open", wallpaper: "photo:beach" }, o2: { doorState: "ask", wallpaper: null } } });

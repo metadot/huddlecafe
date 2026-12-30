@@ -52,6 +52,27 @@
   right: 1%;
   width: 30%;
 }
+.extension-slot-marmalade {
+  left: 3%;
+  right: 3%;
+}
+.extension-scene:has(.extension-slot-plant) .extension-slot-marmalade {
+  left: 19%;
+}
+.extension-scene:has(.extension-slot-mouse) .extension-slot-marmalade {
+  right: 22%;
+}
+/* Leave each pet its own space even in the narrow catalog preview. */
+.extension-scene:has(.extension-slot-marmalade) .extension-slot-romeo {
+  left: 18%;
+  width: 31%;
+}
+.extension-scene:has(.extension-slot-romeo) .extension-slot-marmalade {
+  left: 50%;
+}
+.extension-scene:has(.extension-slot-marmalade) .extension-slot-mouse {
+  width: 21%;
+}
 .extension-slot-ants {
   left: 0;
   width: 100%;
@@ -70,6 +91,9 @@
   bottom: 4px;
   width: 72px;
   height: 46px;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: bottom;
 }
 .extra-ants {
   position: absolute;
@@ -77,7 +101,8 @@
   width: 146px;
   height: 15px;
 }
-.extra-romeo {
+.extra-romeo,
+.extra-marmalade {
   position: absolute;
   left: 0;
   bottom: 2px;
@@ -90,11 +115,28 @@
   cursor: pointer;
   pointer-events: auto;
 }
-.extra-romeo:focus-visible {
+.extra-marmalade {
+  /* A percentage of the free space stays in bounds as other extras come and go. */
+  left: var(--travel, 50%);
+  transform: translateX(calc(-1 * var(--travel, 50%)));
+  width: 108px;
+  max-width: min(100%, max(64px, 100% - 28px));
+  max-height: calc(100% - 4px);
+}
+.extra-marmalade[data-pose="walk"] .marmalade-rest,
+.extra-marmalade:not([data-pose="walk"]) .marmalade-walk {
+  display: none;
+}
+.extension-preview .extra-marmalade {
+  width: 90px;
+}
+.extra-romeo:focus-visible,
+.extra-marmalade:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: -2px;
 }
-.extra-romeo svg {
+.extra-romeo svg,
+.extra-marmalade svg {
   width: 100%;
   height: 100%;
 }

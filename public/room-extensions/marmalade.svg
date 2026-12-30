@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 94">
+  <title>Marmalade, an orange tabby</title>
+  <!-- The catalog shows the sitting cat. The room animates these same layers individually. -->
+  <ellipse id="shadow" cx="50" cy="87" rx="39" ry="4" fill="#412215" opacity=".15"/>
+  <g id="tail" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M57 75C78 82 82 70 78 60C68 37 90 34 92 48C93 53 88 56 84 53C94 73 81 91 56 86Z" fill="#ef8a30" stroke="#773c21" stroke-width="1.5"/>
+    <path d="M78 58Q82 55 86 59L87 64Q83 62 80 64ZM80 69Q84 68 87 71L85 76Q82 73 78 74ZM74 77Q77 79 78 83L73 85Q73 81 69 79Z" fill="#be5320"/>
+    <path d="M76.5 51C75 40 89 38 91.2 48C92 52 88 55 83.5 51Q80 49 76.5 51Z" fill="#fff2d4"/>
+  </g>
+  <g id="body" stroke="#773c21" stroke-linejoin="round" stroke-width="1.5">
+    <path d="M29 44Q24 52 24 61C12 66 14 81 21 82Q17 87 29 87H59Q71 87 67 82C74 81 76 66 64 61Q64 51 59 44Z" fill="#f79333"/>
+    <g stroke="none">
+      <path d="M23 62Q29 59 33 71Q33 85 26 85H62Q55 85 55 71Q59 59 65 62L59 48H29Z" fill="#df7127"/>
+      <path d="M25 61Q29 59 32 64L32 53L25 53ZM63 61Q59 59 56 64L56 53L63 53Z" fill="#bc521e"/>
+      <path d="M18 69Q20 65 22 65Q26 65 29 71Q23 68 18 69ZM17 75L17.5 72Q24 71 26 76ZM70 69Q68 65 66 65Q62 65 59 71Q65 68 70 69ZM71 75L70.5 72Q64 71 62 76Z" fill="#be5520"/>
+      <path d="M31 50Q30 57 34 61L32 62L36 66L38 83H50L52 66L56 62L54 61Q58 57 57 50Z" fill="#fff3d9"/>
+      <path d="M30 48Q44 53 58 48L57 53L53 52L48 56L47 54L42 57L37 53L31 55Z" fill="#f5d3a4"/>
+      <path d="M35 58L39 62L39 60L43 65M53 58L49 62L49 60L46 64M43 68L45 70L47 67" fill="none" stroke="#e7be86" stroke-width=".75"/>
+    </g>
+    <path d="M22 82Q24 80 29 81M66 82Q64 80 59 81" fill="none" stroke-width="1.1"/>
+  </g>
+  <g id="paw" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M30 61Q29 70 31 79C25 83 27 88 34 88H39Q44 88 42 81L40 67" fill="#ffa943" stroke="#773c21" stroke-width="1.4"/>
+    <path d="M30.6 66Q36 66 38 70L30.6 70ZM31 73Q37 72 39 76L31.4 77Z" fill="#cf5b20"/>
+    <path d="M31.6 79Q36 77 40.7 79C43 86 41 87.3 39 87.3H34Q24 87 31.6 79Z" fill="#fff6df"/>
+    <path d="M32 84L31.6 86.9M36 84.5V87" stroke="#c78d63" stroke-width="1"/>
+  </g>
+  <use href="#paw" transform="translate(88 0) scale(-1 1)"/>
+  <g transform="translate(44 31) scale(.91) translate(-44 -33)">
+  <g id="head" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19 27Q16 17 19 7Q20 4 23 6Q31 10 35 15Q44 12 53 15Q58 9 65 6Q68 4 69 7Q72 17 69 27Q73 34 70 40L73 40L67 45L69 46Q61 54 44 54Q27 54 19 46L21 45L15 40L18 40Q15 34 19 27Z" stroke="#773c21" stroke-width="1.35" fill="#ffa93e"/>
+    <path d="M22 24Q20 18 21 9Q26 12 31 17Q25 18 22 24ZM66 24Q68 18 67 9Q62 12 57 17Q63 18 66 24Z" fill="#ef8971" stroke="#bb572b" stroke-width="1.2"/>
+    <path d="M24 22L23 17L26 19L27 17L29 18ZM64 22L65 17L62 19L61 17L59 18Z" fill="#ffdeb2"/>
+    <path d="M19 28Q26 15 36 16Q42 14 52 16Q62 15 69 28Q61 20 53 22Q45 27 35 22Q26 20 19 28Z" fill="#ffbd56"/>
+    <!-- Forehead M, cheek bars and cream bib. -->
+    <path d="M33 16L37 15Q37 19 39 22Q42 19 42 14.5H46Q46 19 49 22Q51 19 51 15L55 16Q55 21 49 27Q45 24 44 20Q43 24 39 27Q33 21 33 16ZM18 30Q23 29 28 35Q20 32 17.8 34ZM18 37Q21 36 28 38L20 40ZM70 30Q65 29 60 35Q68 32 70.2 34ZM70 37Q67 36 60 38L68 40Z" fill="#bd571f"/>
+    <path d="M22 26Q27 20 33 21Q27 23 22 26ZM66 26Q61 20 55 21Q61 23 66 26ZM44 23Q40 30 44 35Q48 30 44 23Z" fill="#e58429"/>
+    <path d="M21 46Q29 46 33 41C37 37 40 39 44 34C48 39 51 37 55 41Q59 46 67 46Q60 53 44 53Q28 53 21 46Z" fill="#fff3d9"/>
+    <path d="M29 48Q36 51 41 48L44 49L47 48Q52 51 59 48Q53 53 44 53Q35 53 29 48Z" fill="#f3d6ad"/>
+    <path d="M44 41V44M38 45Q41 47 44 44Q47 47 50 45" fill="none" stroke="#643221" stroke-width="1.15"/>
+    <path d="M41 39Q44 38 47 39Q48 40 44 42Q40 40 41 39Z" stroke="#964630" stroke-width=".9" fill="#e37a67"/>
+    <path d="M34 42Q18 38 6 39M33 44Q17 43 8 48M34 46Q22 48 16 53M54 42Q70 38 82 39M55 44Q71 43 80 48M54 46Q66 48 72 53" fill="none" stroke="#77432d" stroke-width=".85"/>
+    <path d="M36 42h.3M37 44h.3M39 42h.3M52 42h-.3M51 44h-.3M49 42h-.3" stroke="#b47b4c" stroke-width="1"/>
+    <path d="M27 27Q30 24 34 25M61 27Q58 24 54 25" fill="none" stroke="#ffe39c" stroke-width="2.3"/>
+  </g>
+  <g id="eyes">
+    <g fill="#94b573" stroke="#4f2b20" stroke-width="1.25">
+      <path d="M27 31Q34 26 38 34.5Q29 41 27 31ZM61 31Q54 26 50 34.5Q59 41 61 31Z"/>
+    </g>
+    <g fill="#30231e">
+      <ellipse cx="33" cy="33" rx="2.55" ry="3.8"/>
+      <ellipse cx="55" cy="33" rx="2.55" ry="3.8"/>
+    </g>
+    <circle cx="31.8" cy="31.4" r="1.1" fill="#fff"/>
+    <circle cx="53.8" cy="31.4" r="1.1" fill="#fff"/>
+  </g>
+  </g>
+  <defs>
+    <!-- The side view shares the tabby's markings and white bib with the sitting pose. -->
+    <g id="plume">
+      <path d="M26 55C9 52 8 38 8.5 24L17.5 24C17 36 21 43 33 44" fill="#f39736" stroke="#773c21" stroke-width="1.3"/>
+      <path d="M9 30Q13 28 17 30L17.4 34Q13 33 9.2 35ZM10 40Q14 37 18.8 38L20.7 41Q16 41 12 45Z" fill="#bd571f"/>
+    </g>
+    <g id="tip" stroke-linecap="round">
+      <path d="M8.5 25C8 4 27 3 32 14C34 19 28 23 25 18C22 13 17 16 17.5 25" fill="#f39736" stroke="#773c21" stroke-width="1.3"/>
+      <path d="M9.2 21Q14 19 17 21L17.1 25Q13 23 9.2 25ZM12 14Q15 9 20 8L22 15Q19 15 18 18Z" fill="#bd571f"/>
+      <path d="M21 8Q28 7.5 31.4 14.3C33 19 28 21 25.5 17.6Q23.7 15 21 15Q23 11 21 8Z" fill="#fff1d6"/>
+    </g>
+    <g id="back">
+      <path d="M18 56C17 44 23 37 34 37C46 37 49 42 62 38L71 34L78 48C81 62 74 68 65 68Q53 70 38 65Q20 69 18 56Z" fill="#f69a37" stroke="#773c21" stroke-width="1.35"/>
+      <path d="M21 45C31 30 46 46 63 38Q53 47 37 42Q27 39 21 45Z" fill="#ffb951"/>
+      <path d="M32 64C46 56 52 68 64 58L68 49L77 48C81 64 70 68 61 67.5Q51 68 38 64Z" fill="#ffedcb"/>
+      <path d="M25 40Q28 38.5 31 38Q30 43 34 47Q28 46 25 40ZM35 37.7L41 38.4Q39 45 45 53Q36 49 35 37.7ZM46 39.4L52 40.2Q49 46 54 53Q46 49 46 39.4ZM57 40L62 38.8Q60 45 63 48Q57 47 57 40Z" fill="#bc531d"/>
+    </g>
+    <g id="profile" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M76 28Q81 21 88 17Q91 16 91 20L90 35Z" fill="#ea832e" stroke="#773c21" stroke-width="1.3"/>
+      <path d="M82 26L89 20L88 30Z" fill="#ef8971"/>
+      <path d="M57 33Q53 26 54 17Q54 14 57 15Q65 18 69 23Q77 21 84 25Q91 28 92 39L95 42Q95 50 87 53Q77 57 65 54L62 55L56 50L58 49L52 44L54 43Q52 38 57 33Z" fill="#ffa93e" stroke="#773c21" stroke-width="1.35"/>
+      <path d="M59 31Q56 25 57 18Q62 20 66 25Q62 27 59 31Z" fill="#ef8971" stroke="#bb572b" stroke-width="1"/>
+      <path d="M58 24L61 27L61 25L63 26L59 30Z" fill="#ffdeb2"/>
+      <path d="M60 34Q68 17 86 27Q80 25 76 30Q68 27 60 34Z" fill="#ffbd56"/>
+      <path d="M69 24L73 23.3Q72 26 75 29Q77 27 77 23.5L80 24Q79 28 81 30Q83 28 83 25.5L86 27Q85 31 81 34L77 28L74 33Q69 30 69 24ZM55 36Q62 34 68 40Q61 38 54 40ZM55 42Q63 40 68 44L59 46Z" fill="#bd571f"/>
+      <path d="M60 49Q69 50 75 45Q81 41 84 43L87 40L94.3 42Q95 51 84 53Q70 57 60 49Z" fill="#fff3d9"/>
+      <path d="M69 34Q73 31 77 33" fill="none" stroke="#ffe39c" stroke-width="1.9"/>
+      <path d="M69 38Q76 33 79 40Q72 46 69 38ZM87 38Q90 33 91 38L90 41Z" fill="#a5bc78" stroke="#522d20" stroke-width="1.15"/>
+      <ellipse cx="75.5" cy="39" rx="2.35" ry="3.15" fill="#32221b"/>
+      <ellipse cx="89.5" cy="38.3" rx="1.25" ry="2.5" fill="#32221b"/>
+      <circle cx="74.8" cy="37.8" r=".95" fill="white"/>
+      <circle cx="89.4" cy="37.3" r=".65" fill="white"/>
+      <path d="M89 44L89 46Q86 49 83 47M89 46Q91 48 93 46" stroke="#643221" stroke-width="1.05" fill="none"/>
+      <path d="M86 42Q88 41 91 42Q92 43 89 45Q86 44 86 42Z" fill="#e37a67" stroke="#964630" stroke-width=".85"/>
+      <path d="M80 45Q67 42 58 45M80 47Q66 47 60 52M81 49Q73 50 68 55M92 45L98 44M92 47L98 49" fill="none" stroke="#74402d" stroke-width=".8"/>
+      <path d="M81 44h.2M82 46h.2M80 48h.2" stroke="#b47b4c" stroke-width=".95"/>
+    </g>
+    <path id="haunch" d="M-6 -1Q0 -4 6 3Q0 0 -6 3ZM-4.5 5Q0 4 4 9Q-1 7 -4 8Z" fill="#bd571f"/>
+    <path id="foreleg" d="M-4 0Q0 2 4 0Q1 5 -3.5 3.5ZM-3 6Q0 7 3 6Q1 9 -2 9Z" fill="#bd571f"/>
+    <g id="sock">
+      <path d="M-3 -2Q-2 -4 -1 -3L0 -4L3 -2Q8 -1 7 2Q7 4 4 4H0Q-4 4 -3 -2Z" fill="currentColor"/>
+      <path d="M-3 -2Q-4 4 0 4H4Q7 4 7 2Q8 -1 3 -2" fill="none" stroke="#7e4327" stroke-linecap="round" stroke-width="1.2"/>
+      <path d="M4 1Q5 2 5 3.3M1 1.5Q2 2.5 2 3.3" stroke="#c48256" fill="none" stroke-linecap="round" stroke-width=".75"/>
+    </g>
+    <path id="smile" d="M28 35Q32 29 37 35M51 35Q56 29 60 35" fill="none" stroke="#522d20" stroke-width="2.2" stroke-linecap="round"/>
+    <path id="closed" d="M28 34Q32 38 37 34M51 34Q56 38 60 34" fill="none" stroke="#522d20" stroke-width="2" stroke-linecap="round"/>
+    <path id="heart" d="M82 27C79 24 71 19 75 14Q78 11 82 15Q86 11 89 14C93 19 85 25 82 27Z" fill="#f07370" stroke="#993932" stroke-width="1.3"/>
+    <g id="loaf">
+      <path d="M18 80C17 61 33 47 60 47C93 47 99 85 79 86H30Q18 86 18 80Z" fill="#fa9a37" stroke="#773c21" stroke-width="1.5"/>
+      <path d="M57 48H63Q60 58 63 66Q57 63 57 48ZM68 49L74 51Q70 55 70 62Q66 58 68 49ZM79 54L83 57Q78 59 77 66Q75 60 79 54Z" fill="#c5581d"/>
+    </g>
+    <g id="wrap">
+      <path d="M87 66C99 84 79 91 49 88C36 87 38 77 47 77Q76 81 78 71" fill="#ed8629" stroke="#773c21" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M49 78Q46 83 51 87Q37 87 42 80Q44 77 49 78Z" fill="#fff3d9"/>
+      <path d="M54 78.5L59 79Q57 82 60 88H55Q52 84 54 78.5ZM66 79L71 78Q70 82 74 87L69 88Q65 85 66 79ZM77 74Q79 78 86 79Q85 82 82 83Q77 83 74 77Z" fill="#be5520"/>
+    </g>
+  </defs>
+</svg>
