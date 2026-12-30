@@ -28,6 +28,110 @@ async function enterRoom(page: Page, user = "Admin", name?: string) {
   await expect(page.locator("[data-office-controls]")).toBeVisible({ timeout: 60_000 });
 }
 
+async function openPetPreview(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signIn(page, "/workspace/dev-workspace");
+  await page.getByRole("button", { name: "Settings for Admin’s Office" }).click();
+  await page.getByRole("button", { name: "Choose extensions" }).click();
+  const catalog = page.locator("[data-extension-catalog]");
+  await expect(catalog).toBeVisible();
+  const add = catalog.getByRole("button", { name: "Add Romeo" });
+  if (await add.isVisible()) await add.click();
+  return { catalog, dog: catalog.getByRole("button", { name: "Pet Romeo" }) };
+}
+
+// Value: protects=Romeo stands on all four paws; fails_when=the paws float above the
+// shadow or the far legs end higher; why_new=the side pose looked perched on bent
+// legs; seam=SVG geometry before the first stride; no_claim=individual animation frames
+test("Romeo's standing paws meet the same floor as his shadow", async ({ page }) => {
+  const { dog } = await openPetPreview(page);
+  const { floor, feet } = await dog.evaluate(button => ({
+    floor: Number(button.querySelector("svg > ellipse")!.getAttribute("cy")),
+    feet: [...button.querySelectorAll<SVGPathElement>(".romeo-leg-fill")].map(path => {
+      const box = path.getBBox();
+      return box.y + box.height;
+    }),
+  }));
+  expect(feet).toHaveLength(4);
+  for (const foot of feet) expect(foot).toBeCloseTo(floor, 1);
+});
+
+// Value: protects=Marmalade steps into his own tracks; fails_when=the hind paws
+// take short steps far behind the front prints; why_new=the old gait shuffled
+// even at full speed; seam=rendered paw positions; no_claim=artwork quality
+test("Marmalade's hind paw lands in the print left by the front paw", async ({ page }) => {
+  const { catalog } = await openPetPreview(page);
+  await catalog.getByRole("button", { name: "Remove Romeo" }).click();
+  const add = catalog.getByRole("button", { name: "Add Marmalade" });
+  if (await add.isVisible()) await add.click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const walking = catalog.locator('.extra-marmalade[data-pose="walk"]');
+  const printGap = await walking.evaluate(async cat => {
+    const [, , hind, front] = cat.querySelectorAll<SVGUseElement>('use[href$="#sock"]');
+    // Measure in screen space so sliding along with the body can't pass.
+    const view = cat.querySelector("svg")!.getScreenCTM()!;
+    // The sock origin is four units above the floor at y=88.
+    const ankleY = view.f + 84 * view.d;
+    const planted = (paw: SVGUseElement) => {
+      const { e, f } = paw.getScreenCTM()!;
+      return Math.abs(f - ankleY) < 0.1 ? e : null;
+    };
+    let frontPrint: number | null = null;
+    let lifted = false;
+    while (cat.getAttribute("data-pose") === "walk") {
+      await new Promise(requestAnimationFrame);
+      // Skip the turn out of the seated pose.
+      if (Math.abs(cat.getBoundingClientRect().x - view.e) < 7 * view.a) continue;
+      const x = planted(hind);
+      if (frontPrint === null) frontPrint = planted(front);
+      else if (x === null) lifted = true;
+      else if (lifted) return Math.abs(x - frontPrint) / view.a;
+    }
+    throw new Error("No complete step during the walk");
+  });
+  expect(printGap).toBeLessThan(4);
+});
+
+// Value: protects=both pets fit and respond independently in a room draft; fails_when=the cat
+// has no artwork, covers Romeo or cannot be petted by keyboard; why_new=two interactive pets
+// share the ledge; seam=the real chooser without saving; no_claim=shared room persistence
+test("Marmalade responds with reduced motion and can walk beside Romeo when motion is enabled", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const { catalog, dog } = await openPetPreview(page);
+  for (const name of ["Marmalade", "Field mouse", "Potted plant"]) {
+    const add = catalog.getByRole("button", { name: `Add ${name}` });
+    if (await add.isVisible()) await add.click();
+  }
+  const cat = catalog.getByRole("button", { name: "Pet Marmalade" });
+  await expect(cat).toBeVisible();
+  await expect(dog).toBeVisible();
+  await expect.poll(() => cat.locator("svg").evaluate(svg =>
+    (svg as SVGSVGElement).getBBox().width
+  )).toBeGreaterThan(0);
+  const left = (await dog.boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual((await cat.boundingBox())!.x);
+  await cat.press("Enter");
+  await expect(cat).toBeFocused();
+  await expect(catalog.getByText("Marmalade purrs.")).toBeAttached();
+  await expect(cat).toHaveAttribute("data-pose", "purr");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(cat).toHaveAttribute("data-pose", "sit");
+  const start = (await cat.boundingBox())!.x;
+  await catalog.locator('.extra-marmalade[data-pose="walk"]').waitFor({ timeout: 10000 });
+  await expect.poll(async () => Math.abs((await cat.boundingBox())!.x - start), {
+    timeout: 10000,
+  }).toBeGreaterThan(12);
+  const lane = (await catalog.locator(".extension-slot-marmalade").boundingBox())!;
+  const moved = (await cat.boundingBox())!;
+  expect(moved.x).toBeGreaterThanOrEqual(lane.x);
+  expect(moved.x + moved.width).toBeLessThanOrEqual(lane.x + lane.width);
+  await cat.press("Space");
+  await expect(cat).toHaveAttribute("data-pose", "purr");
+  await catalog.getByRole("button", { name: "Remove Marmalade" }).click();
+  await expect(cat).toHaveCount(0);
+  await expect(dog).toBeVisible();
+});
+
 for (const view of ["room chat", "direct messages"]) {
   test(`scrolling ${view} keeps the header and composer in place beside a taller column`, async ({ page }) => {
     if (view === "room chat") {

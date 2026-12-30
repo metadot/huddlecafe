@@ -9,7 +9,7 @@ export type ExtensionManifest = {
   slot: "companion" | "accessory" | "baseline" | "utility";
   preview: string;
 };
-export const CATALOG_BUILD = "room-extras-v1";
+export const CATALOG_BUILD = "room-extras-v2";
 export const MAX_SELECTIONS = 6;
 export const ROOM_EXTENSION_CATALOG: readonly ExtensionManifest[] = [
   {
@@ -21,6 +21,16 @@ export const ROOM_EXTENSION_CATALOG: readonly ExtensionManifest[] = [
     category: "Pet",
     slot: "companion",
     preview: "/room-extensions/romeo-sit.svg",
+  },
+  {
+    id: "marmalade",
+    formatVersion: 1,
+    configVersion: 1,
+    title: "Marmalade",
+    description: "An orange tabby who takes walks and kneads when you pet him.",
+    category: "Pet",
+    slot: "companion",
+    preview: "/room-extensions/marmalade.svg",
   },
   {
     id: "mouse",
