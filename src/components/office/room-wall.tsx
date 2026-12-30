@@ -47,7 +47,12 @@ export function RoomWall({ officeId, wallpaper: value, sign, door, lightsOff, pe
   const more = people.length - MOST_FACES;
   return (
     <div data-room-wall data-lights={lightsOff ? "off" : "on"} className="relative min-h-32 flex-1 overflow-hidden rounded-t-panel border-b border-line bg-canvas">
-      <div aria-hidden className={cn("absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none", lightsOff && "opacity-40 saturate-50")}>
+      <div aria-hidden className={cn(
+        "absolute transition-opacity duration-300 motion-reduce:transition-none",
+        // Extend photos past the clipped wall so the blur stays solid at the edges.
+        wallpaper?.kind === "photo" || wallpaper?.kind === "upload" ? "-inset-3 blur-xs" : "inset-0",
+        lightsOff && "opacity-40 saturate-50"
+      )}>
         {wallpaper?.kind === "motion" ? (
           <div className="absolute inset-0" style={patternGround(wallpaper.pattern, wallpaper.settings)}>
             <PatternStill pattern={wallpaper.pattern} settings={wallpaper.settings} width={160} height={64} />
