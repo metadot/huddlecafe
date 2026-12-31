@@ -24,7 +24,28 @@ const command = z.discriminatedUnion("action", [
 const reply = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const missing = () => reply({ error: "Recording is unavailable." }, 404);
 
-async function admitted(officeId: string, participantSid: string) {
+function readRoom(client: RoomServiceClient, room: string) {
+  return Promise.all([
+    roomOperation(() => client.listParticipants(room)),
+    roomOperation(() => client.listRooms([room])),
+  ]);
+}
+
+// The start/stop notification can wake every participant at once. Share only
+// the pending SDK calls, never a caller's permissions or a completed snapshot.
+const pendingReads = new Map<string, ReturnType<typeof readRoom>>();
+
+async function statusParticipant(client: RoomServiceClient, room: string, userId: string) {
+  let read = pendingReads.get(room);
+  if (!read) {
+    read = readRoom(client, room).finally(() => pendingReads.delete(room));
+    pendingReads.set(room, read);
+  }
+  const [participants, rooms] = await read;
+  return [participants.find((p) => p.identity === userId), rooms] as const;
+}
+
+async function admitted(officeId: string, participantSid: string, purpose: "status" | "command") {
   const user = await getCurrentUser();
   const config = meetingRecordingConfig();
   const livekit = getLiveKitServerConfig();
@@ -34,11 +55,11 @@ async function admitted(officeId: string, participantSid: string) {
   const room = getOfficeRoomName(officeId);
   const client = new RoomServiceClient(livekit.host, livekit.apiKey, livekit.apiSecret, { requestTimeout: 3 });
   try {
-    const [participant, rooms] = await Promise.all([
+    const [participant, rooms] = purpose === "status" ? await statusParticipant(client, room, user.id) : await Promise.all([
       roomOperation(() => client.getParticipant(room, user.id)),
       roomOperation(() => client.listRooms([room])),
     ]);
-    if (participant.sid !== participantSid || participant.state !== ParticipantInfo_State.ACTIVE || !rooms[0]?.sid) return null;
+    if (participant?.sid !== participantSid || participant.state !== ParticipantInfo_State.ACTIVE || !rooms[0]?.sid) return null;
     const fresh = officeAccess(db, user.id, officeId);
     if (!fresh?.access.can.call) return null;
     const canStart = fresh.access.can.admin || fresh.office.ownerId === user.id;
@@ -52,7 +73,7 @@ export async function GET(request: Request, { params }: Context) {
   const participant = sid.safeParse(new URL(request.url).searchParams.get("sid"));
   if (!participant.success) return missing();
   const { officeId } = await params;
-  const caller = await admitted(officeId, participant.data);
+  const caller = await admitted(officeId, participant.data, "status");
   if (!caller) return missing();
   const recording = officeRecording(officeId, caller.roomSid);
   if (!recording) return reply({ canStart: caller.canStart, recording: null });
@@ -73,7 +94,7 @@ export async function POST(request: Request, { params }: Context) {
   if (!parsed.success) return reply({ error: "Invalid recording request." }, 400);
   const { officeId } = await params;
   const input = parsed.data;
-  const caller = await admitted(officeId, input.sid);
+  const caller = await admitted(officeId, input.sid, "command");
   if (!caller) return missing();
   const recording = officeRecording(officeId, caller.roomSid);
   // The packet only wakes the browser's authenticated read. Polling covers

@@ -87,7 +87,9 @@ function RecordingControls({ officeId, roomName, workspaceSlug, sid, muted, host
             lastLive.current = null;
             setMenu("result");
           }
-          if (item?.state === "stopping" || (item?.state === "processing" && !item.playable)) delay = 500;
+          // LiveKit wakes us on start and stop. Keep a slower fallback while idle.
+          if (!item || item.state === "ready" || item.state === "failed" || item.state === "no_audio") delay = 10_000;
+          else if (item.state === "stopping" || (item.state === "processing" && !item.playable)) delay = 500;
           setState(next);
         } else if (!abort.signal.aborted && result.status === 404) {
           setState(null);

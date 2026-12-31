@@ -73,6 +73,8 @@ A worker running directly on the host can use a local Ollama model for optional 
 
 The recorder health check confirms that the model loaded and the app recently accepted the worker credential. To check audio, start a short test with two browsers. Have the second caller join after recording starts, verify the indicator, speak in both browsers and stop from the second browser. Check both speakers and playback in **Meeting recordings**. A member who missed the call should see neither the recording nor its transcript.
 
+With the worker dependencies installed, run `meeting-recorder/.venv/bin/python -m unittest discover -s meeting-recorder` to test lease renewal and cancellation without a model or a running app.
+
 For the automated development check, use a fresh seeded workspace with nobody else connected. Place two short, distinct synthetic speech samples named `admin.wav` and `alex.wav` in a directory outside the checkout. Chromium loops them as fake microphones. With the app and worker running, run the following.
 
 ```sh

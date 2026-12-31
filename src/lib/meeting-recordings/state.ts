@@ -8,7 +8,7 @@ import { RECORDING_MAX_MS, RECORDING_RETENTION_MS } from "./config";
 const ACTIVE = ["queued", "recording", "stopping", "processing"] as const;
 const START_TIMEOUT = 25_000;
 const CAPTURE_LEASE = 12_000;
-const PROCESS_LEASE = 3 * 60_000; // The recorder renews this every 30s during transcription.
+const PROCESS_LEASE = 3 * 60_000; // The recorder renews this every 5s during transcription.
 export type Recording = typeof meetingRecordings.$inferSelect;
 
 function active() {

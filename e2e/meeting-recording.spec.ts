@@ -127,7 +127,9 @@ test("the late caller sees and stops the recording and both speakers get a repla
     expect(await player.evaluate((node: HTMLAudioElement) => node.currentTime)).toBeGreaterThan(0);
     await alex.getByRole("link", { name: "Recording history" }).click();
     await expect(alex.getByRole("heading", { name: "Meeting recordings" })).toBeVisible();
-    const row = alex.getByRole("listitem").filter({ has: alex.locator(`a[href$="recording=${id}"]`) });
+    // The modal hides the list from assistive technology while the delete is
+    // in flight. Check that the actual row disappears after confirmation.
+    const row = alex.getByRole("listitem", { includeHidden: true }).filter({ has: alex.locator(`a[href$="recording=${id}"]`) });
     await expect(row).toContainText("Listen");
     await expectLocalTime(row.locator("time"), "Asia/Tokyo");
     await row.getByRole("button", { name: /Rename/ }).click();
@@ -145,6 +147,7 @@ test("the late caller sees and stops the recording and both speakers get a repla
     await expect(row).toBeVisible();
     await row.getByRole("button", { name: /Delete/ }).click();
     await confirm.getByRole("button", { name: "Delete recording" }).click();
+    await expect(confirm).toHaveCount(0);
     await expect(row).toHaveCount(0);
     expect((await admin.request.head(audio)).status()).toBe(404);
   } finally {

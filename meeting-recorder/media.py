@@ -14,7 +14,7 @@ from faster_whisper.vad import VadOptions, get_speech_timestamps
 RATE = 16_000
 
 
-def make_replay(path, tracks, duration):
+def make_replay(path, tracks, duration, cancelled):
     total = round(duration * RATE)
     with contextlib.ExitStack() as stack:
         inputs = [
@@ -26,6 +26,8 @@ def make_replay(path, tracks, duration):
         audio.layout = "mono"
         audio.bit_rate = 48_000
         for offset in range(0, total, RATE):
+            if cancelled.is_set():
+                return
             block = min(RATE, total - offset)
             mixed = np.zeros(block, dtype=np.int32)
             for start, source in inputs:
@@ -49,9 +51,11 @@ def load_model(model_path):
     return WhisperModel(str(model_path), device="cpu", compute_type="int8", cpu_threads=2, local_files_only=True)
 
 
-def transcribe(tracks, duration, model):
+def transcribe(tracks, duration, model, cancelled):
     segments = []
     for track in tracks:
+        if cancelled.is_set():
+            return None
         available = max(0, int((duration - track.offset) * RATE))
         if not available:
             continue
@@ -62,12 +66,16 @@ def transcribe(tracks, duration, model):
             samples, VadOptions(min_silence_duration_ms=1000, speech_pad_ms=220, max_speech_duration_s=25),
         )
         for clip in clips:
+            if cancelled.is_set():
+                return None
             offset = track.offset + clip["start"] / RATE
             decoded, _ = model.transcribe(
                 samples[clip["start"] : clip["end"]], beam_size=3,
                 vad_filter=False, condition_on_previous_text=False,
             )
             for line in decoded:
+                if cancelled.is_set():
+                    return None
                 start = offset + line.start
                 end = min(duration, track.offset + clip["end"] / RATE, offset + line.end)
                 text = line.text.strip()
@@ -84,7 +92,7 @@ def object_schema(properties):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-def summarize(transcript, speakers, model, port):
+async def summarize(transcript, speakers, model, port):
     text = {"type": "string"}
     nullable = {"type": ["string", "null"]}
     evidence = {"type": "array", "items": text, "minItems": 1, "maxItems": 3}
@@ -104,8 +112,8 @@ def summarize(transcript, speakers, model, port):
         "Omit suggestions, deferred choices and conditional offers. Cite up to three segment IDs "
         "per item. Set an unstated owner or due date to null and preserve stated due dates."
     )
-    with httpx.Client(timeout=180, trust_env=False) as client:
-        response = client.post(f"http://127.0.0.1:{port}/api/chat", json={
+    async with httpx.AsyncClient(timeout=180, trust_env=False) as client:
+        response = await client.post(f"http://127.0.0.1:{port}/api/chat", json={
             "model": model, "stream": False, "think": False, "format": schema,
             "options": {"temperature": 0, "num_predict": 1300, "num_ctx": 32768},
             "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": quotes}],

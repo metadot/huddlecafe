@@ -74,7 +74,7 @@ function world(sqlite) {
         constructor() {
           return new Proxy({}, {
             get: (_, method) => async (room) => {
-              if (method === "getParticipant") return { sid: "PA_fixture", state: 2 };
+              if (method === "getParticipant") return { sid: "PA_owner", state: 2 };
               if (method === "listRooms" && room?.length) return [{ sid: "RM_fixture" }];
               if (method !== "listParticipants") return [];
               if (room?.endsWith(bobRoom())) return [{ identity: `${people.bob.id}:tab`, tracks: [] }];
@@ -170,7 +170,7 @@ async function seed() {
     state: "ready", createdAt: Date.now(), expiresAt: later.getTime(),
   }).run();
   db.insert(schema.meetingRecordingParticipants).values({
-    recordingId: recording, participantSid: "PA_fixture", userId: people.owner.id, name: people.owner.name,
+    recordingId: recording, participantSid: "PA_owner", userId: people.owner.id, name: people.owner.name,
   }).run();
   db.insert(schema.meetingRecordingAudio).values({ recordingId: recording, audio: Buffer.from("0000ftyp01234567") }).run();
   const bobRoomMessage = db.select().from(schema.officeMessages).where(eq(schema.officeMessages.senderId, people.bob.id)).get().id;
@@ -306,10 +306,10 @@ const calls = [
   { name: "GET offices/[officeId]/wallpaper", need: "read", as: "bob", call: async (a, i, r) => ({ success: (await r["offices/[officeId]/wallpaper"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })).status === 200 }) },
   { name: "POST offices/[officeId]/wallpaper", need: "admin", call: (a, i, r) => hangPicture(i, r) },
   { name: "GET offices/[officeId]/extensions", need: "read", call: async (a, i, r) => answer(await r["offices/[officeId]/extensions"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })) },
-  { name: "GET offices/[officeId]/recording", need: "call", call: async (a, i, r) => answer(await r["offices/[officeId]/recording"].GET(get("/?sid=PA_fixture"), { params: Promise.resolve({ officeId: i.common }) })) },
+  { name: "GET offices/[officeId]/recording", need: "call", call: async (a, i, r) => answer(await r["offices/[officeId]/recording"].GET(get("/?sid=PA_owner"), { params: Promise.resolve({ officeId: i.common }) })) },
   { name: "POST offices/[officeId]/recording", need: "call", call: async (a, i, r) => {
     const result = await r["offices/[officeId]/recording"].POST(new Request("http://huddle.test", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", sid: "PA_fixture" }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", sid: "PA_owner" }),
     }), { params: Promise.resolve({ officeId: i.common }) });
     return { success: result.status === 201, status: result.status };
   } },

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 import time
 import wave
 from dataclasses import dataclass
@@ -192,20 +193,56 @@ async def record(client, job, livekit_url, folder):
 async def renew_processing(client, keys):
     # On small CPUs decoding a long meeting can take longer than one lease.
     while True:
-        await asyncio.sleep(30)
+        # A deleted job must free the worker before a new start times out (25s).
+        await asyncio.sleep(5)
         try:
             await command(client, "processing", **keys)
         except httpx.HTTPStatusError as error:
-            if error.response.status in (404, 409):
+            if error.response.status_code in (404, 409):
                 return
         except httpx.TransportError:
             # A transient network error still leaves time for the next renewal.
             pass
 
 
+async def save_recording(client, keys, folder, tracks, duration, speech_model, recap_model, recap_port, cancelled):
+    audio = folder / "recording.m4a"
+    await asyncio.to_thread(make_replay, audio, tracks, duration, cancelled)
+    metadata = {
+        **keys, "durationMs": round(duration * 1000),
+        "captured": sorted({track.speaker_sid for track in tracks}),
+    }
+    with audio.open("rb") as stream:
+        result = await client.post(
+            "api/meeting-recordings/worker", timeout=60,
+            data={"metadata": json.dumps({**metadata, "phase": "audio", "transcript": None, "recap": None})},
+            files={"audio": ("recording.m4a", stream, "audio/mp4")},
+        )
+    result.raise_for_status()
+    log.info("Saved recording %s", keys["id"])
+
+    transcript = None
+    recap = None
+    try:
+        transcript = await asyncio.to_thread(transcribe, tracks, duration, speech_model, cancelled)
+    except Exception:
+        log.warning("Speech recognition failed for recording %s", keys["id"])
+    if transcript and recap_model:
+        try:
+            speakers = {track.speaker_sid: track.speaker_name for track in tracks}
+            recap = await summarize(transcript, speakers, recap_model, recap_port)
+        except Exception:
+            log.warning("Recap generation failed for recording %s", keys["id"])
+    metadata.update(phase="transcript", transcript=transcript, recap=recap)
+    result = await client.post(
+        "api/meeting-recordings/worker", timeout=60,
+        files={"metadata": (None, json.dumps(metadata))},
+    )
+    result.raise_for_status()
+
+
 async def handle_job(client, job, livekit_url, speech_model, recap_model, recap_port):
     keys = {"id": job["id"], "lease": job["lease"]}
-    renewal = None
     try:
         with tempfile.TemporaryDirectory(prefix="huddlecafe-recording-") as temp:
             folder = Path(temp)
@@ -214,40 +251,20 @@ async def handle_job(client, job, livekit_url, speech_model, recap_model, recap_
                 await command(client, "no_audio", **keys)
                 return
             await command(client, "processing", **keys)
-            renewal = asyncio.create_task(renew_processing(client, keys))
-            audio = folder / "recording.m4a"
-            await asyncio.to_thread(make_replay, audio, tracks, duration)
-            metadata = {
-                **keys, "durationMs": round(duration * 1000),
-                "captured": sorted({track.speaker_sid for track in tracks}),
-            }
-            with audio.open("rb") as stream:
-                result = await client.post(
-                    "api/meeting-recordings/worker", timeout=60,
-                    data={"metadata": json.dumps({**metadata, "phase": "audio", "transcript": None, "recap": None})},
-                    files={"audio": ("recording.m4a", stream, "audio/mp4")},
-                )
-            result.raise_for_status()
-            log.info("Saved recording %s", job["id"])
-
-            transcript = None
-            recap = None
+            cancelled = threading.Event()
             try:
-                transcript = await asyncio.to_thread(transcribe, tracks, duration, speech_model)
-            except Exception:
-                log.warning("Speech recognition failed for recording %s", job["id"])
-            if transcript and recap_model:
-                try:
-                    speakers = {track.speaker_sid: track.speaker_name for track in tracks}
-                    recap = await asyncio.to_thread(summarize, transcript, speakers, recap_model, recap_port)
-                except Exception:
-                    log.warning("Recap generation failed for recording %s", job["id"])
-            metadata.update(phase="transcript", transcript=transcript, recap=recap)
-            result = await client.post(
-                "api/meeting-recordings/worker", timeout=60,
-                files={"metadata": (None, json.dumps(metadata))},
-            )
-            result.raise_for_status()
+                async with asyncio.TaskGroup() as group:
+                    renewal = group.create_task(renew_processing(client, keys))
+                    saving = group.create_task(save_recording(
+                        client, keys, folder, tracks, duration, speech_model, recap_model, recap_port, cancelled,
+                    ))
+                    # A lost lease cancels the upload or recap. A completed save ends renewal.
+                    _, pending = await asyncio.wait((renewal, saving), return_when=asyncio.FIRST_COMPLETED)
+                    for task in pending:
+                        task.cancel()
+            finally:
+                # Cancelling to_thread alone does not stop the encoder or decoder.
+                cancelled.set()
     except Exception as error:
         # Error messages from providers can contain tokens or meeting content.
         log.warning("Recording %s failed (%s)", job["id"], type(error).__name__)
@@ -255,10 +272,6 @@ async def handle_job(client, job, livekit_url, speech_model, recap_model, recap_
             await command(client, "fail", **keys)
         except httpx.HTTPError:
             pass
-    finally:
-        if renewal:
-            renewal.cancel()
-            await asyncio.gather(renewal, return_exceptions=True)
 
 
 async def main():

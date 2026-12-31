@@ -48,6 +48,7 @@ function fixture(t) {
   let roomSid = "RM_first";
   const sessions = new Map([["host", "PA_host"], ["guest", "PA_guest"], ["member", "PA_member"]]);
   const present = new Set(["host"]);
+  const reads = { rooms: 0, participants: 0 };
   let connected = true;
   const load = loader({
     "@/lib/db": { db },
@@ -60,8 +61,9 @@ function fixture(t) {
       RoomServiceClient: class {
         async getParticipant(room, user) { return { sid: sessions.get(user), state: connected
           ? livekit.ParticipantInfo_State.ACTIVE : livekit.ParticipantInfo_State.DISCONNECTED }; }
-        async listRooms() { return [{ sid: roomSid }]; }
+        async listRooms() { reads.rooms++; return [{ sid: roomSid }]; }
         async listParticipants() {
+          reads.participants++;
           return [...present].map((identity) => ({
             identity, sid: sessions.get(identity), state: livekit.ParticipantInfo_State.ACTIVE,
           }));
@@ -92,7 +94,10 @@ function fixture(t) {
     return worker.POST(new Request("http://local/worker", { method: "POST", headers: { Authorization: `Bearer ${SECRET}` }, body: form }));
   }
   const manage = () => load("src/actions/meeting-recordings.ts");
-  return { db, sqlite, schema, manage, send, workerCall, listen, save, state, present, disconnect: () => { connected = false; }, actor: (id) => { actor = id; }, room: (id) => { roomSid = id; } };
+  const status = (sid) => browser.GET(new Request(`http://local/status?sid=${sid}`), {
+    params: Promise.resolve({ officeId: "room" }),
+  });
+  return { db, sqlite, schema, manage, send, workerCall, listen, save, state, present, reads, status, disconnect: () => { connected = false; }, actor: (id) => { actor = id; }, room: (id) => { roomSid = id; } };
 }
 
 function jsonRequest(body, secret) {
@@ -173,6 +178,23 @@ test("revocation removes a microphone from the worker's next roster poll", async
   assert.deepEqual((await (await f.workerCall("poll", keys)).json()).participants, []);
   f.actor("guest");
   assert.equal((await f.send("stop", "PA_guest", id)).status, 404);
+});
+
+test("concurrent status reads share only the in-flight room lookup and check each caller", async (t) => {
+  const f = fixture(t);
+  f.present.add("guest");
+  const host = f.status("PA_host");
+  // Let the first request read its own identity before switching the fixture.
+  await Promise.resolve();
+  f.actor("guest");
+  const [owner, guest, wrong] = await Promise.all([host, f.status("PA_guest"), f.status("PA_host")]);
+  assert.deepEqual(await owner.json(), { canStart: true, recording: null });
+  assert.deepEqual(await guest.json(), { canStart: false, recording: null });
+  assert.equal(wrong.status, 404);
+  assert.deepEqual(f.reads, { rooms: 1, participants: 1 });
+  f.present.delete("guest");
+  assert.equal((await f.status("PA_guest")).status, 404, "a later poll must recheck presence");
+  assert.deepEqual(f.reads, { rooms: 2, participants: 2 });
 });
 
 test("a disconnected starter cannot start a recording with their last participant SID", async (t) => {
