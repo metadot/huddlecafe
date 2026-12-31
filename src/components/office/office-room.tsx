@@ -29,6 +29,7 @@ import { useCall, useCallHands, type CallRefusal } from "./call-provider";
 import { useKeyboardShortcuts } from "./keyboard-shortcuts";
 import { useControlsIdle } from "./use-controls-idle";
 import { RoomToolbar, type RoomSetup } from "./room-toolbar";
+import { useRecordingLauncher } from "./meeting-recording-notice";
 import { focusBack } from "./toolbar-button";
 import { useToolbarFolds } from "./use-toolbar-folds";
 import { useChatPanel } from "@/components/chat/chat-panel";
@@ -880,6 +881,7 @@ function RoomContent({
   // The meeting buttons fade while the person is still, and come back on a move.
   const controls = useControlsIdle();
   const [radioLauncherHost, setRadioLauncherHost] = useState<HTMLSpanElement | null>(null);
+  const recordingLauncherRef = useRecordingLauncher();
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
   const [thumbnailsHidden, setThumbnailsHidden] = useState(false);
   const [expandedShare, setExpandedShare] = useState(false);
@@ -940,8 +942,8 @@ function RoomContent({
   const ownTrack = allDisplayTracks.length === 1 && participants.length === 1 && callState === ConnectionState.Connected
     && allDisplayTracks[0].source === Track.Source.Camera && allDisplayTracks[0].participant.isLocal ? allDisplayTracks[0] : null;
 
-  // Ask someone in, chat and radio are everybody's; the door, the wallpaper and the settings are not.
-  const folds = useToolbarFolds(view, 3 + [liveOwnDoor, canSetWallpaper, roomSetup].filter(Boolean).length);
+  // Ask someone in, chat and radio are everybody's. Count only the other actions available here.
+  const folds = useToolbarFolds(view, 3 + [liveOwnDoor, recordingLauncherRef, canSetWallpaper, roomSetup].filter(Boolean).length);
   const [unfolded, setUnfolded] = useState(false);
   if (unfolded && !folds) setUnfolded(false);
 
@@ -1045,6 +1047,7 @@ function RoomContent({
           onOpenChat={(trigger) => chat.openOffice({ id: officeId, name: officeName, workspaceId }, trigger)}
           onWallpaper={chooseWallpaper}
           roomSetup={roomSetup}
+          recordingLauncherRef={recordingLauncherRef}
           radioLauncherRef={setRadioLauncherHost}
           handError={handError}
           handsLine={handsLine}

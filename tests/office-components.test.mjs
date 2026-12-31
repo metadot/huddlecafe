@@ -2074,6 +2074,15 @@ test("room toolbar: each action is an icon named on hover, and only yours are th
   assert.match(guest, /aria-label="Ask someone in"/);
 });
 
+test("room toolbar: recording sits between chat and radio, with space for a visible stop button when folded", () => {
+  const html = renderToolbar({ folds: true, recordingLauncherRef() {}, radioLauncherRef() {} });
+  const slot = html.match(/<span[^>]*data-recording-launcher[^>]*>/)?.[0];
+  assert.ok(slot, "the room toolbar has a recording launcher");
+  assert.ok(html.indexOf(slot) > html.indexOf("data-chat-office"));
+  assert.ok(!slot.includes("group-data-[folded]/toolbar:hidden"), "Stop stays visible");
+  assert.ok(!renderToolbar().includes("data-recording-launcher"), "absent outside the pilot workspace");
+});
+
 // Value: protects=on a phone the room's name keeps its place: the toolbar shrinks to the chat and can be opened again;
 // fails_when=a folded toolbar hides the chat or has no way back;
 // seam=static markup, folding is a class; no_claim=where it stands (browser)

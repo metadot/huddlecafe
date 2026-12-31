@@ -27,11 +27,13 @@ export interface RoomToolbarProps {
   /** Absent for someone who may not decorate this room. */
   onWallpaper?: (trigger: HTMLElement) => void;
   roomSetup?: RoomSetup;
+  /** Recording stays with a connected call, even while the toolbar is unmounted. */
+  recordingLauncherRef?: Ref<HTMLSpanElement>;
   /** Where the radio puts the button that opens and closes its player. */
   radioLauncherRef?: Ref<HTMLSpanElement>;
   handError: string | null;
   handsLine: string | null;
-  /** No width for every button beside the room's name, so they fold down to chat and the arrow that opens the rest. */
+  /** Chat, an active recording and the arrow stay in reach when the rest fold away. */
   folds: boolean;
   unfolded: boolean;
   onUnfold: (unfolded: boolean) => void;
@@ -40,7 +42,7 @@ export interface RoomToolbarProps {
 const NOTICE = "pointer-events-auto max-w-md rounded-row border border-line bg-surface px-3 py-2 text-sm font-medium shadow-pop empty:hidden";
 
 /**
- * What you can do with the room: its door, who to ask in, its chat, radio,
+ * What you can do with the room: its door, who to ask in, its chat, recording, radio,
  * wallpaper and settings, always in the header's right end (`room-header.tsx`).
  * Your own call (microphone, camera, screen, hand, leave) is another bar, along
  * the bottom of the room.
@@ -53,7 +55,7 @@ const NOTICE = "pointer-events-auto max-w-md rounded-row border border-line bg-s
  */
 export function RoomToolbar({
   officeName, officeId, workspaceId, workspaceSlug, liveOwnDoor, officeUnread, chatOpenHere, onOpenChat, onWallpaper,
-  roomSetup, radioLauncherRef, handError, handsLine, folds, unfolded, onUnfold,
+  roomSetup, recordingLauncherRef, radioLauncherRef, handError, handsLine, folds, unfolded, onUnfold,
 }: RoomToolbarProps) {
   const door = useDoor(officeId, liveOwnDoor ?? "open");
   const folded = folds && !unfolded;
@@ -96,6 +98,7 @@ export function RoomToolbar({
           */}
           {unread ? <span aria-hidden className="absolute right-0.5 top-0.5 rounded-xs bg-accent px-1 text-[11px] leading-4 tabular-nums text-accent-ink">{unread}</span> : null}
         </ToolbarButton>
+        {recordingLauncherRef ? <span data-recording-launcher={officeId} ref={recordingLauncherRef} className="contents" /> : null}
         {radioLauncherRef ? <span ref={radioLauncherRef} className={cn("contents", FOLDS)} /> : null}
         {onWallpaper ? <ToolbarButton label="Change wallpaper" className={FOLDS} onClick={(event) => onWallpaper(event.currentTarget)}><ImageIcon aria-hidden /></ToolbarButton> : null}
         {roomSetup ? (

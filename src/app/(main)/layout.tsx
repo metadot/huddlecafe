@@ -28,6 +28,8 @@ import { isInstanceAdmin } from "@/lib/instance-admins";
 import { readOnboarding } from "@/lib/onboarding";
 import { SelfOnboarding } from "@/components/workspace/onboarding-provider";
 import { InviteRecoveryProvider } from "@/components/workspace/invite-recovery-provider";
+import { MeetingRecordingProvider } from "@/components/office/meeting-recording-notice";
+import { meetingRecordingConfig } from "@/lib/meeting-recordings/config";
 
 export default async function MainLayout({
   children,
@@ -42,6 +44,8 @@ export default async function MainLayout({
 
   const workspaces = await getMyWorkspaces();
   const displayUser = { ...user, avatarUrl: resolvedAvatarUrl(user) };
+  const pilotId = meetingRecordingConfig()?.workspaceId;
+  const recordingWorkspaceId = workspaces.find(({ id }) => id === pilotId)?.id;
 
   return (
     <AppOriginProvider origin={appUrl()}>
@@ -76,14 +80,17 @@ export default async function MainLayout({
             {/* The public key is read per request, so keys can change without a rebuild. */}
             <PushNotifications publicKey={getPushConfig()?.publicKey ?? null} userId={user.id} />
             {/* Left Sidebar - Workspaces */}
-            <WorkspacesSidebar workspaces={workspaces} user={displayUser} canCreateWorkspace={offersWorkspaceCreation(db, user)} instanceAdmin={isInstanceAdmin(user)} />
+            <WorkspacesSidebar workspaces={workspaces} user={displayUser} canCreateWorkspace={offersWorkspaceCreation(db, user)}
+              instanceAdmin={isInstanceAdmin(user)} recordingWorkspaceId={recordingWorkspaceId} />
 
             {/* Main Content */}
             <main className="chat-main flex min-h-0 min-w-0 flex-1">
               {/* A tall room scrolls independently of the conversation beside it. */}
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
                 <SelfOnboarding initial={readOnboarding(db, user.id)} />
-                <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+                <MeetingRecordingProvider workspaceId={recordingWorkspaceId}>
+                  <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+                </MeetingRecordingProvider>
               </div>
               <ChatPanel />
             </main>

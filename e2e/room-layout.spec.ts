@@ -405,8 +405,12 @@ for (const phone of PHONES) {
         await expect(controls.getByRole("button", { name, exact: typeof name === "string" })).toBeVisible();
       }
       await expectHeader(page);
-      // Five buttons beside the name need 380 pixels.
-      if (phone.width < 380) await page.getByRole("button", { name: "Show room controls" }).click();
+      // The optional recording control adds one button to the five in this room.
+      const hasRecording = await page.locator("[data-recording-launcher]").count() > 0;
+      const unfold = page.getByRole("button", { name: "Show room controls" });
+      if (phone.width < (hasRecording ? 424 : 380)) await unfold.click();
+      else await expect(unfold).toHaveCount(0);
+      if (hasRecording) await expect(page.locator("[data-recording-launcher] button")).toBeVisible();
       for (const name of ["Ask someone in", /^Chat/, "Chikaboom Radio"]) await expect(page.locator("[data-room-toolbar]").getByRole("button", { name })).toBeVisible();
       expect(await page.evaluate(BLOCKED)).toEqual([]);
       // Two bars: the room's at the top, the call's at the bottom.

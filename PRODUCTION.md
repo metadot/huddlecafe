@@ -30,6 +30,8 @@ It asks for the two names, your email and your mail provider, waits until DNS po
 server, then prints a single-use sign-in link. [Install](docs/INSTALL.md) says what each step
 does and how to check the download first.
 
+For optional self-hosted microphone recording and transcription, see the [meeting recording pilot](docs/MEETING_RECORDINGS.md).
+
 Then, on the server:
 
 ```bash

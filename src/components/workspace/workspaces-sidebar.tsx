@@ -21,7 +21,7 @@ import { usePresence } from "@/components/presence/presence-provider";
 import { initials } from "@/lib/avatar";
 import { statusWords } from "@/lib/presence";
 import { workspacePath } from "@/lib/slug";
-import { Plus, UserPlus, MessageCircle, Home, Wrench } from "lucide-react";
+import { Plus, UserPlus, MessageCircle, Home, Wrench, AudioLines } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const subscribeToNothing = () => () => {};
@@ -33,9 +33,10 @@ interface WorkspacesSidebarProps {
   canCreateWorkspace: boolean;
   /** Whether the account menu offers Instance settings. */
   instanceAdmin?: boolean;
+  recordingWorkspaceId?: string;
 }
 
-export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instanceAdmin = false }: WorkspacesSidebarProps) {
+export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instanceAdmin = false, recordingWorkspaceId }: WorkspacesSidebarProps) {
   const pathname = usePathname();
   const [isJoinDialogOpen, setIsJoinDialogOpen] = useState(false);
   const chat = useChatPanel();
@@ -72,6 +73,8 @@ export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instan
   const messagesHref = currentWorkspace ? workspacePath(currentWorkspace.slug, "chat") : "/chat";
   const onHq = hqHref !== null && pathname === hqHref;
   const onDevTools = pathname === "/dev" || pathname.startsWith("/dev/");
+  const recordingsHref = currentWorkspace && currentWorkspace.id === recordingWorkspaceId
+    ? workspacePath(currentWorkspace.slug, "recordings") : null;
 
   return (
     <div
@@ -140,6 +143,19 @@ export function WorkspacesSidebar({ workspaces, user, canCreateWorkspace, instan
           <TooltipContent side="right" sideOffset={10} className={card}>Messages{chat.totalUnread ? ` · ${chat.totalUnread} unread` : ""}</TooltipContent>
         </Tooltip>
       </div>
+
+      {recordingsHref && <div className="px-3 pb-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link href={recordingsHref} aria-label="Meeting recordings"
+              aria-current={pathname === recordingsHref ? "page" : undefined}
+              className={cn(railItem, railItemLayout, pathname === recordingsHref ? "bg-raised text-ink" : "text-ink-2 hover:bg-raised-hover hover:text-ink")}>
+              <AudioLines aria-hidden className="h-[18px] w-[18px] shrink-0" />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10} className={card}>Meeting recordings</TooltipContent>
+        </Tooltip>
+      </div>}
 
       <div className="mx-3 h-px shrink-0 bg-line" />
 
