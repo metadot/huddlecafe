@@ -662,3 +662,15 @@ test("the retired radio flag does not block production startup or deployment", (
   const messages = [];
   assert.equal(startCheck(composeConfig(env).services.app.environment, message => messages.push(message)), true, messages.join("\n"));
 });
+
+test("recording requires its own worker credential and never prints the configured secret", () => {
+  const pilot = { ...real, MEETING_RECORDING_WORKSPACE_ID: "workspace" };
+  const secret = "unique-recording-test-secret-123456";
+  for (const value of ["", "short", " ".repeat(40), real.LIVEKIT_API_SECRET]) {
+    const result = runCheck(composeConfig({ ...pilot, MEETING_RECORDING_WORKER_SECRET: value }));
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /PROD_ENV_RECORDING_SECRET/);
+    if (value.trim()) assert.ok(!result.stderr.includes(value));
+  }
+  assert.equal(runCheck(composeConfig({ ...pilot, MEETING_RECORDING_WORKER_SECRET: secret })).status, 0);
+});

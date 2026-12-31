@@ -42,6 +42,7 @@ test("a candidate runs no mail sender and none of the data-changing workers", as
     "@/lib/wallpaper-files": { sweepWallpapers: async () => {} },
     "@/lib/livekit/eviction": { startCallAccessSweep: () => started.push("sweep") },
     "@/lib/livekit/workspace-effects": { startDeletedRoomRecovery: () => started.push("recovery") },
+    "@/lib/meeting-recordings/state": { startRecordingCleanup: () => started.push("recording cleanup") },
   })("src/instrumentation.ts");
   const saved = { runtime: process.env.NEXT_RUNTIME, candidate: process.env.HUDDLECAFE_CANDIDATE };
   t.after(() => {
@@ -59,7 +60,7 @@ test("a candidate runs no mail sender and none of the data-changing workers", as
   for (const value of ["", "0", "true"]) {
     process.env.HUDDLECAFE_CANDIDATE = value;
     await register();
-    assert.deepEqual(started.sort(), ["digest", "mail", "recovery", "sweep"], `HUDDLECAFE_CANDIDATE=${JSON.stringify(value)} is not a candidate`);
+    assert.deepEqual(started.sort(), ["digest", "mail", "recording cleanup", "recovery", "sweep"], `HUDDLECAFE_CANDIDATE=${JSON.stringify(value)} is not a candidate`);
     assert.equal(policies.pop(), refusalDigestPolicy);
     started.length = 0;
   }

@@ -31,7 +31,7 @@ import { parseAuthMetadata, readAuthMetadata } from "../src/lib/auth-metadata.mj
 import { getSmtpConfig, SmtpSettingsError, smtpWarnings } from "../src/lib/email/smtp-settings.mjs";
 
 // Anyone can read these in the public repository, so they are never a secret.
-const CREDENTIALS = ["LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "ADMIN_API_TOKEN", "ADMIN_API_READ_TOKEN", "WORKSPACE_SETTINGS_LINK_SECRET"];
+const CREDENTIALS = ["LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "ADMIN_API_TOKEN", "ADMIN_API_READ_TOKEN", "WORKSPACE_SETTINGS_LINK_SECRET", "MEETING_RECORDING_WORKER_SECRET"];
 // Each credential's development value from .env.example (the LiveKit pair is also
 // in livekit.yaml). tests/production-env.test.mjs reads them from .env.example.
 const DEVELOPMENT_VALUES = {
@@ -53,6 +53,8 @@ const LEGACY_URLS = [
 ];
 
 const FIXES = {
+  MEETING_RECORDING_WORKER_SECRET: "a dedicated value from openssl rand -hex 32",
+  MEETING_RECORDING_WORKSPACE_ID: "the ID of the workspace to enable recording in",
   LIVEKIT_API_KEY: 'echo "API$(openssl rand -hex 6)"',
   LIVEKIT_API_SECRET: "openssl rand -hex 32",
   ADMIN_API_TOKEN: "openssl rand -hex 32",
@@ -250,6 +252,13 @@ export function configProblems(values) {
     if (Number.isNaN(parseLimit(values[name]))) {
       problems.push({ name, code: "PROD_ENV_LIMIT", problem: `is not a whole number above zero (leave it empty for ${whenEmpty})` });
     }
+  }
+  const recordingSecret = values.MEETING_RECORDING_WORKER_SECRET;
+  if (clean(values.MEETING_RECORDING_WORKSPACE_ID) && !/^[!-~]{32,}$/.test(recordingSecret ?? "")) {
+    problems.push({ name: "MEETING_RECORDING_WORKER_SECRET", code: "PROD_ENV_RECORDING_SECRET", problem: "must contain at least 32 printable ASCII characters without spaces when recording is enabled" });
+  }
+  if (recordingSecret && CREDENTIALS.some((name) => name !== "MEETING_RECORDING_WORKER_SECRET" && values[name] === recordingSecret)) {
+    problems.push({ name: "MEETING_RECORDING_WORKER_SECRET", code: "PROD_ENV_RECORDING_SECRET", problem: "must be a separate credential" });
   }
   for (const name of ["ADMIN_API_TOKEN", "ADMIN_API_READ_TOKEN"]) {
     if (values[name] && [...values[name]].length < 32) problems.push({ name, code: `PROD_ENV_${name}`, problem: "must contain at least 32 characters" });

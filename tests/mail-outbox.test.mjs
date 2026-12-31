@@ -253,12 +253,14 @@ test("the server starts mail and call-access workers on Node, and not on the edg
   const smtpTransport = async () => {};
   const started = [];
   let sweeps = 0;
+  let recordingCleanups = 0;
   const { register } = loader({
     "@/lib/db": { db },
     "@/lib/mail/outbox": { startMailSender: (store, send) => { started.push([store, send]); } },
     "@/lib/mail/refusal-digest": { refusalDigestPolicy() {}, startRefusalDigestWorker() {} },
     "@/lib/email": { smtpTransport },
     "@/lib/livekit/eviction": { startCallAccessSweep: () => { sweeps++; } },
+    "@/lib/meeting-recordings/state": { startRecordingCleanup: () => { recordingCleanups++; } },
   })("src/instrumentation.ts");
   const previous = process.env.NEXT_RUNTIME;
   t.after(() => {
@@ -269,10 +271,12 @@ test("the server starts mail and call-access workers on Node, and not on the edg
   await register();
   assert.equal(started.length, 0, "the edge runtime has no database and no SMTP");
   assert.equal(sweeps, 0, "the edge runtime starts no call sweep");
+  assert.equal(recordingCleanups, 0);
   process.env.NEXT_RUNTIME = "nodejs";
   await register();
   assert.equal(started.length, 1);
   assert.equal(sweeps, 1);
+  assert.equal(recordingCleanups, 1);
   assert.equal(started[0][0], db);
   assert.equal(started[0][1], smtpTransport);
 });
