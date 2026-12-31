@@ -25,6 +25,7 @@ const PUBLIC_ROUTES = {
   ...Object.fromEntries(["src/app/api/admin/route.ts", "src/app/api/admin/[...path]/route.ts"].map(file => [file, Object.fromEntries(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].map(method => [method, "private bearer authentication in handleAdminRequest; real adapters tested in admin-api.test.mjs"]))])),
   "src/app/api/health/route.ts": { GET: "the liveness probe" },
   "src/app/api/auth/verify/route.ts": { POST: "signing in ends here" },
+  "src/app/api/meeting-recordings/worker/route.ts": { POST: "private recorder bearer and lease authentication in meeting-recordings.test.mjs" },
 };
 
 // Value: protects=no server action answers a caller it has not identified; fails_when=an exported

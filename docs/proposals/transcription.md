@@ -4,6 +4,9 @@
 > promised. It records one design so the discussion can start from it; the
 > roadmap is [TODOS.md](../../TODOS.md).
 
+The [meeting recording pilot](../MEETING_RECORDINGS.md) captures microphone
+audio with an in-call recording indicator and transcribes the saved recording after the call.
+
 ## Goal
 
 Let people in an office room turn on live voice-to-text. While it is on,

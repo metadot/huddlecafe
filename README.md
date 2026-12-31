@@ -109,6 +109,7 @@ pnpm 12.14.0, Docker with Compose 2.17 or later, and Make: `xcode-select --insta
 - [docs/RELEASING.md](docs/RELEASING.md): how a version tag publishes the images and release assets
 - [docs/CLI.md](docs/CLI.md): the `huddlecafe` server command, its commands, `--json` result and exit codes
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): what each `HC_*` error code from the `huddlecafe` command means
+- [Meeting recording pilot](docs/MEETING_RECORDINGS.md) covers audio capture, private replay and transcription.
 - [docs/proposals/transcription.md](docs/proposals/transcription.md): self-hosted transcription, a proposal and not committed work
 - [docs/proposals/connection-test.md](docs/proposals/connection-test.md): measurements behind the browser connection test on `/admin` (**Calls from your network**), and what the build changed
 

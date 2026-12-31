@@ -1,4 +1,4 @@
-import { foreignKey, sqliteTable, text, integer, primaryKey, index, uniqueIndex, check, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { blob, foreignKey, sqliteTable, text, integer, primaryKey, index, uniqueIndex, check, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 import { randomWallpaper } from "../wallpapers";
 
@@ -467,6 +467,47 @@ export const officeStopwatches = sqliteTable("office_stopwatches", {
   check("stopwatch_only", sql`${t.extensionId} = 'stopwatch'`),
   check("stopwatch_nonnegative", sql`${t.accumulatedMs} >= 0 AND ${t.revision} >= 0 AND (${t.startedAtMs} IS NULL OR ${t.startedAtMs} >= 0)`),
 ]);
+
+export const meetingRecordings = sqliteTable("meeting_recordings", {
+  id: text("id").primaryKey(),
+  officeId: text("office_id").notNull().references(() => offices.id, { onDelete: "cascade" }),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  roomSid: text("room_sid").notNull(),
+  starterId: text("starter_id").references(() => users.id, { onDelete: "set null" }),
+  state: text("state", { enum: ["queued", "recording", "stopping", "processing", "ready", "failed", "no_audio"] }).notNull(),
+  lease: text("lease"),
+  deadline: integer("deadline"),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  // Committed with the audio. Playback can start while the transcript is still processing.
+  durationMs: integer("duration_ms"),
+  transcript: text("transcript"),
+  recap: text("recap"),
+}, (t) => [
+  // All nonterminal states consume the same slot, even between capture and decoding.
+  uniqueIndex("meeting_recordings_active").on(sql`(1)`).where(sql`${t.state} in ('queued', 'recording', 'stopping', 'processing')`),
+  index("meeting_recordings_office").on(t.officeId, t.createdAt),
+  index("meeting_recordings_workspace").on(t.workspaceId, t.createdAt),
+  index("meeting_recordings_expiry").on(t.expiresAt),
+]);
+
+export const meetingRecordingParticipants = sqliteTable("meeting_recording_participants", {
+  recordingId: text("recording_id").notNull().references(() => meetingRecordings.id, { onDelete: "cascade" }),
+  participantSid: text("participant_sid").notNull(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.recordingId, t.participantSid] }),
+  index("meeting_recording_participants_user").on(t.userId, t.recordingId),
+]);
+
+// Media and its access record commit together. List and status queries never
+// select the blob, and expiry or deletion removes it with the recording.
+export const meetingRecordingAudio = sqliteTable("meeting_recording_audio", {
+  recordingId: text("recording_id").primaryKey().references(() => meetingRecordings.id, { onDelete: "cascade" }),
+  audio: blob("audio", { mode: "buffer" }).notNull(),
+});
 
 /**
  * A knock on a personal office whose door is set to ask first. The tenant

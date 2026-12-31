@@ -63,6 +63,7 @@ export function getOfficeRoomName(officeId: string): string {
 
 /** LiveKit data topic for app-level session messages (never used for chat). */
 export const OFFICE_SESSION_TOPIC = "dropin.office-session";
+export const MEETING_RECORDING_TOPIC = "huddlecafe.meeting-recording";
 
 /**
  * What the server tells one session: it ended because the user joined

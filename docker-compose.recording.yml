@@ -1,0 +1,29 @@
+# Optional overlay for source installs. Start alongside docker-compose.production.yml
+# or the dev services (see docs/MEETING_RECORDINGS.md). No host ports or API keys.
+services:
+  recorder:
+    build: ./meeting-recorder
+    environment:
+      MEETING_RECORDING_WORKER_SECRET: ${MEETING_RECORDING_WORKER_SECRET:?Set a dedicated recording worker secret}
+      MEETING_RECORDING_APP_URL: ${MEETING_RECORDING_APP_URL:-http://app:3000}
+      MEETING_RECORDING_LIVEKIT_URL: ${MEETING_RECORDING_LIVEKIT_URL:-ws://livekit:7880}
+      MEETING_WHISPER_MODEL: /model
+      MEETING_RECORDING_HEALTH_FILE: /tmp/last-contact
+    volumes:
+      - type: bind
+        source: ${MEETING_WHISPER_MODEL:?Set the local Whisper model directory}
+        target: /model
+        read_only: true
+        bind:
+          create_host_path: false
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time,sys; sys.exit(time.time() - os.stat('/tmp/last-contact').st_mtime > 90)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+    restart: unless-stopped

@@ -42,3 +42,6 @@ docker-compose.yml
 README.md
 docs/
 
+# Local workspaces, recorder virtualenvs and development models
+.context
+meeting-recorder

@@ -11,6 +11,7 @@ test("Node startup composes digest admission with the outbox and starts the boun
     "@/lib/livekit/eviction": { startCallAccessSweep() {} },
     "@/lib/wallpaper-files": { sweepWallpapers: async () => {} },
     "@/lib/livekit/workspace-effects": { startDeletedRoomRecovery() {} },
+    "@/lib/meeting-recordings/state": { startRecordingCleanup() {} },
   })("src/instrumentation.ts");
   const previous = process.env.NEXT_RUNTIME;
   t.after(() => { if (previous === undefined) delete process.env.NEXT_RUNTIME; else process.env.NEXT_RUNTIME = previous; });

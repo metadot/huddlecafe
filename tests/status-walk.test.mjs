@@ -20,7 +20,9 @@ const root = process.cwd();
 const schema = loader({})("src/lib/db/schema.ts");
 const { getOfficeRoomName } = loader({})("src/lib/livekit/index.ts");
 const { NextRequest } = createRequire(import.meta.url)("next/server");
-const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "offices/[officeId]/radio", "offices/[officeId]/wallpaper", "chat/images/[id]", "viewer/onboarding"];
+const routeFiles = ["livekit/token", "livekit/participants", "offices/[officeId]/extensions", "offices/[officeId]/radio", "offices/[officeId]/wallpaper", "chat/images/[id]", "viewer/onboarding",
+  "offices/[officeId]/recording", "meeting-recordings/[id]/audio"];
+const recordingConfig = loader({})("src/lib/meeting-recordings/config.ts");
 
 // Chat pictures live beside the database file; give the walk its own.
 const scratch = mkdtempSync(path.join(tmpdir(), "status-walk-"));
@@ -50,6 +52,11 @@ function world(sqlite) {
   const stubs = {
     "@/lib/db": { db },
     "@/lib/db/schema": schema,
+    "@/lib/meeting-recordings/config": {
+      ...recordingConfig,
+      meetingRecordingConfig: () => ({ workspaceId: db.select({ id: schema.workspaces.id }).from(schema.workspaces)
+        .where(eq(schema.workspaces.slug, "team")).get()?.id }),
+    },
     "next/cache": { revalidatePath: () => {}, revalidateTag: () => {} },
     "next/headers": {
       cookies: async () => ({
@@ -67,6 +74,8 @@ function world(sqlite) {
         constructor() {
           return new Proxy({}, {
             get: (_, method) => async (room) => {
+              if (method === "getParticipant") return { sid: "PA_owner", state: 2 };
+              if (method === "listRooms" && room?.length) return [{ sid: "RM_fixture" }];
               if (method !== "listParticipants") return [];
               if (room?.endsWith(bobRoom())) return [{ identity: `${people.bob.id}:tab`, tracks: [] }];
               return [{ identity: people.owner.id, sid: "PA_owner", state: 2 }];
@@ -94,7 +103,7 @@ function world(sqlite) {
   const load = loader(stubs);
   const actions = {};
   for (const name of ["auth", "call-moderation", "deafen", "hands", "invites", "knocks", "messages", "office-messages", "offices",
-    "presence", "push", "room-extensions", "room-radio", "typing", "workspaces", "onboarding", "entry-feedback"]) {
+    "presence", "push", "meeting-recordings", "room-extensions", "room-radio", "typing", "workspaces", "onboarding", "entry-feedback"]) {
     Object.assign(actions, load(`src/actions/${name}.ts`));
   }
   const routes = {};
@@ -155,6 +164,15 @@ async function seed() {
   const selections = [{ extensionId: "stopwatch", configVersion: 1, config: {} }];
   const room = ok(await a.updateOffice(common, { extensions: { expectedExtensionsRevision: 0, selections } }), "stopwatch");
   const roomMessage = ok(await a.sendOfficeMessage(common, "Hello room", "seed-room"), "room message").id;
+  const recording = "walk-recording";
+  db.insert(schema.meetingRecordings).values({
+    id: recording, workspaceId: ws, officeId: common, roomSid: "RM_fixture", title: "Common Room",
+    state: "ready", createdAt: Date.now(), expiresAt: later.getTime(),
+  }).run();
+  db.insert(schema.meetingRecordingParticipants).values({
+    recordingId: recording, participantSid: "PA_owner", userId: people.owner.id, name: people.owner.name,
+  }).run();
+  db.insert(schema.meetingRecordingAudio).values({ recordingId: recording, audio: Buffer.from("0000ftyp01234567") }).run();
   const bobRoomMessage = db.select().from(schema.officeMessages).where(eq(schema.officeMessages.senderId, people.bob.id)).get().id;
   const dm = ok(await a.sendDirectMessage(people.bob.id, "Hello Bob", "seed-dm", [], ws), "direct message");
   ok(await a.reportPresence("online"), "owner is online");
@@ -173,7 +191,7 @@ async function seed() {
   w.as(people.bob);
   const { knockId } = ok(await a.knockOnOffice(ownerOffice), "bob knocks");
   const ids = { ws, slug, inviteCode, common, ownerOffice, bobOffice, roomMessage, bobRoomMessage,
-    conversation: dm.conversationId, dmMessage: dm.id, knockId, picture,
+    conversation: dm.conversationId, dmMessage: dm.id, knockId, picture, recording,
     extensionsRevision: room.extensionsRevision, stopwatchRevision: room.stopwatch.revision };
   const image = sqlite.serialize();
   sqlite.close();
@@ -288,6 +306,18 @@ const calls = [
   { name: "GET offices/[officeId]/wallpaper", need: "read", as: "bob", call: async (a, i, r) => ({ success: (await r["offices/[officeId]/wallpaper"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })).status === 200 }) },
   { name: "POST offices/[officeId]/wallpaper", need: "admin", call: (a, i, r) => hangPicture(i, r) },
   { name: "GET offices/[officeId]/extensions", need: "read", call: async (a, i, r) => answer(await r["offices/[officeId]/extensions"].GET(get("/"), { params: Promise.resolve({ officeId: i.common }) })) },
+  { name: "GET offices/[officeId]/recording", need: "call", call: async (a, i, r) => answer(await r["offices/[officeId]/recording"].GET(get("/?sid=PA_owner"), { params: Promise.resolve({ officeId: i.common }) })) },
+  { name: "POST offices/[officeId]/recording", need: "call", call: async (a, i, r) => {
+    const result = await r["offices/[officeId]/recording"].POST(new Request("http://huddle.test", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", sid: "PA_owner" }),
+    }), { params: Promise.resolve({ officeId: i.common }) });
+    return { success: result.status === 201, status: result.status };
+  } },
+  { name: "renameMeetingRecording", need: "admin", call: (a, i) => a.renameMeetingRecording(i.ws, i.recording, "Team meeting") },
+  { name: "deleteMeetingRecording", need: "admin", call: (a, i) => a.deleteMeetingRecording(i.ws, i.recording) },
+  ...["GET", "HEAD"].map((method) => ({ name: `${method} meeting-recordings/[id]/audio`, need: "read",
+    call: async (a, i, r) => answer(await r["meeting-recordings/[id]/audio"][method](get("/"), { params: Promise.resolve({ id: i.recording }) })),
+  })),
   { name: "GET chat/images/[id]", need: "read", as: "bob", call: async (a, i, r) => answer(await r["chat/images/[id]"].GET(get("/"), { params: Promise.resolve({ id: i.picture }) })) },
   // typing.ts, presence.ts
   // Olivia starts typing in the room while it is open; does Bob see it?
@@ -318,6 +348,7 @@ async function hangPicture(i, routes) {
 const outsideAnyWorkspace = {
   getWorkspaceSettingsLink: "fresh owner/session/suspension matrix in workspace-handoff-action.test.mjs",
   "GET workspaces/[workspaceId]/state": "minimal membership-only state, including suspension, in workspace-presentation.test.mjs",
+  "POST meeting-recordings/worker": "bearer and capture lease checked in meeting-recordings.test.mjs",
   ...Object.fromEntries(["admin", "admin/[...path]"].flatMap(route => ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].map(method => [`${method} ${route}`, "bearer operator boundary across workspace states in admin-api.test.mjs"]))),
   loginAsAdmin: "signs in (development only)",
   loginAsSecondAdmin: "signs in (development only)",

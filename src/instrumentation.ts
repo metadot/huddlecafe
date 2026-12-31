@@ -47,4 +47,6 @@ export async function register() {
   sweep();
   setInterval(sweep, 5 * 60_000).unref?.();
   setInterval(flush, 5 * 60_000).unref?.();
+  const { startRecordingCleanup } = await import("@/lib/meeting-recordings/state");
+  startRecordingCleanup();
 }
